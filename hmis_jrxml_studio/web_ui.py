@@ -1,0 +1,1738 @@
+"""Embedded browser UI template for the Studio."""
+
+WEB_UI_HTML = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HMIS JRXML Studio — Python Backend (Spec v9)</title>
+  <style>
+    :root {
+      --teal: #0F6E7A;
+      --teal-dark: #0A535C;
+      --teal-light: #CFE8EB;
+      --tint: #E6F4F6;
+      --ink: #0F172A;
+      --muted: #475569;
+      --grey: #E5E7EB;
+      --zebra: #F1F5F9;
+      --border: #CBD5E1;
+      --line: #E2E8F0;
+      --white: #FFFFFF;
+      --app: #F1F5F9;
+      --code: #0F172A;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--app);
+      color: var(--ink);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      background: linear-gradient(135deg, var(--teal), var(--teal-dark));
+      color: var(--white);
+      padding: 11px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+    }
+    header h1 {
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .badge, .status-pill {
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      cursor: pointer;
+    }
+    .report-pill {
+      border-radius: 999px;
+      padding: 3px 9px;
+      background: var(--tint);
+      color: var(--teal-dark);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--white);
+      color: var(--ink);
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: all 150ms ease;
+    }
+    button:hover:not(:disabled) { border-color: var(--teal); color: var(--teal-dark); background: var(--tint); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.header-btn { background: var(--white); color: var(--teal); border: none; padding: 6px 12px; }
+    button.primary-btn { background: var(--teal); color: var(--white); border-color: var(--teal); }
+    button.primary-btn:hover:not(:disabled) { background: var(--teal-dark); color: var(--white); }
+    button.danger-btn { color: #B91C1C; border-color: #FECACA; padding: 3px 7px; font-size: 11px; }
+    button.danger-btn:hover:not(:disabled) { background: #FEE2E2; }
+    main {
+      display: grid;
+      grid-template-columns: 470px 1fr;
+      flex: 1;
+      overflow: hidden;
+    }
+    .sidebar {
+      background: var(--white);
+      border-right: 1px solid var(--line);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px;
+      background: var(--white);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    }
+    .panel h3 {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--teal);
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+    .field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
+    label { font-size: 11px; font-weight: 600; color: var(--muted); }
+    input, select, textarea {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 5px 7px;
+      font-size: 12px;
+      font-family: inherit;
+      background: var(--white);
+      color: var(--ink);
+      width: 100%;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(15, 110, 122, 0.15);
+    }
+    textarea { font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; resize: vertical; }
+    textarea#queryString, #schemaSearch {
+      background: var(--code);
+      color: #E2E8F0;
+      border-color: #1E293B;
+    }
+    .dropzone {
+      border: 1px dashed #94A3B8;
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--tint);
+      margin-top: 6px;
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chosen-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+    }
+    .chosen-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--zebra);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+    .chosen-item:hover { border-color: var(--teal); background: var(--tint); }
+    .chosen-item.active {
+      background: var(--teal);
+      color: var(--white);
+      border-color: var(--teal-dark);
+      font-weight: 700;
+    }
+    .designer-tabs { display: flex; gap: 4px; margin: 6px 0 8px; flex-wrap: wrap; }
+    .designer-tab {
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      background: var(--zebra);
+      color: var(--muted);
+    }
+    .designer-tab.active {
+      background: var(--teal);
+      color: var(--white);
+      border-color: var(--teal);
+    }
+    .designer-pane { display: none; }
+    .designer-pane.active { display: block; }
+    .v-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 7px;
+      background: #FAFCFD;
+    }
+    .v-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--teal-dark);
+    }
+    .budget-meter { height: 7px; background: #E2E8F0; border-radius: 999px; overflow: hidden; margin: 5px 0 8px; }
+    .budget-meter span { display: block; height: 100%; background: #059669; transition: width 150ms ease; }
+    .workspace { display: flex; flex-direction: column; overflow: hidden; }
+    .tabs {
+      display: flex;
+      background: var(--white);
+      border-bottom: 1px solid var(--line);
+      padding: 0 12px;
+      gap: 4px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .tab-group { display: flex; gap: 4px; }
+    .tab {
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border: none;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--muted);
+    }
+    .tab.active { color: var(--teal); border-bottom-color: var(--teal); }
+    .tab-content { flex: 1; overflow: auto; padding: 16px; display: none; }
+    .tab-content.active { display: block; }
+    .desk {
+      background-color: #F1F5F9;
+      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    pre.code-box {
+      background: #0F172A;
+      color: #E2E8F0;
+      padding: 14px;
+      border-radius: 8px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .sheet {
+      background: var(--white);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+      margin: 0 auto;
+      padding: 28px 36px;
+      width: 595px;
+      min-height: 842px;
+      transform-origin: top center;
+    }
+    .sheet.landscape { width: 842px; min-height: 595px; }
+    .empty-hero {
+      height: 100%;
+      min-height: 760px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--muted);
+      padding: 32px;
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      background: #FAFCFD;
+    }
+    .empty-hero h2 { color: var(--teal-dark); font-size: 17px; margin: 12px 0 6px; }
+    .empty-hero p { font-size: 12.5px; max-width: 390px; line-height: 1.55; margin-bottom: 16px; }
+    .empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .audit-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--white);
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .pass { color: #065F46; background: #D1FAE5; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
+    .fail { color: #991B1B; background: #FEE2E2; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
+    .chk-inline { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; }
+    .chk-inline input { width: auto; }
+    .schema-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .schema-table th, .schema-table td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; font-size: 11.5px; }
+    .schema-table th { background: var(--tint); color: var(--teal-dark); }
+    .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
+    .toast { min-width: 240px; max-width: 400px; padding: 10px 13px; border-radius: 8px; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); font-size: 12px; font-weight: 600; }
+    .toast.success { background: #059669; } .toast.warning { background: #D97706; } .toast.error { background: #DC2626; } .toast.info { background: #0F6E7A; }
+    [dir="rtl"] { font-family: Tahoma, "Segoe UI", Arial, sans-serif; }
+    @media (max-width: 1024px) { main { grid-template-columns: 1fr; } .sidebar { max-height: 50vh; } }
+  </style>
+</head>
+<body>
+  <datalist id="fieldSuggestions"></datalist>
+
+  <header>
+    <div>
+      <h1>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6M7 14h10M7 17h7"/>
+        </svg>
+        HMIS JRXML Studio
+        <span id="reportFilePill" class="report-pill">No report loaded</span>
+        <span class="badge">Spec v9</span>
+      </h1>
+    </div>
+    <div class="toolbar-actions">
+      <span id="auditPill" class="status-pill" onclick="switchTab('audit')">No report loaded</span>
+      <span id="runtimePill" class="status-pill">Runtime checking…</span>
+      <button id="clearBtn" class="header-btn" onclick="resetToEmpty()" style="display:none;">Clear Workspace</button>
+      <button id="generateBtn" class="header-btn" onclick="generateJrxml()" disabled>▶ Generate &amp; Audit</button>
+      <button id="downloadBtn" class="header-btn" onclick="downloadJrxml()" disabled>↓ Download .jrxml</button>
+      <button id="compileBtn" class="header-btn" onclick="compileJasper()" disabled>Compile .jasper</button>
+      <button id="downloadJasperBtn" class="header-btn" onclick="downloadJasper()" disabled>↓ Download .jasper</button>
+      <button id="downloadZipBtn" class="header-btn" onclick="downloadAllZip()" style="display:none;">↓ Download All (.zip)</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="sidebar">
+      <div class="panel">
+        <h3>
+          <span>1. Choose Reports, Dictionaries &amp; SQL</span>
+          <button onclick="loadSampleReport()" style="padding:2px 7px;font-size:10.5px;">Load Sample</button>
+        </h3>
+        <div class="row">
+          <div class="dropzone">
+            <strong>Choose .jrxml Report(s)</strong>
+            <input id="jrxmlFileInput" type="file" accept=".jrxml,.xml" multiple onchange="handleFileUpload(event)" />
+          </div>
+          <div class="dropzone">
+            <strong>REPORTPARAMETERS (.xlsx/.csv)</strong>
+            <input id="paramsSheet" type="file" accept=".xlsx,.csv" onchange="applyParamsSheet(event)" />
+          </div>
+          <div class="dropzone">
+            <strong>Compiled .jasper</strong>
+            <input id="jasperFileInput" type="file" accept=".jasper,application/octet-stream" multiple onchange="handleJasperUpload(event)" />
+            <div style="font-size:10px;color:var(--muted);margin-top:4px;">Upload a compiled binary to attach it to the selected report.</div>
+          </div>
+        </div>
+        <div id="chosenReportsBox"></div>
+        <div class="dropzone" style="margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>TOAD Oracle Schema Export (.csv / .xlsx)</strong>
+            <span id="schemaStatus" style="color:var(--teal-dark);font-weight:700;">No schema loaded</span>
+          </div>
+          <input id="schemaSheet" type="file" accept=".xlsx,.csv" onchange="applySchemaSheet(event)" />
+        </div>
+        <div class="field">
+          <label>Oracle SQL Query</label>
+          <textarea id="queryString" rows="6" placeholder="Paste an Oracle SELECT query or choose .jrxml report(s) above..."></textarea>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="primary-btn" onclick="parseSql()">Extract SQL Fields &amp; Params</button>
+          <button onclick="inferSqlConfig()">Re-Infer Layout from SQL</button>
+          <button onclick="lintSql()">Lint SQL</button>
+          <button onclick="fixOrderBy()">Fix Missing ORDER BY</button>
+        </div>
+        <div id="sqlStatus" style="font-size:11px;margin-top:6px;"></div>
+        <div class="field" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px;">
+          <label>Describe the new report</label>
+          <textarea id="ragRequest" rows="4" placeholder="Example: Show patient, doctor, department, visit date and total revenue, grouped by department and doctor."></textarea>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+            <button class="primary-btn" onclick="generateFromRequest()">Create Report from Description</button>
+            <span style="font-size:10.5px;color:var(--muted);">Retrieves matching fields from loaded JRXML, SQL, and schema context.</span>
+          </div>
+          <div id="ragStatus" style="font-size:11px;margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>2. Report Metadata &amp; Branding</h3>
+        <div class="row">
+          <div class="field">
+            <label>Report File Name (_j)</label>
+            <input id="reportName" placeholder="e.g. hmis_report_j" oninput="markActiveAndSchedule()" />
+          </div>
+          <div class="field">
+            <label>Page Orientation</label>
+            <select id="orientation" onchange="updateBudget(); markActiveAndSchedule()">
+              <option value="Portrait">Portrait (A4 595×842)</option>
+              <option value="Landscape">Landscape (A4 842×595)</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Row Render Mode</label>
+            <select id="rowRenderMode" onchange="markActiveAndSchedule()">
+              <option value="detail">Detail Band (Standard Rows)</option>
+              <option value="innermost_group_footer">Innermost Group Footer (Aggregated)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Logo Path</label>
+            <input id="logoPath" oninput="markActiveAndSchedule()" />
+          </div>
+        </div>
+        <div class="field">
+          <label>JasperReports Compatibility Target</label>
+          <select id="targetJasperVersion" onchange="markActiveAndSchedule()">
+            <option value="auto">Auto (current runtime; preserve output)</option>
+            <option value="6.x">6.x (legacy JRXML)</option>
+            <option value="6.20.6">6.20.6 (legacy JRXML)</option>
+            <option value="7.x">7.x (requires 7.x Studio conversion for legacy JRXML)</option>
+            <option value="7.0.x">7.0.x (requires 7.x Studio conversion for legacy JRXML)</option>
+          </select>
+          <div style="font-size:10.5px;color:var(--muted);margin-top:3px;">Exact minor-version differences are marked unverified unless confirmed by the matching JAR.</div>
+        </div>
+        <div class="field">
+          <label>English Report Title (EN)</label>
+          <input id="titleEn" placeholder="Enter English report title..." oninput="markActiveAndSchedule()" />
+        </div>
+        <div class="field">
+          <label>Arabic Report Title (AR)</label>
+          <input id="titleAr" dir="rtl" placeholder="أدخل عنوان التقرير بالعربية..." oninput="markActiveAndSchedule()" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Hospital EN Field</label>
+            <input id="hospitalEnField" list="fieldSuggestions" oninput="markActiveAndSchedule()" />
+          </div>
+          <div class="field">
+            <label>Hospital AR Field</label>
+            <input id="hospitalArField" list="fieldSuggestions" oninput="markActiveAndSchedule()" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>Sorted By (EN)</label>
+            <input id="sortedByEn" placeholder="e.g. Department > Doctor" oninput="markActiveAndSchedule()" />
+          </div>
+          <div class="field">
+            <label>Sorted By (AR)</label>
+            <input id="sortedByAr" dir="rtl" placeholder="مثال: القسم > الطبيب" oninput="markActiveAndSchedule()" />
+          </div>
+        </div>
+        <div class="row">
+          <label class="chk-inline"><input type="checkbox" id="showLogo" checked onchange="markActiveAndSchedule()" /> Show Logo (90×80)</label>
+          <label class="chk-inline"><input type="checkbox" id="showPrintedBy" checked onchange="markActiveAndSchedule()" /> Show "Printed by"</label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>3. Visual Structure Designers</h3>
+        <div class="designer-tabs">
+          <button class="designer-tab active" data-dpane="cols" onclick="switchDesignerPane('cols')">Columns</button>
+          <button class="designer-tab" data-dpane="groups" onclick="switchDesignerPane('groups')">Groups (1–3)</button>
+          <button class="designer-tab" data-dpane="filters" onclick="switchDesignerPane('filters')">Filters</button>
+          <button class="designer-tab" data-dpane="params" onclick="switchDesignerPane('params')">Parameters</button>
+          <button class="designer-tab" data-dpane="json" onclick="switchDesignerPane('json')">Raw JSON</button>
+        </div>
+
+        <div id="dpane-cols" class="designer-pane active">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label>Width Budget: <strong id="budgetLabel">—</strong></label>
+            <div style="display:flex;gap:4px;">
+              <button onclick="autoFitColumnWidths()">Auto-Fit Widths</button>
+              <button class="primary-btn" onclick="addColumnItem()">+ Column</button>
+            </div>
+          </div>
+          <div class="budget-meter"><span id="budgetBar" style="width:0%"></span></div>
+          <div id="columnsBuilder"></div>
+        </div>
+
+        <div id="dpane-groups" class="designer-pane">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label>Hierarchy Levels (Max 3)</label>
+            <button id="addGroupBtn" class="primary-btn" onclick="addGroupItem()">+ Group Level</button>
+          </div>
+          <div id="groupsBuilder"></div>
+        </div>
+
+        <div id="dpane-filters" class="designer-pane">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label>Summary Filter Box Pairs</label>
+            <button class="primary-btn" onclick="addFilterItem()">+ Filter Pair</button>
+          </div>
+          <div id="filtersBuilder"></div>
+        </div>
+
+        <div id="dpane-params" class="designer-pane">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label>Declared JRXML Parameters</label>
+            <button class="primary-btn" onclick="addParameterItem()">+ Parameter</button>
+          </div>
+          <div id="parametersBuilder"></div>
+        </div>
+
+        <div id="dpane-json" class="designer-pane">
+          <div class="field">
+            <label>Groups (Levels 1–3 JSON)</label>
+            <textarea id="groupsJson" rows="4" oninput="syncFromJsonTextareas()"></textarea>
+          </div>
+          <div class="field">
+            <label>Table Columns (JSON)</label>
+            <textarea id="columnsJson" rows="5" oninput="syncFromJsonTextareas()"></textarea>
+          </div>
+          <div class="field">
+            <label>Parameters (JSON)</label>
+            <textarea id="parametersJson" rows="4" oninput="syncFromJsonTextareas()"></textarea>
+          </div>
+          <div class="field">
+            <label>Filter Box Pairs (JSON)</label>
+            <textarea id="filtersJson" rows="4" oninput="syncFromJsonTextareas()"></textarea>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <div class="tabs">
+        <div class="tab-group">
+          <button class="tab active" data-tab="preview" onclick="switchTab('preview')">Live Spec v9 Preview</button>
+          <button class="tab" data-tab="xml" onclick="switchTab('xml')">Generated .jrxml Source</button>
+          <button class="tab" data-tab="audit" onclick="switchTab('audit')">Spec v9 Audit Report</button>
+          <button class="tab" data-tab="diff" onclick="switchTab('diff')">Before / After Diff</button>
+          <button class="tab" data-tab="schema" onclick="switchTab('schema')">TOAD Schema Explorer</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <label style="margin:0;">Mode:</label>
+          <select id="previewMode" style="width:auto;" onchange="renderPreview()">
+            <option value="L">English (lang="L")</option>
+            <option value="A">Arabic (lang="A" • Non-Mirrored)</option>
+            <option value="NODATA_L">NoData (English)</option>
+            <option value="NODATA_A">NoData (Arabic • Non-Italic)</option>
+          </select>
+          <select id="previewZoom" style="width:auto;" onchange="renderPreview()">
+            <option value="0.85">85%</option>
+            <option value="1" selected>100%</option>
+            <option value="1.15">115%</option>
+          </select>
+          <button id="copyXmlBtn" onclick="copyXml()" disabled>Copy XML</button>
+        </div>
+      </div>
+
+      <div id="tab-preview" class="tab-content desk active">
+        <div id="previewCanvas" class="sheet"></div>
+        <div class="panel" style="margin-top:14px;">
+          <div class="panel-title">PDF Preview / معاينة PDF</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
+            <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
+            <button onclick="generatePdfPreview()">Generate PDF Preview</button>
+            <span id="pdfPreviewStatus" class="muted"></span>
+          </div>
+          <div id="pdfPreviewWarning" class="muted" style="margin-top:8px;"></div>
+          <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+            <div><strong>English</strong><embed id="pdfPreviewL" type="application/pdf" style="width:100%;height:520px;border:1px solid #d8dee8;display:none;"></div>
+            <div><strong>Arabic</strong><embed id="pdfPreviewA" type="application/pdf" style="width:100%;height:520px;border:1px solid #d8dee8;display:none;"></div>
+          </div>
+        </div>
+        <div id="dbTools" class="panel" style="margin-top:14px;display:none;"><div class="panel-title">Oracle / JDBC tools</div><div class="muted">An allowlisted JDBC driver was detected. Database introspection endpoints are available.</div></div>
+      </div>
+
+      <div id="tab-xml" class="tab-content">
+        <pre id="xmlOutput" class="code-box"></pre>
+      </div>
+
+      <div id="tab-audit" class="tab-content">
+        <div id="auditOutput"></div>
+      </div>
+
+      <div id="tab-diff" class="tab-content">
+        <div id="diffSummary"></div>
+        <pre id="diffOutput" class="code-box" style="margin-top:10px;"></pre>
+      </div>
+
+      <div id="tab-schema" class="tab-content desk">
+        <input id="schemaSearch" placeholder="Search TOAD table, column, or comment…" oninput="renderSchema()" />
+        <div id="schemaOutput" style="margin-top:10px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const EMPTY_TEMPLATE = __INITIAL_CONFIG__;
+    const SAMPLE_TEMPLATE = __SAMPLE_CONFIG__;
+
+    let currentConfig = JSON.parse(JSON.stringify(EMPTY_TEMPLATE));
+    let hasActiveReport = false;
+    let loadedReports = [];
+    let activeReportIndex = -1;
+    let latestJrxml = "";
+    let generateTimer = null;
+    let generateSequence = 0;
+    let schemaRows = [];
+    let visibleSchemaRows = [];
+
+    function escHtml(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(message, kind = "info") {
+      const stack = document.querySelector(".toast-stack") || (() => {
+        const el = document.createElement("div");
+        el.className = "toast-stack";
+        document.body.appendChild(el);
+        return el;
+      })();
+      const item = document.createElement("div");
+      item.className = "toast " + kind;
+      item.textContent = message;
+      stack.appendChild(item);
+      setTimeout(() => item.remove(), 3500);
+    }
+
+    function syncToolbarState() {
+      const genBtn = document.getElementById("generateBtn");
+      const dlBtn = document.getElementById("downloadBtn");
+      const zipBtn = document.getElementById("downloadZipBtn");
+      const compileBtn = document.getElementById("compileBtn");
+      const jasperBtn = document.getElementById("downloadJasperBtn");
+      const clearBtn = document.getElementById("clearBtn");
+      const copyBtn = document.getElementById("copyXmlBtn");
+
+      if (genBtn) genBtn.disabled = !hasActiveReport;
+      if (dlBtn) dlBtn.disabled = !hasActiveReport || !latestJrxml;
+      if (compileBtn) compileBtn.disabled = !hasActiveReport || !latestJrxml;
+      if (jasperBtn) jasperBtn.disabled = !hasActiveReport || !activeCompiledJasper();
+      if (copyBtn) copyBtn.disabled = !hasActiveReport || !latestJrxml;
+      if (clearBtn) clearBtn.style.display = hasActiveReport ? "inline-block" : "none";
+      if (zipBtn) zipBtn.style.display = loadedReports.length > 1 ? "inline-block" : "none";
+    }
+
+    function updateReportStatus(audit) {
+      const pill = document.getElementById("auditPill");
+      const file = document.getElementById("reportFilePill");
+      if (!hasActiveReport) {
+        if (pill) {
+          pill.textContent = "No report loaded";
+          pill.style.background = "rgba(255, 255, 255, 0.18)";
+        }
+        if (file) file.textContent = "No report loaded";
+        syncToolbarState();
+        return;
+      }
+      if (pill && audit) {
+        const total = (audit.checks || []).length;
+        const passed = (audit.checks || []).filter(x => x.passed).length;
+        pill.textContent = passed === total ? `${passed}/${total} Checks Passed` : `${total - passed} Issues`;
+        pill.style.background = passed === total ? "#059669" : "#DC2626";
+      }
+      if (file) {
+        const raw = (document.getElementById("reportName").value || "hmis_report_j").trim();
+        file.textContent = (raw.endsWith("_j") ? raw : raw + "_j") + ".jrxml";
+      }
+      syncToolbarState();
+    }
+
+    function renderChosenReportsList() {
+      const box = document.getElementById("chosenReportsBox");
+      if (!box) return;
+      if (!loadedReports.length) {
+        box.innerHTML = "";
+        return;
+      }
+      box.innerHTML = `
+        <div style="margin-top:8px;font-size:11px;font-weight:700;color:var(--teal-dark);display:flex;justify-content:space-between;align-items:center;">
+          <span>Chosen Reports (${loadedReports.length})</span>
+          <span style="color:var(--muted);font-weight:600;">Click to switch</span>
+        </div>
+        <div class="chosen-list">
+          ${loadedReports.map((item, idx) => {
+            const passed = item.audit ? item.audit.passed : true;
+            const outName = (item.config.reportName || item.fileName || "report_j").replace(/\.jrxml$/i, "") + ".jrxml";
+            return `
+              <div class="chosen-item ${idx === activeReportIndex ? "active" : ""}" onclick="selectLoadedReport(${idx})">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:270px;">${escHtml(outName)}</span>
+                <span style="font-size:10px;padding:1px 7px;border-radius:999px;background:${passed ? "#D1FAE5" : "#FEE2E2"};color:${passed ? "#065F46" : "#991B1B"};font-weight:700;">
+                  ${passed ? "PASS" : "CHECK"}
+                </span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function selectLoadedReport(idx) {
+      if (idx < 0 || idx >= loadedReports.length) return;
+      if (activeReportIndex >= 0 && loadedReports[activeReportIndex]) {
+        loadedReports[activeReportIndex].config = JSON.parse(JSON.stringify(readConfigFromForm()));
+        loadedReports[activeReportIndex].jrxml = latestJrxml;
+        loadedReports[activeReportIndex].jasperBase64 = loadedReports[activeReportIndex].jasperBase64 || "";
+      }
+      activeReportIndex = idx;
+      const item = loadedReports[idx];
+      hasActiveReport = true;
+      currentConfig = JSON.parse(JSON.stringify(item.config));
+      latestJrxml = item.jrxml || "";
+      loadConfigToForm(currentConfig);
+      renderChosenReportsList();
+      if (latestJrxml) {
+        document.getElementById("xmlOutput").textContent = latestJrxml;
+        renderAudit(item.audit);
+        updateReportStatus(item.audit);
+        renderDiff(item.diff);
+        renderPreview();
+      } else {
+        generateJrxml();
+      }
+    }
+
+    function renderEmptyWorkspace() {
+      hasActiveReport = false;
+      latestJrxml = "";
+      updateReportStatus(null);
+      document.getElementById("xmlOutput").textContent =
+        "<!-- Workspace is empty.\n" +
+        "     Choose one or more .jrxml report files in Section 1, paste an Oracle SQL query,\n" +
+        "     or click 'Load Sample' to populate the Studio. -->";
+      document.getElementById("auditOutput").innerHTML =
+        '<div class="audit-item"><div><strong>No Report Loaded</strong><div style="color:#475569;font-size:11px;margin-top:2px;">Choose one or more .jrxml files or extract an Oracle SQL query to run the Spec v9 compliance audit.</div></div><span class="pass" style="background:#E2E8F0;color:#475569;">EMPTY</span></div>';
+      renderDiff(null);
+      const sheet = document.getElementById("previewCanvas");
+      sheet.className = "sheet";
+      sheet.style.transform = "scale(1)";
+      sheet.innerHTML = `
+        <div class="empty-hero">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#0F6E7A" stroke-width="1.6">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="12" y1="18" x2="12" y2="12"/>
+            <line x1="9" y1="15" x2="15" y2="15"/>
+          </svg>
+          <h2>Workspace Ready — Choose Reports to Begin</h2>
+          <p>Select one or more existing <strong>.jrxml</strong> report files from the left panel, paste an <strong>Oracle SQL</strong> query to infer a new Spec v9 layout, or load the sample template.</p>
+          <div class="empty-actions">
+            <button class="primary-btn" onclick="document.getElementById('jrxmlFileInput').click()">Choose .jrxml Report(s)</button>
+            <button onclick="loadSampleReport()">Load Sample Report</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function resetToEmpty() {
+      loadedReports = [];
+      activeReportIndex = -1;
+      currentConfig = JSON.parse(JSON.stringify(EMPTY_TEMPLATE));
+      const fileInput = document.getElementById("jrxmlFileInput");
+      if (fileInput) fileInput.value = "";
+      document.getElementById("sqlStatus").textContent = "";
+      renderChosenReportsList();
+      loadConfigToForm(currentConfig);
+      renderEmptyWorkspace();
+      showToast("Workspace cleared", "info");
+    }
+
+    async function loadSampleReport() {
+      hasActiveReport = true;
+      currentConfig = JSON.parse(JSON.stringify(SAMPLE_TEMPLATE));
+      loadedReports = [{
+        fileName: currentConfig.reportName + ".jrxml",
+        sourceJrxml: "",
+        config: JSON.parse(JSON.stringify(currentConfig)),
+        jrxml: "",
+        jasperBase64: "",
+        audit: null,
+        diff: null,
+      }];
+      activeReportIndex = 0;
+      loadConfigToForm(currentConfig);
+      renderChosenReportsList();
+      await generateJrxml();
+      showToast("Loaded sample HMIS report", "success");
+    }
+
+    async function loadRuntimeStatus() {
+      try {
+        const r = await fetch("/api/runtime");
+        const d = await r.json();
+        const p = document.getElementById("runtimePill");
+        if (p) {
+          p.textContent = d.available ? `Runtime ready (${(d.jars || []).length} JARs)` : (d.javac ? "javac found (0 JARs)" : "Runtime partial");
+          p.style.background = d.available ? "#059669" : "#D97706";
+        }
+        const db = document.getElementById("dbTools");
+        if (db) db.style.display = (d.jdbcJars || []).length ? "block" : "none";
+      } catch (e) {}
+    }
+
+    async function generatePdfPreview() {
+      const status = document.getElementById("pdfPreviewStatus");
+      const warning = document.getElementById("pdfPreviewWarning");
+      if (!latestJrxml) { if (status) status.textContent = "Generate the JRXML first."; return; }
+      if (status) status.textContent = "Generating…";
+      if (warning) warning.textContent = "";
+      try {
+        const rows = Number(document.getElementById("pdfPreviewRows").value || 10);
+        const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
+        const sd = await sample.json();
+        if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
+        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, sampleData:sd.rows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
+        const d = await pr.json();
+        if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
+        ["L","A"].forEach(k => { const el=document.getElementById("pdfPreview"+k); const item=d.outputs && d.outputs[k]; if(item){el.src="data:application/pdf;base64,"+item.pdfBase64;el.style.display="block";} else {el.removeAttribute("src");el.style.display="none";} });
+        const arabic = d.outputs && d.outputs.A;
+        if (warning && arabic && arabic.missingGlyphs === true) warning.textContent = "Arabic preview reports missing glyphs / square characters; verify DejaVu Sans and Identity-H in the runtime.";
+        else if (warning && arabic && arabic.missingGlyphs === null) warning.textContent = "Arabic glyph status is unknown; inspect extracted text if square characters appear and verify DejaVu Sans / Identity-H.";
+        if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms)`;
+      } catch (e) { if (status) status.textContent = e.message || "Preview failed"; }
+    }
+
+    function refreshFieldSuggestions() {
+      const dl = document.getElementById("fieldSuggestions");
+      if (!dl) return;
+      const names = new Set(["ROW_NUM"]);
+      (currentConfig.fields || []).forEach(f => { if (f.name) names.add(f.name); });
+      schemaRows.forEach(r => { if (r.COLUMN_NAME) names.add(r.COLUMN_NAME); });
+      dl.innerHTML = Array.from(names).sort().map(n => `<option value="${escHtml(n)}"></option>`).join("");
+    }
+
+    function getBudgetTarget() {
+      const gCount = (currentConfig.groups || []).length;
+      const indent = gCount <= 1 ? 0 : (gCount === 2 ? 17 : 31);
+      return (currentConfig.orientation === "Landscape" ? 770 : 523) - indent;
+    }
+
+    function updateBudget() {
+      const cols = currentConfig.columns || [];
+      const used = cols.reduce((n, c) => n + (Number(c.width) || 0), 0);
+      const target = getBudgetTarget();
+      const pct = target > 0 ? Math.min(100, Math.round((used / target) * 100)) : 0;
+      const bar = document.getElementById("budgetBar");
+      const label = document.getElementById("budgetLabel");
+      if (bar) {
+        bar.style.width = pct + "%";
+        bar.style.background = used === target ? "#059669" : (used > target ? "#DC2626" : "#D97706");
+      }
+      if (label) {
+        if (!cols.length && !hasActiveReport) {
+          label.textContent = `0 / ${target} pt (Empty)`;
+        } else {
+          const tag = used === target ? "Exact Fit" : (used > target ? "Overflow" : "Underfill");
+          label.textContent = `${used} / ${target} pt (${tag})`;
+        }
+      }
+    }
+
+    function switchDesignerPane(pane) {
+      document.querySelectorAll(".designer-tab").forEach(b => b.classList.toggle("active", b.dataset.dpane === pane));
+      document.querySelectorAll(".designer-pane").forEach(p => p.classList.toggle("active", p.id === "dpane-" + pane));
+    }
+
+    function syncJsonFromConfig() {
+      document.getElementById("groupsJson").value = JSON.stringify(currentConfig.groups || [], null, 2);
+      document.getElementById("columnsJson").value = JSON.stringify(currentConfig.columns || [], null, 2);
+      document.getElementById("parametersJson").value = JSON.stringify(currentConfig.parameters || [], null, 2);
+      document.getElementById("filtersJson").value = JSON.stringify(currentConfig.filters || [], null, 2);
+      updateBudget();
+      refreshFieldSuggestions();
+    }
+
+    function syncFromJsonTextareas() {
+      try { currentConfig.groups = JSON.parse(document.getElementById("groupsJson").value); } catch (e) {}
+      try { currentConfig.columns = JSON.parse(document.getElementById("columnsJson").value); } catch (e) {}
+      try { currentConfig.parameters = JSON.parse(document.getElementById("parametersJson").value); } catch (e) {}
+      try { currentConfig.filters = JSON.parse(document.getElementById("filtersJson").value); } catch (e) {}
+      renderVisualBuilders();
+      updateBudget();
+      markActiveAndSchedule();
+    }
+
+    function renderVisualBuilders() {
+      const colsBox = document.getElementById("columnsBuilder");
+      const cols = currentConfig.columns || [];
+      colsBox.innerHTML = cols.length ? cols.map((c, idx) => `
+        <div class="v-card">
+          <div class="v-card-head">
+            <span>#${idx + 1} • ${escHtml(c.headerEn || c.field || "Column")}</span>
+            <div style="display:flex;gap:3px;">
+              <button onclick="moveColumnItem(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button onclick="moveColumnItem(${idx}, 1)" ${idx === cols.length - 1 ? "disabled" : ""}>↓</button>
+              <button class="danger-btn" onclick="removeColumnItem(${idx})">×</button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Header (EN)</label><input value="${escHtml(c.headerEn || "")}" oninput="updateCol(${idx}, 'headerEn', this.value)" /></div>
+            <div class="field"><label>Header (AR)</label><input dir="rtl" value="${escHtml(c.headerAr || "")}" oninput="updateCol(${idx}, 'headerAr', this.value)" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Field (EN)</label><input list="fieldSuggestions" value="${escHtml(c.field || "")}" oninput="updateCol(${idx}, 'field', this.value)" /></div>
+            <div class="field"><label>Field (AR)</label><input list="fieldSuggestions" value="${escHtml(c.fieldAr || c.field || "")}" oninput="updateCol(${idx}, 'fieldAr', this.value)" /></div>
+          </div>
+          <div class="row-3">
+            <div class="field">
+              <label>Format</label>
+              <select onchange="updateColFormat(${idx}, this.value)">
+                <option value="text" ${c.format === "text" ? "selected" : ""}>text</option>
+                <option value="number" ${c.format === "number" ? "selected" : ""}>number</option>
+                <option value="money" ${c.format === "money" ? "selected" : ""}>money</option>
+                <option value="date" ${c.format === "date" ? "selected" : ""}>date</option>
+                <option value="datetime" ${c.format === "datetime" ? "selected" : ""}>datetime</option>
+              </select>
+            </div>
+            <div class="field"><label>Width (pt)</label><input type="number" min="24" value="${Number(c.width) || 80}" oninput="updateCol(${idx}, 'width', Number(this.value) || 24)" /></div>
+            <div class="field"><label>Counter</label><label class="chk-inline"><input type="checkbox" ${c.isRowNum ? "checked" : ""} onchange="updateCol(${idx}, 'isRowNum', this.checked)" /> # Row</label></div>
+          </div>
+        </div>
+      `).join("") : '<div style="font-size:11px;color:var(--muted);">No columns yet. Choose a report, extract SQL, or click + Column.</div>';
+
+      const grpBox = document.getElementById("groupsBuilder");
+      const groups = currentConfig.groups || [];
+      const addGrpBtn = document.getElementById("addGroupBtn");
+      if (addGrpBtn) addGrpBtn.disabled = groups.length >= 3;
+      const lvlColors = ["#0F6E7A", "#0E7490", "#475569"];
+      grpBox.innerHTML = groups.length ? groups.map((g, idx) => `
+        <div class="v-card" style="border-left:4px solid ${lvlColors[idx] || "#0F6E7A"};">
+          <div class="v-card-head">
+            <span>Level ${idx + 1} • ${escHtml(g.name || `GRP_${idx + 1}`)}</span>
+            <button class="danger-btn" onclick="removeGroupItem(${idx})">×</button>
+          </div>
+          <div class="row">
+            <div class="field"><label>Group ID</label><input value="${escHtml(g.name || "")}" oninput="updateGrp(${idx}, 'name', this.value)" /></div>
+            <div class="field"><label>Break Code Field</label><input list="fieldSuggestions" value="${escHtml(g.codeField || "")}" oninput="updateGrp(${idx}, 'codeField', this.value)" /></div>
+            <label class="chk-inline"><input type="checkbox" ${g.showCode !== false ? "checked" : ""} onchange="updateGrp(${idx}, 'showCode', this.checked)" /> Show code in header</label>
+          </div>
+          <div class="row">
+            <div class="field"><label>Name Field (EN)</label><input list="fieldSuggestions" value="${escHtml(g.nameFieldEn || "")}" oninput="updateGrp(${idx}, 'nameFieldEn', this.value)" /></div>
+            <div class="field"><label>Name Field (AR)</label><input list="fieldSuggestions" value="${escHtml(g.nameFieldAr || "")}" oninput="updateGrp(${idx}, 'nameFieldAr', this.value)" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Label (EN)</label><input value="${escHtml(g.labelEn || "")}" oninput="updateGrp(${idx}, 'labelEn', this.value)" /></div>
+            <div class="field"><label>Label (AR)</label><input dir="rtl" value="${escHtml(g.labelAr || "")}" oninput="updateGrp(${idx}, 'labelAr', this.value)" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Count Noun (EN)</label><input value="${escHtml(g.countNounEn || "records")}" oninput="updateGrp(${idx}, 'countNounEn', this.value)" /></div>
+            <div class="field"><label>Count Noun (AR)</label><input dir="rtl" value="${escHtml(g.countNounAr || "سجل")}" oninput="updateGrp(${idx}, 'countNounAr', this.value)" /></div>
+          </div>
+        </div>
+      `).join("") : '<div style="font-size:11px;color:var(--muted);">No group levels configured.</div>';
+
+      const fltBox = document.getElementById("filtersBuilder");
+      const filters = currentConfig.filters || [];
+      fltBox.innerHTML = filters.length ? filters.map((f, idx) => `
+        <div class="v-card">
+          <div class="v-card-head">
+            <span>Filter Pair #${idx + 1} (${escHtml(f.parameter || "custom")})</span>
+            <div style="display:flex;gap:3px;">
+              <button onclick="applyFilterPreset(${idx}, 'date')">Date</button>
+              <button onclick="applyFilterPreset(${idx}, 'all')">'%' All</button>
+              <button class="danger-btn" onclick="removeFilterItem(${idx})">×</button>
+            </div>
+          </div>
+          <div class="row-3">
+            <div class="field"><label>Parameter</label><input value="${escHtml(f.parameter || "")}" oninput="updateFlt(${idx}, 'parameter', this.value)" /></div>
+            <div class="field"><label>Label (EN)</label><input value="${escHtml(f.labelEn || "")}" oninput="updateFlt(${idx}, 'labelEn', this.value)" /></div>
+            <div class="field"><label>Label (AR)</label><input dir="rtl" value="${escHtml(f.labelAr || "")}" oninput="updateFlt(${idx}, 'labelAr', this.value)" /></div>
+          </div>
+          <div class="field"><label>EN Value Expression</label><input value="${escHtml(f.exprEn || "")}" oninput="updateFlt(${idx}, 'exprEn', this.value)" /></div>
+          <div class="field"><label>AR Value Expression</label><input value="${escHtml(f.exprAr || "")}" oninput="updateFlt(${idx}, 'exprAr', this.value)" /></div>
+        </div>
+      `).join("") : '<div style="font-size:11px;color:var(--muted);">No filter pairs configured.</div>';
+
+      const prmBox = document.getElementById("parametersBuilder");
+      const params = currentConfig.parameters || [];
+      prmBox.innerHTML = params.length ? params.map((p, idx) => `
+        <div class="v-card">
+          <div class="v-card-head">
+            <span>$P{${escHtml(p.name || "")}}</span>
+            <button class="danger-btn" onclick="removeParameterItem(${idx})">×</button>
+          </div>
+          <div class="row">
+            <div class="field"><label>Name</label><input value="${escHtml(p.name || "")}" oninput="updatePrm(${idx}, 'name', this.value)" /></div>
+            <div class="field">
+              <label>Java Class</label>
+              <select onchange="updatePrm(${idx}, 'class', this.value)">
+                <option value="java.lang.String" ${p.class === "java.lang.String" ? "selected" : ""}>java.lang.String</option>
+                <option value="java.util.Date" ${p.class === "java.util.Date" ? "selected" : ""}>java.util.Date</option>
+                <option value="java.lang.Long" ${p.class === "java.lang.Long" ? "selected" : ""}>java.lang.Long</option>
+                <option value="java.math.BigDecimal" ${p.class === "java.math.BigDecimal" ? "selected" : ""}>java.math.BigDecimal</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>Default Value Expression</label><input value="${escHtml(p.defaultValueExpression || "")}" oninput="updatePrm(${idx}, 'defaultValueExpression', this.value)" /></div>
+        </div>
+      `).join("") : '<div style="font-size:11px;color:var(--muted);">No parameters declared yet.</div>';
+    }
+
+    function updateCol(idx, key, val) { currentConfig.columns[idx][key] = val; syncJsonFromConfig(); markActiveAndSchedule(); }
+    function updateColFormat(idx, fmt) {
+      currentConfig.columns[idx].format = fmt;
+      currentConfig.columns[idx].isNumeric = (fmt === "money" || fmt === "number");
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+    function moveColumnItem(idx, dir) {
+      const cols = currentConfig.columns;
+      const target = idx + dir;
+      if (target < 0 || target >= cols.length) return;
+      [cols[idx], cols[target]] = [cols[target], cols[idx]];
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+    function removeColumnItem(idx) {
+      currentConfig.columns.splice(idx, 1);
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+    function addColumnItem() {
+      currentConfig.columns.push({ field: "NEW_COL", fieldAr: "NEW_COL", headerEn: "New Column", headerAr: "عمود جديد", width: 80, format: "text", isNumeric: false });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+    function autoFitColumnWidths() {
+      const cols = currentConfig.columns || [];
+      if (!cols.length) return;
+      const target = getBudgetTarget();
+      const total = cols.reduce((s, c) => s + Math.max(24, Number(c.width) || 80), 0);
+      let acc = 0;
+      cols.forEach((c, idx) => {
+        if (idx === cols.length - 1) {
+          c.width = Math.max(24, target - acc);
+        } else {
+          c.width = Math.max(24, Math.round((Math.max(24, Number(c.width) || 80) * target) / total));
+          acc += c.width;
+        }
+      });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+      showToast(`Scaled ${cols.length} columns to ${target} pt`, "success");
+    }
+
+    function updateGrp(idx, key, val) { currentConfig.groups[idx][key] = val; syncJsonFromConfig(); markActiveAndSchedule(); }
+    function removeGroupItem(idx) { currentConfig.groups.splice(idx, 1); renderVisualBuilders(); syncJsonFromConfig(); markActiveAndSchedule(); }
+    function addGroupItem() {
+      if ((currentConfig.groups || []).length >= 3) return;
+      const n = (currentConfig.groups || []).length + 1;
+      currentConfig.groups.push({ name: `GRP_${n}`, codeField: "CODE", nameFieldEn: "NAME_L", nameFieldAr: "NAME_A", labelEn: `Group ${n}`, labelAr: `المجموعة ${n}`, countNounEn: "records", countNounAr: "سجل" });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+
+    function updateFlt(idx, key, val) { currentConfig.filters[idx][key] = val; syncJsonFromConfig(); markActiveAndSchedule(); }
+    function removeFilterItem(idx) { currentConfig.filters.splice(idx, 1); renderVisualBuilders(); syncJsonFromConfig(); markActiveAndSchedule(); }
+    function addFilterItem() {
+      currentConfig.filters.push({ parameter: "param", labelEn: "Filter", labelAr: "الفلتر", exprEn: '"All"', exprAr: '"الكل"' });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+    function applyFilterPreset(idx, kind) {
+      const f = currentConfig.filters[idx];
+      const p = f.parameter || "param";
+      if (kind === "date") {
+        f.exprEn = `new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{${p}})`;
+        f.exprAr = f.exprEn;
+      } else {
+        f.exprEn = `"%".equals($P{${p}}) ? "All" : String.valueOf($P{${p}})`;
+        f.exprAr = `"%".equals($P{${p}}) ? "الكل" : String.valueOf($P{${p}})`;
+      }
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+
+    function updatePrm(idx, key, val) { currentConfig.parameters[idx][key] = val; syncJsonFromConfig(); markActiveAndSchedule(); }
+    function removeParameterItem(idx) { currentConfig.parameters.splice(idx, 1); renderVisualBuilders(); syncJsonFromConfig(); markActiveAndSchedule(); }
+    function addParameterItem() {
+      currentConfig.parameters.push({ name: "p_custom", class: "java.lang.String", defaultValueExpression: '"%"' });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+    }
+
+    function renderSchema() {
+      const q = (document.getElementById("schemaSearch")?.value || "").toLowerCase();
+      visibleSchemaRows = schemaRows.filter(r => JSON.stringify(r).toLowerCase().includes(q)).slice(0, 300);
+      const box = document.getElementById("schemaOutput");
+      if (!box) return;
+      if (!visibleSchemaRows.length) {
+        box.innerHTML = '<div class="audit-item">Upload a TOAD ALL_TAB_COLUMNS CSV/XLSX export to explore tables and columns.</div>';
+        return;
+      }
+      box.innerHTML = `
+        <table class="schema-table">
+          <thead><tr><th>Table / View</th><th>Column</th><th>Oracle Type</th><th>Java Class</th><th>Comments</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${visibleSchemaRows.map((r, i) => `
+              <tr>
+                <td><strong>${escHtml(r.TABLE_NAME || "")}</strong> <span style="color:var(--muted)">(${escHtml(r.OBJECT_TYPE || "TABLE")})</span></td>
+                <td><code>${escHtml(r.COLUMN_NAME || "")}</code></td>
+                <td>${escHtml(r.DATA_TYPE || "")}</td>
+                <td>${escHtml(r.JAVA_CLASS || "")}</td>
+                <td>${escHtml(r.COLUMN_COMMENTS || r.TABLE_COMMENTS || "")}</td>
+                <td style="display:flex;gap:4px;">
+                  <button onclick="insertSchemaField(${i})">+ SQL</button>
+                  <button onclick="addSchemaColumn(${i})">+ Col</button>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    function insertSchemaField(idx) {
+      const r = visibleSchemaRows[idx];
+      if (!r || !r.COLUMN_NAME) return;
+      const q = document.getElementById("queryString");
+      q.value += (q.value.trim().endsWith(",") ? " " : "\n, ") + r.COLUMN_NAME;
+      showToast("Inserted " + r.COLUMN_NAME + " into SQL", "success");
+    }
+
+    function addSchemaColumn(idx) {
+      const r = visibleSchemaRows[idx];
+      if (!r || !r.COLUMN_NAME) return;
+      const jcls = r.JAVA_CLASS || "";
+      const fmt = jcls.includes("BigDecimal") ? "money" : (jcls.includes("Long") ? "number" : (jcls.includes("Timestamp") ? "date" : "text"));
+      currentConfig.columns.push({
+        field: r.COLUMN_NAME,
+        fieldAr: r.COLUMN_NAME,
+        headerEn: r.COLUMN_COMMENTS || r.COLUMN_NAME,
+        headerAr: r.COLUMN_COMMENTS || r.COLUMN_NAME,
+        width: 80,
+        format: fmt,
+        isNumeric: fmt === "money" || fmt === "number",
+      });
+      renderVisualBuilders();
+      syncJsonFromConfig();
+      markActiveAndSchedule();
+      showToast("Added " + r.COLUMN_NAME + " to table columns", "success");
+    }
+
+    function loadConfigToForm(cfg) {
+      document.getElementById("reportName").value = cfg.reportName || "";
+      document.getElementById("orientation").value = cfg.orientation || "Portrait";
+      document.getElementById("rowRenderMode").value = cfg.rowRenderMode || "detail";
+      document.getElementById("targetJasperVersion").value = cfg.targetJasperVersion || "auto";
+      document.getElementById("titleEn").value = cfg.titleEn || "";
+      document.getElementById("titleAr").value = cfg.titleAr || "";
+      document.getElementById("hospitalEnField").value = cfg.hospitalEnField || "HSHSNL";
+      document.getElementById("hospitalArField").value = cfg.hospitalArField || "HSHSNA";
+      document.getElementById("logoPath").value = cfg.logoPath || "";
+      document.getElementById("showLogo").checked = cfg.showLogo !== false;
+      document.getElementById("showPrintedBy").checked = cfg.showPrintedBy !== false;
+      document.getElementById("sortedByEn").value = cfg.sortedByEn || "";
+      document.getElementById("sortedByAr").value = cfg.sortedByAr || "";
+      document.getElementById("queryString").value = cfg.queryString || "";
+      syncJsonFromConfig();
+      renderVisualBuilders();
+      syncToolbarState();
+    }
+
+    function readConfigFromForm() {
+      currentConfig.reportName = document.getElementById("reportName").value.trim();
+      currentConfig.orientation = document.getElementById("orientation").value;
+      currentConfig.rowRenderMode = document.getElementById("rowRenderMode").value;
+      currentConfig.targetJasperVersion = document.getElementById("targetJasperVersion").value;
+      currentConfig.titleEn = document.getElementById("titleEn").value;
+      currentConfig.titleAr = document.getElementById("titleAr").value;
+      currentConfig.hospitalEnField = document.getElementById("hospitalEnField").value;
+      currentConfig.hospitalArField = document.getElementById("hospitalArField").value;
+      currentConfig.logoPath = document.getElementById("logoPath").value;
+      currentConfig.showLogo = document.getElementById("showLogo").checked;
+      currentConfig.showPrintedBy = document.getElementById("showPrintedBy").checked;
+      currentConfig.sortedByEn = document.getElementById("sortedByEn").value;
+      currentConfig.sortedByAr = document.getElementById("sortedByAr").value;
+      currentConfig.queryString = document.getElementById("queryString").value;
+      try { currentConfig.groups = JSON.parse(document.getElementById("groupsJson").value); } catch (e) {}
+      try { currentConfig.columns = JSON.parse(document.getElementById("columnsJson").value); } catch (e) {}
+      try { currentConfig.parameters = JSON.parse(document.getElementById("parametersJson").value); } catch (e) {}
+      try { currentConfig.filters = JSON.parse(document.getElementById("filtersJson").value); } catch (e) {}
+      updateBudget();
+      return currentConfig;
+    }
+
+    async function handleFileUpload(ev) {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      const newlyLoaded = [];
+      for (const file of files) {
+        const text = await file.text();
+        const res = await fetch("/api/parse-jrxml", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ xml: text })
+        });
+        const parsed = await res.json();
+        if (parsed.error) {
+          showToast(`${file.name}: ${parsed.error}`, "error");
+          continue;
+        }
+        const cfg = {
+          ...JSON.parse(JSON.stringify(EMPTY_TEMPLATE)),
+          ...parsed,
+          isEmpty: false,
+          sourceJrxml: text
+        };
+        const genRes = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cfg)
+        });
+        const genData = await genRes.json();
+        newlyLoaded.push({
+          fileName: file.name,
+          sourceJrxml: text,
+          config: cfg,
+          jrxml: genData.jrxml || "",
+          jasperBase64: "",
+          audit: genData.audit || null,
+          diff: genData.diff || null,
+        });
+      }
+      if (!newlyLoaded.length) return;
+      const startIdx = loadedReports.length;
+      loadedReports.push(...newlyLoaded);
+      activeReportIndex = -1;
+      selectLoadedReport(startIdx);
+      showToast(`Loaded ${newlyLoaded.length} report(s) into Studio`, "success");
+    }
+
+    function activeCompiledJasper() {
+      return activeReportIndex >= 0 && loadedReports[activeReportIndex] && loadedReports[activeReportIndex].jasperBase64;
+    }
+
+    async function handleJasperUpload(ev) {
+      const files = Array.from(ev.target.files || []);
+      if (!files.length) return;
+      if (!loadedReports.length) { showToast("Load or generate a JRXML report before attaching a .jasper file", "warning"); return; }
+      for (const file of files) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!bytes.length) { showToast(`${file.name}: empty .jasper file`, "error"); continue; }
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+        const encoded = btoa(bin);
+        const check = await fetch("/api/validate-jasper", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({content:encoded, fileName:file.name}) });
+        const result = await check.json();
+        if (result.error) { showToast(`${file.name}: ${result.error}`, "error"); continue; }
+        const idx = activeReportIndex >= 0 ? activeReportIndex : 0;
+        loadedReports[idx].jasperBase64 = encoded;
+        loadedReports[idx].jasperFileName = file.name;
+        if (idx === activeReportIndex) syncToolbarState();
+        showToast(`Attached ${file.name} (${result.size} bytes)`, "success");
+      }
+      ev.target.value = "";
+    }
+
+    async function compileJasper() {
+      if (!latestJrxml) return;
+      const res = await fetch("/api/compile-jasper", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml}) });
+      const data = await res.json();
+      if (!data.ok) { showToast(data.error || "Jasper compilation failed", "error"); return; }
+      if (activeReportIndex >= 0) { loadedReports[activeReportIndex].jasperBase64 = data.jasperBase64; loadedReports[activeReportIndex].jasperFileName = (loadedReports[activeReportIndex].config.reportName || "report_j") + ".jasper"; }
+      syncToolbarState();
+      showToast(`Compiled .jasper (${data.size} bytes)`, "success");
+    }
+
+    function downloadJasper() {
+      const encoded = activeCompiledJasper();
+      if (!encoded) return;
+      const bin = atob(encoded); const bytes = new Uint8Array(bin.length);
+      for (let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+      const base = (document.getElementById("reportName").value.trim() || "report_j").replace(/\.jrxml$/i, "");
+      const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([bytes], {type:"application/octet-stream"})); a.download=base+".jasper"; a.click();
+    }
+
+    async function generateFromRequest() {
+      const request = document.getElementById("ragRequest").value.trim();
+      if (!request) { showToast("Describe what the new report should show", "warning"); return; }
+      const status = document.getElementById("ragStatus");
+      if (status) status.textContent = "Retrieving relevant fields and generating report…";
+      const res = await fetch("/api/rag-generate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request, config: readConfigFromForm(), schemaRows })
+      });
+      const data = await res.json();
+      if (data.error) { if (status) status.textContent = data.error; showToast(data.error, "error"); return; }
+      currentConfig = data.config;
+      hasActiveReport = true;
+      loadedReports.push({
+        fileName: (currentConfig.reportName || "hmis_rag_report_j") + ".jrxml",
+        sourceJrxml: "", config: JSON.parse(JSON.stringify(currentConfig)),
+        jrxml: data.jrxml || "", jasperBase64: "", audit: data.audit || null, diff: null,
+        retrieved: data.retrieved || []
+      });
+      activeReportIndex = loadedReports.length - 1;
+      latestJrxml = data.jrxml || "";
+      loadConfigToForm(currentConfig);
+      renderChosenReportsList();
+      document.getElementById("xmlOutput").textContent = latestJrxml;
+      renderAudit(data.audit);
+      renderPreview();
+      updateReportStatus(data.audit);
+      if (status) status.textContent = `Retrieved ${(data.retrieved || []).length} relevant fields.`;
+      showToast("Created a new report from your description", "success");
+    }
+
+    async function parseSql() {
+      const sql = document.getElementById("queryString").value.trim();
+      if (!sql) {
+        showToast("Enter an Oracle SQL query first", "warning");
+        return;
+      }
+      const res = await fetch("/api/parse-sql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sql })
+      });
+      const parsed = await res.json();
+      if (parsed.error) { document.getElementById("sqlStatus").textContent = parsed.error; return; }
+      hasActiveReport = true;
+      currentConfig = {
+        ...currentConfig,
+        ...parsed,
+        isEmpty: false,
+        reportName: currentConfig.reportName || "hmis_sql_report_j",
+        titleEn: currentConfig.titleEn || "HMIS SQL Summary Report",
+        titleAr: currentConfig.titleAr || "تقرير ملخص نظام إدارة المستشفيات",
+        sortedByEn: (parsed.orderBy || []).join(" > "),
+        sortedByAr: (parsed.orderBy || []).join(" > ")
+      };
+      if (activeReportIndex < 0) {
+        loadedReports.push({
+          fileName: currentConfig.reportName + ".jrxml",
+          sourceJrxml: "",
+          config: JSON.parse(JSON.stringify(currentConfig)),
+          jrxml: "",
+          audit: null,
+          diff: null,
+        });
+        activeReportIndex = loadedReports.length - 1;
+      } else {
+        loadedReports[activeReportIndex].config = JSON.parse(JSON.stringify(currentConfig));
+      }
+      loadConfigToForm(currentConfig);
+      renderChosenReportsList();
+      await generateJrxml();
+      showToast("Extracted SQL fields, parameters, filters & columns", "success");
+    }
+
+    async function inferSqlConfig() { await parseSql(); }
+
+    async function applyParamsSheet(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (const b of bytes) binary += String.fromCharCode(b);
+      const res = await fetch("/api/apply-params-sheet", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, content: btoa(binary), config: readConfigFromForm() })
+      });
+      const data = await res.json();
+      if (data.error) { showToast(data.error, "error"); return; }
+      currentConfig = data.config;
+      loadConfigToForm(currentConfig);
+      if (hasActiveReport) await generateJrxml();
+      showToast(`Applied ${Object.keys(data.dictionary || {}).length} dictionary parameters`, "success");
+    }
+
+    async function applySchemaSheet(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (const x of bytes) binary += String.fromCharCode(x);
+      const r = await fetch("/api/parse-schema", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, content: btoa(binary) })
+      });
+      const d = await r.json();
+      if (d.error) { showToast(d.error, "error"); return; }
+      schemaRows = d.rows || [];
+      document.getElementById("schemaStatus").textContent = `${d.count} columns loaded`;
+      refreshFieldSuggestions();
+      renderSchema();
+      showToast(`Loaded ${d.count} TOAD schema columns`, "success");
+    }
+
+    async function fixOrderBy() {
+      const res = await fetch("/api/fix-order-by", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sql: document.getElementById("queryString").value, groups: currentConfig.groups || [] })
+      });
+      const data = await res.json();
+      if (data.sql) {
+        document.getElementById("queryString").value = data.sql;
+        currentConfig.queryString = data.sql;
+        const msg = (data.changeNotes || []).join(" ") || "ORDER BY already matches group levels.";
+        document.getElementById("sqlStatus").textContent = msg;
+        showToast(msg, "info");
+        if (hasActiveReport) await generateJrxml();
+      }
+    }
+
+    async function lintSql() {
+      const sql = document.getElementById("queryString").value;
+      const res = await fetch("/api/lint-sql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sql, groups: currentConfig.groups, fields: currentConfig.fields })
+      });
+      const data = await res.json();
+      const box = document.getElementById("sqlStatus");
+      box.innerHTML = (data.findings || []).map(f =>
+        `<div style="padding:4px 7px;margin-top:4px;border-radius:5px;background:${f.severity === "warning" ? "#FEE2E2" : "#DBEAFE"}"><strong>${escHtml(f.severity.toUpperCase())}:</strong> ${escHtml(f.message)}</div>`
+      ).join("") || '<span style="color:#059669;font-weight:600;">No SQL lint findings.</span>';
+    }
+
+    function markActiveAndSchedule() {
+      hasActiveReport = true;
+      currentConfig.isEmpty = false;
+      syncToolbarState();
+      clearTimeout(generateTimer);
+      generateTimer = setTimeout(() => generateJrxml(), 250);
+    }
+
+    async function generateJrxml() {
+      if (!hasActiveReport) return;
+      const sequence = ++generateSequence;
+      const cfg = readConfigFromForm();
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(cfg)
+      });
+      const data = await res.json();
+      if (sequence !== generateSequence) return;
+      if (!res.ok || data.error) { showToast(data.error || "Generation failed", "error"); return; }
+      latestJrxml = data.jrxml;
+      if (activeReportIndex >= 0 && loadedReports[activeReportIndex]) {
+        loadedReports[activeReportIndex].config = JSON.parse(JSON.stringify(cfg));
+        loadedReports[activeReportIndex].jrxml = latestJrxml;
+        loadedReports[activeReportIndex].audit = data.audit;
+        loadedReports[activeReportIndex].diff = data.diff || null;
+        renderChosenReportsList();
+      }
+      document.getElementById("xmlOutput").textContent = latestJrxml;
+      renderAudit(data.audit);
+      updateReportStatus(data.audit);
+      renderDiff(data.diff);
+      renderPreview();
+    }
+
+    function renderDiff(diff) {
+      const summary = document.getElementById("diffSummary");
+      const out = document.getElementById("diffOutput");
+      if (!diff) {
+        summary.innerHTML = '<div class="audit-item">Choose an existing legacy .jrxml file in Section 1 to view Before/After parameter renames, resolved defects, and unified XML diff.</div>';
+        out.textContent = "";
+        return;
+      }
+      const renames = (diff.renamedParameters || []).map(([o, n]) => `${o} -> ${n}`).join(", ") || "None";
+      const defects = diff.sourceDefects || {};
+      const notes = (currentConfig.changeNotes || []).join(" | ") || "None";
+      summary.innerHTML = `
+        <div class="audit-item"><div><strong>Renamed Parameters</strong><div style="color:var(--muted);font-size:11px;">${escHtml(renames)}</div></div><span class="pass">NORMALIZED</span></div>
+        <div class="audit-item"><div><strong>Legacy Defects Fixed</strong><div style="color:var(--muted);font-size:11px;">missingNoData=${Boolean(defects.missingNoData)}, nonDejaVuFonts=${Boolean(defects.nonDejaVuFonts)}, italicArabic=${Boolean(defects.italicArabic)}</div></div><span class="pass">SPEC v9</span></div>
+        <div class="audit-item"><div><strong>Migration &amp; SQL Notes</strong><div style="color:var(--muted);font-size:11px;">${escHtml(notes)}</div></div><span class="pass">LOGGED</span></div>
+      `;
+      out.textContent = diff.unifiedDiff || "No differences.";
+    }
+
+    async function applyXmlFix(fixIds) {
+      if (!latestJrxml) return;
+      const r=await fetch("/api/fix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({xml:latestJrxml,fixIds})});
+      const d=await r.json(); if(!r.ok){showToast(d.error||"Fix failed","error");return;}
+      latestJrxml=d.xml; document.getElementById("xmlOutput").textContent=latestJrxml; renderAudit(d.audit); renderDiff(d.structuralDiff); showToast("Fixes applied: "+(d.applied||[]).join(", "),"success");
+    }
+    function renderAudit(audit) {
+      const box = document.getElementById("auditOutput");
+      if (!audit) return;
+      box.replaceChildren();
+      const failedFixes=(audit.checks||[]).filter(c=>!c.passed&&c.fixAvailable).map(c=>c.fixAvailable===true?c.ruleId:c.fixAvailable).filter(Boolean);
+      if(failedFixes.length){const all=document.createElement("button");all.className="primary-btn";all.textContent="Fix all";all.onclick=()=>applyXmlFix();box.appendChild(all);}
+      for (const c of audit.checks || []) {
+        const item = document.createElement("div");
+        item.className = "audit-item";
+        const body = document.createElement("div");
+        const name = document.createElement("strong");
+        name.textContent = c.name || "Check";
+        const detail = document.createElement("div");
+        detail.style.cssText = "color:#475569;font-size:11px;margin-top:2px;";
+        detail.textContent = c.detail || "";
+        body.append(name, detail);
+        const status = document.createElement("span");
+        status.className = c.passed ? "pass" : "fail";
+        status.textContent = c.passed ? "PASS" : "FAIL";
+        item.append(body, status);
+        if(!c.passed && c.fixAvailable){const b=document.createElement("button");b.textContent="Fix";b.style.marginLeft="8px";b.onclick=()=>applyXmlFix([c.fixAvailable===true?c.ruleId:c.fixAvailable]);item.appendChild(b);}
+        box.appendChild(item);
+      }
+    }
+
+    function renderPreview() {
+      if (!hasActiveReport) {
+        renderEmptyWorkspace();
+        return;
+      }
+      const cfg = readConfigFromForm();
+      const mode = document.getElementById("previewMode").value;
+      const zoom = Number(document.getElementById("previewZoom")?.value || 1);
+      const isAr = mode.endsWith("A");
+      const isNoData = mode.startsWith("NODATA");
+      const sheet = document.getElementById("previewCanvas");
+      sheet.className = "sheet" + (cfg.orientation === "Landscape" ? " landscape" : "");
+      sheet.style.transform = `scale(${zoom})`;
+
+      const align = isAr ? "right" : "left";
+      const title = isAr ? (cfg.titleAr || "تقرير نظام إدارة المستشفيات") : (cfg.titleEn || "HMIS Summary Report");
+      const hospName = isAr ? "المستشفى الرئيسي" : "Main Hospital";
+      const printedAt = isAr ? "تاريخ الطباعة: 12/12/2026 21:22" : "Printed at: 12/12/2026 21:22";
+      const printedBy = isAr ? "طبع بواسطة: System User" : "Printed by: System User";
+
+      if (isNoData) {
+        sheet.innerHTML = `
+          <div style="border:0.8px dashed #CBD5E1;padding:8px 10px;color:#6B7280;font-size:9pt;text-align:${align};font-style:${isAr ? "normal" : "italic"};">
+            ${isAr ? "عفواً، لا توجد بيانات مطابقة لشروط البحث." : "No data found matching your search criteria."}
+          </div>`;
+        return;
+      }
+
+      const filters = cfg.filters || [];
+      const fRows = [];
+      for (let i = 0; i < filters.length; i += 3) fRows.push(filters.slice(i, i + 3));
+      const filterRowsHtml = fRows.map(pairRow => {
+        const chunks = pairRow.map(p => {
+          const lbl = escHtml(isAr ? (p.labelAr || p.labelEn) : (p.labelEn || "Filter"));
+          const rawExpr = isAr ? (p.exprAr || "") : (p.exprEn || "");
+          const sampleVal = rawExpr.includes("dd/MM/yyyy") ? "01/01/2026" : (p.parameter === "hscd" ? hospName : (isAr ? "الكل" : "All"));
+          return `<strong style="color:#6B7280;">${lbl}:</strong> ${escHtml(sampleVal)}`;
+        });
+        return `<div style="margin-bottom:4px;">${chunks.join(" &emsp;&emsp;&ensp; ")}</div>`;
+      }).join("");
+
+      const cols = cfg.columns || [];
+      const groups = cfg.groups || [];
+      const g1 = groups[0];
+      const g2 = groups[1];
+      const g3 = groups[2];
+      const sampleValue = (c, row) => {
+        if (c.isRowNum) return String(row);
+        if (c.format === "money") return row === 1 ? "850.00" : "450.00";
+        if (c.format === "number") return String(row * 3);
+        if (c.format === "date" || c.format === "datetime") return "12/12/2026";
+        return `${c.headerEn || c.field || "Value"} ${row}`;
+      };
+
+      const thHtml = cols.map(c => `<th style="padding:4px;font-size:8pt;color:#6B7280;border-bottom:0.8px solid #CBD5E1;text-align:center;">${escHtml(isAr ? (c.headerAr || c.headerEn) : c.headerEn)}</th>`).join("");
+      const sampleRows = cfg.rowRenderMode === "innermost_group_footer" ? [1] : [1, 2];
+      const trHtml = sampleRows.map((row, idx) => `
+        <tr style="background:${idx % 2 === 1 ? "#F1F5F9" : "#FFFFFF"};">
+          ${cols.map(c => `<td style="padding:3px 4px;font-size:8.5pt;color:${c.isRowNum ? "#6B7280" : "#111827"};border-bottom:0.5px solid #CBD5E1;text-align:center;">${escHtml(sampleValue(c, row))}</td>`).join("")}
+        </tr>
+      `).join("");
+
+      const firstNumIdx = cols.findIndex(c => c.isNumeric || c.format === "money" || c.format === "number");
+      let subRowHtml = "";
+      if (cols.length > 0) {
+        if (firstNumIdx > 0) {
+          const tailCells = cols.slice(firstNumIdx).map(c => {
+            const isNum = c.isNumeric || c.format === "money" || c.format === "number";
+            return `<td style="text-align:center;">${isNum ? (c.format === "money" ? "1,300.00" : "6") : ""}</td>`;
+          }).join("");
+          subRowHtml = `<tr style="background:#E5E7EB;font-weight:700;font-size:8.5pt;"><td colspan="${firstNumIdx}" style="padding:3px 8px;text-align:${align};">${isAr ? "الإجمالي الفرعي:" : "Subtotal:"}</td>${tailCells}</tr>`;
+        } else {
+          subRowHtml = `<tr style="background:#E5E7EB;font-weight:700;font-size:8.5pt;"><td colspan="${cols.length}" style="padding:3px 8px;text-align:${align};">${isAr ? "الإجمالي الفرعي:" : "Subtotal:"}</td></tr>`;
+        }
+      }
+
+      const numericCols = cols.filter(c => c.isNumeric || c.format === "money" || c.format === "number");
+      const kpiCards = [
+        ...groups.map(g => ({ en: g.kpiLabelEn || `Total ${g.labelEn || "Groups"}`, ar: g.kpiLabelAr || `إجمالي ${g.labelAr || "المجموعات"}`, value: "4" })),
+        { en: "Total Records", ar: "إجمالي السجلات", value: "128" },
+        ...numericCols.map(c => ({ en: `Total ${c.headerEn || c.field}`, ar: `إجمالي ${c.headerAr || c.field}`, value: c.format === "money" ? "64,250.00" : "384" }))
+      ];
+      const kpiHtml = kpiCards.map(card => `<div style="border:0.8px solid #CBD5E1;padding:6px 10px;height:40px;"><div style="font-size:14pt;font-weight:700;color:#0F6E7A;">${card.value}</div><div style="font-size:7.5pt;color:#6B7280;text-align:${align};">${escHtml(isAr ? card.ar : card.en)}</div></div>`).join("");
+
+      const tableBlock = cols.length ? `
+        <table style="width:100%;border-collapse:collapse;margin-top:4px;">
+          <thead><tr>${thHtml}</tr></thead>
+          <tbody>${trHtml}${groups.length ? subRowHtml : ""}</tbody>
+        </table>` : "";
+
+      sheet.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;min-height:98px;">
+          <div style="flex:1;padding-right:10px;text-align:${align};">
+            <div style="font-size:18pt;font-weight:700;color:#0F6E7A;line-height:1.2;">${escHtml(title)}</div>
+            <div style="font-size:8pt;color:#6B7280;margin-top:4px;">${printedAt}</div>
+            ${cfg.showPrintedBy ? `<div style="font-size:8pt;color:#6B7280;margin-top:2px;">${printedBy}</div>` : ""}
+          </div>
+          ${cfg.showLogo ? `
+          <div style="width:90px;text-align:center;">
+            <div style="width:90px;height:80px;border:1px solid #CBD5E1;background:#F1F5F9;display:flex;align-items:center;justify-content:center;font-size:9px;color:#0F6E7A;font-weight:700;">QRLOGO.png</div>
+            <div style="width:90px;height:16px;margin-top:2px;font-size:8.5pt;font-weight:700;color:#111827;display:flex;align-items:center;justify-content:center;">${hospName}</div>
+          </div>` : ""}
+        </div>
+        <div style="height:2.5px;background:#0F6E7A;margin-top:4px;"></div>
+        <div style="font-size:10.5pt;font-weight:700;color:#0F6E7A;margin-top:8px;text-align:${align};">${isAr ? "الملخص" : "Summary"}</div>
+        <div style="background:#E5E7EB;padding:6px 10px;margin-top:4px;font-size:8.5pt;text-align:${align};">
+          ${filterRowsHtml}
+          <div><strong style="color:#6B7280;">${isAr ? "الترتيب حسب:" : "Sorted by:"}</strong> ${escHtml(isAr ? (cfg.sortedByAr || "الترتيب الافتراضي") : (cfg.sortedByEn || "Default Order"))}</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(${Math.max(1, Math.min(5, kpiCards.length))},1fr);gap:8px;margin-top:14px;">${kpiHtml}</div>
+
+        ${g1 ? `
+        <div style="background:#0F6E7A;color:#FFFFFF;height:22px;padding:0 10px;margin-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:10pt;">
+          <span>${escHtml(`${isAr ? g1.labelAr : g1.labelEn}: [01]`)}</span>
+          <span style="font-size:8.5pt;">${escHtml(isAr ? `2 ${g1.countNounAr || "سجل"}` : `2 ${g1.countNounEn || "records"}`)}</span>
+        </div>` : ""}
+
+        ${g2 ? `
+        <div style="margin-left:14px;border-left:3px solid #0F6E7A;padding-left:0;margin-top:6px;">
+          <div style="background:#CFE8EB;color:#111827;height:20px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:9.5pt;">
+            <span>${escHtml(`${isAr ? g2.labelAr : g2.labelEn}: [105]`)}</span>
+            <span style="font-size:8.5pt;color:#0F6E7A;">${escHtml(isAr ? `2 ${g2.countNounAr || "سجل"}` : `2 ${g2.countNounEn || "records"}`)}</span>
+          </div>
+          ${g3 ? `
+          <div style="margin-left:14px;margin-top:5px;">
+            <div style="background:#E5E7EB;color:#111827;height:18px;padding:0 10px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:9pt;">
+              <span>${escHtml(`${isAr ? g3.labelAr : g3.labelEn}: [A1]`)}</span>
+              <span style="font-size:8.5pt;color:#0F6E7A;">${escHtml(isAr ? `2 ${g3.countNounAr || "سجل"}` : `2 ${g3.countNounEn || "records"}`)}</span>
+            </div>
+            ${tableBlock}
+          </div>` : tableBlock}
+        </div>` : tableBlock}
+
+        <div style="background:#0F6E7A;color:#FFFFFF;height:26px;padding:0 12px;margin-top:12px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:11pt;">
+          <span>${isAr ? "الإجمالي العام" : "Grand Total"}</span>
+          <span>${numericCols.length ? "64,250.00" : "128"}</span>
+        </div>
+
+        <div style="border-top:0.6px solid #CBD5E1;margin-top:18px;padding-top:4px;display:flex;justify-content:space-between;font-size:8pt;color:#6B7280;">
+          <span style="font-style:italic;">DMS - HMIS</span>
+          <span>${isAr ? "صفحة 1 من 4" : "Page 1 of 4"}</span>
+        </div>
+      `;
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+      document.querySelectorAll(".tab-content").forEach(c => c.classList.toggle("active", c.id === "tab-" + name));
+    }
+
+    function copyXml() {
+      if (!latestJrxml) return;
+      navigator.clipboard.writeText(latestJrxml);
+      showToast("JRXML copied to clipboard!", "success");
+    }
+
+    function downloadJrxml() {
+      if (!latestJrxml) return;
+      const name = (document.getElementById("reportName").value.trim() || "report_j");
+      const filename = name.endsWith(".jrxml") ? name : name + ".jrxml";
+      const blob = new Blob([latestJrxml], { type: "application/xml;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+    }
+
+    async function downloadAllZip() {
+      if (!loadedReports.length) return;
+      if (activeReportIndex >= 0 && loadedReports[activeReportIndex]) {
+        loadedReports[activeReportIndex].jrxml = latestJrxml;
+      }
+      const files = loadedReports
+        .filter(r => r.jrxml)
+        .map(r => {
+          const base = (r.config.reportName || r.fileName || "report_j").replace(/\.jrxml$/i, "");
+          const items = [{ filename: (base.endsWith("_j") ? base : base + "_j") + ".jrxml", content: r.jrxml }];
+          if (r.jasperBase64) items.push({ filename: base + ".jasper", contentBase64: r.jasperBase64, binary: true });
+          return items;
+        }).flat();
+      const res = await fetch("/api/bundle-zip", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ files })
+      });
+      const data = await res.json();
+      if (!data.zipBase64) return;
+      const bin = atob(data.zipBase64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/zip" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "hmis_spec_v9_reports.zip";
+      a.click();
+    }
+
+    async function loadBuiltinCatalog() {
+      try {
+        const r = await fetch("/api/catalog?limit=20000");
+        const d = await r.json();
+        if (d.available) {
+          schemaRows = d.rows || [];
+          document.getElementById("schemaStatus").textContent = `Built-in catalog: ${d.tableCount} tables / ${schemaRows.length} columns`;
+          refreshFieldSuggestions();
+          renderSchema();
+        }
+      } catch (e) {}
+    }
+
+    loadConfigToForm(currentConfig);
+    renderSchema();
+    loadBuiltinCatalog();
+    loadRuntimeStatus();
+    renderEmptyWorkspace();
+    document.addEventListener("keydown", e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && hasActiveReport) { e.preventDefault(); generateJrxml(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && latestJrxml) { e.preventDefault(); downloadJrxml(); }
+    });
+  </script>
+</body>
+</html>
+"""

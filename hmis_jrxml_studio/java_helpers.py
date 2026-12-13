@@ -1,0 +1,173 @@
+"""Embedded Java source used by preview and database helpers."""
+
+PREVIEW_HELPER_JAVA = r'''
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.engine.data.*;
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
+import net.sf.jasperreports.engine.export.HtmlExporter;
+import net.sf.jasperreports.export.*;
+
+public class PreviewHelper {
+  // Metadata uses "missingGlyphs":null when no real glyph check is available.
+  private static Object coerce(String value, String className) throws Exception {
+    if (className.equals("java.lang.String")) return value;
+    if (className.equals("java.lang.Long")) return Long.valueOf(value);
+    if (className.equals("java.lang.Integer")) return Integer.valueOf(value);
+    if (className.equals("java.math.BigDecimal")) return new BigDecimal(value);
+    if (className.equals("java.lang.Boolean")) return Boolean.valueOf(value);
+    if (className.equals("java.util.Date") || className.equals("java.sql.Date")) {
+      SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT); f.setLenient(false);
+      java.util.Date d=f.parse(value); return className.equals("java.sql.Date") ? new java.sql.Date(d.getTime()) : d;
+    }
+    return value;
+  }
+  private static String warningJson(List<String> warnings) {
+    StringBuilder b=new StringBuilder("[");
+    for (int i=0;i<warnings.size();i++) { if(i>0)b.append(','); b.append("\"").append(jsonEscape(warnings.get(i))).append("\""); }
+    return b.append(']').toString();
+  }
+  private static String jsonEscape(String s) {
+    if (s == null) return "";
+    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+  }
+  public static void main(String[] a) throws Exception {
+    if (a.length < 6) throw new IllegalArgumentException("preview arguments missing");
+    String jrxml=a[0], dataFile=a[1], dataType=a[2], lang=a[3], paramsFile=a[4], pdfFile=a[5];
+    DefaultJasperReportsContext ctx=DefaultJasperReportsContext.getInstance();
+    ctx.setProperty("net.sf.jasperreports.default.font.name", "DejaVu Sans");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.font.name", "DejaVu Sans");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.encoding", "Identity-H");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.embedded", "true");
+    JasperReport report=JasperCompileManager.compileReport(jrxml);
+    List<String> warnings=new ArrayList<String>();
+    Map<String,Object> params=new HashMap<String,Object>();
+    params.put("lang", lang);
+    params.put("net.sf.jasperreports.default.font.name", "DejaVu Sans");
+    params.put("net.sf.jasperreports.default.pdf.font.name", "DejaVu Sans");
+    params.put("net.sf.jasperreports.default.pdf.encoding", "Identity-H");
+    params.put("net.sf.jasperreports.default.pdf.embedded", "true");
+    if (!paramsFile.isEmpty()) {
+      Properties p=new Properties(); p.load(new FileInputStream(paramsFile));
+      for (String k : p.stringPropertyNames()) params.put(k, p.getProperty(k));
+    }
+    for (JRParameter parameter : report.getParameters()) {
+      String name=parameter.getName(); Object raw=params.get(name);
+      if (raw instanceof String && !((String)raw).isEmpty()) {
+        try {
+          String cls=parameter.getValueClassName(); params.put(name, coerce((String)raw, cls));
+          if (!(cls.equals("java.lang.String") || cls.equals("java.lang.Long") || cls.equals("java.lang.Integer") || cls.equals("java.math.BigDecimal") || cls.equals("java.lang.Boolean") || cls.equals("java.util.Date") || cls.equals("java.sql.Date"))) warnings.add("Unknown parameter class left as String: " + cls);
+        } catch (Exception ex) { warnings.add("Could not coerce parameter " + name + " to " + parameter.getValueClassName()); }
+      }
+    }
+    JRDataSource source;
+    if (dataType.equalsIgnoreCase("csv")) {
+      JRCsvDataSource csv=new JRCsvDataSource(new File(dataFile));
+      csv.setUseFirstRowAsHeader(true); csv.setFieldDelimiter(',');
+      source=csv;
+    } else {
+      JsonDataSource json=new JsonDataSource(new FileInputStream(dataFile));
+      json.setDatePattern("yyyy-MM-dd'T'HH:mm:ss"); json.setNumberPattern("0.############"); json.setLocale(Locale.ROOT);
+      source=json;
+    }
+    JasperPrint print=JasperFillManager.fillReport(report, params, source);
+    JasperExportManager.exportReportToPdfFile(print, pdfFile);
+    if (a.length > 6 && !a[6].isEmpty()) {
+      HtmlExporter html=new HtmlExporter();
+      html.setExporterInput(new SimpleExporterInput(print));
+      html.setExporterOutput(new SimpleHtmlExporterOutput(a[6]));
+      html.exportReport();
+    }
+    System.out.print("{\"pages\":" + print.getPages().size() + ",\"missingGlyphs\":null,\"warnings\":" + warningJson(warnings) + "}");
+  }
+}
+'''
+
+QUERY_HELPER_JAVA = r'''
+import java.io.*;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.regex.*;
+
+public class QueryHelper {
+  private static String esc(String s) {
+    if (s == null) return "";
+    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+  }
+  private static String javaClass(int t) {
+    switch (t) {
+      case Types.INTEGER: case Types.BIGINT: case Types.SMALLINT: case Types.TINYINT: return "java.lang.Long";
+      case Types.NUMERIC: case Types.DECIMAL: case Types.FLOAT: case Types.DOUBLE: case Types.REAL: return "java.math.BigDecimal";
+      case Types.DATE: case Types.TIME: case Types.TIMESTAMP: case Types.TIMESTAMP_WITH_TIMEZONE: return "java.sql.Timestamp";
+      case Types.BOOLEAN: case Types.BIT: return "java.lang.Boolean";
+      default: return "java.lang.String";
+    }
+  }
+  private static List<String[]> parseBinds(String json) {
+    List<String[]> out=new ArrayList<String[]>();
+    if (json == null) return out;
+    Matcher m=Pattern.compile("\\{\\\"type\\\":\\\"(.*?)\\\",\\\"value\\\":\\\"(.*?)\\\"\\}").matcher(json);
+    while(m.find()) out.add(new String[]{m.group(1), m.group(2).replace("\\\\\"", "\\\"")});
+    return out;
+  }
+  private static Object bindValue(String type, String value) throws Exception {
+    if (type.equals("java.lang.Long")) return Long.valueOf(value);
+    if (type.equals("java.lang.Integer")) return Integer.valueOf(value);
+    if (type.equals("java.math.BigDecimal")) return new BigDecimal(value);
+    if (type.equals("java.sql.Timestamp")) {
+      String pattern=value.length()==10 ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss";
+      return new Timestamp(new SimpleDateFormat(pattern, Locale.ROOT).parse(value).getTime());
+    }
+    return value;
+  }
+  private static void bind(PreparedStatement st, List<String[]> binds) throws Exception {
+    for (int i=0;i<binds.size();i++) st.setObject(i+1, bindValue(binds.get(i)[0], binds.get(i)[1]));
+  }
+  public static void main(String[] args) throws Exception {
+    BufferedReader r=new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
+    String mode=r.readLine(), url=r.readLine(), user=r.readLine(), password=r.readLine();
+    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), testBindJson=r.readLine();
+    String query=new String(Base64.getDecoder().decode(query64), StandardCharsets.UTF_8);
+    List<String[]> binds=parseBinds(testBindJson);
+    int limit=Integer.parseInt(limitLine == null || limitLine.isEmpty() ? "50" : limitLine);
+    if (driver != null && !driver.isEmpty()) Class.forName(driver);
+    try (Connection c=DriverManager.getConnection(url, user, password)) {
+      c.setReadOnly(true);
+      String sql=query.trim();
+      if (mode.equals("introspect")) {
+        try (PreparedStatement st=c.prepareStatement(sql)) {
+          st.setQueryTimeout(30); bind(st, binds);
+          st.setMaxRows(Math.max(1, Math.min(limit, 200)));
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            StringBuilder out=new StringBuilder("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
+            out.append("]}"); System.out.print(out.toString());
+          }
+        }
+      } else {
+        try (PreparedStatement st=c.prepareStatement(sql)) {
+          st.setQueryTimeout(30); bind(st, binds);
+          st.setMaxRows(Math.max(1, Math.min(limit, 200)));
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            StringBuilder out=new StringBuilder("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
+            out.append("],\"rows\":["); int row=0;
+            while(rs.next() && row++<limit){ if(row>1)out.append(','); out.append('{'); for(int i=1;i<=n;i++){if(i>1)out.append(','); Object v=rs.getObject(i); out.append("\"").append(esc(md.getColumnLabel(i))).append("\":"); if(v==null)out.append("null"); else out.append("\"").append(esc(String.valueOf(v))).append("\"");} out.append('}'); }
+            out.append("]}"); System.out.print(out.toString());
+          }
+        }
+      }
+      try { c.rollback(); } catch (SQLException ignored) { }
+    }
+  }
+}
+'''
