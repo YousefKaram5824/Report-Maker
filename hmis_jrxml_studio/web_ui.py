@@ -444,13 +444,47 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         </div>
         <div id="sqlStatus" style="font-size:11px;margin-top:6px;"></div>
         <div class="field" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px;">
-          <label>Describe the new report</label>
-          <textarea id="ragRequest" rows="4" placeholder="Example: Show patient, doctor, department, visit date and total revenue, grouped by department and doctor."></textarea>
-          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
-            <button class="primary-btn" onclick="generateFromRequest()">Create Report from Description</button>
-            <span style="font-size:10.5px;color:var(--muted);">Retrieves matching fields from loaded JRXML, SQL, and schema context.</span>
+          <label for="ragRequest">Create a report</label>
+          __LLM_DISCLOSURE__
+          <textarea id="ragRequest" rows="6" dir="auto" placeholder="Describe the report in English or Arabic…"></textarea>
+          <div id="ragExamples" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;"></div>
+          <div id="ragNoSchema" class="panel" style="display:none;margin-top:7px;background:var(--zebra);">
+            <div style="font-size:11px;margin-bottom:6px;">No schema is loaded. Load a schema export for new SQL, or plan from fields in the current report.</div>
+            <button type="button" onclick="document.getElementById('schemaSheet').click()">Load schema export</button>
+            <button type="button" onclick="useCurrentReportFields()">Use current report fields</button>
           </div>
-          <div id="ragStatus" style="font-size:11px;margin-top:6px;"></div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+            <button id="showRagPlanBtn" class="primary-btn" onclick="showRagPlan()">Show plan</button>
+            <span style="font-size:10.5px;color:var(--muted);">Review the plan and SQL before creating a report.</span>
+          </div>
+          <div id="ragStatus" role="status" aria-live="polite" style="font-size:11px;margin-top:6px;"></div>
+          <section id="ragPlanCard" class="panel" style="display:none;margin-top:8px;" aria-label="Report plan review">
+            <h3 style="font-size:12px;">Plan review</h3>
+            <div id="ragPlanSummary" style="font-size:12px;margin-bottom:7px;"></div>
+            <div id="ragQuestions" style="margin-bottom:7px;"></div>
+            <div id="ragPlanChips"></div>
+            <div class="field" style="margin-top:8px;">
+              <label for="ragAddSearch">Add a catalog field</label>
+              <div style="display:flex;gap:5px;">
+                <input id="ragAddSearch" placeholder="Search table, column, or comment" oninput="renderRagAddResults()" />
+                <select id="ragAddRole" aria-label="Add field as"><option value="columns">Column</option><option value="groups">Group</option><option value="measures">Measure</option><option value="filters">Filter</option></select>
+              </div>
+              <div id="ragAddResults" style="display:grid;gap:3px;margin-top:4px;"></div>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label for="ragSql">SQL draft — edit and review lint findings</label>
+              <details><summary>Show SQL and lint findings</summary>
+                <textarea id="ragSql" rows="7" spellcheck="false" oninput="updateRagCreateButton();queueRagSqlLint()"></textarea>
+                <div id="ragLintFindings" style="font-size:11px;margin-top:4px;"></div>
+              </details>
+            </div>
+            <div class="field" style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px;">
+              <label for="ragChangeRequest">Change something</label>
+              <div style="display:flex;gap:5px;"><input id="ragChangeRequest" dir="auto" placeholder="e.g. group by department / أضف التاريخ" /><button type="button" onclick="applyRagFollowup()">Apply</button><button type="button" id="ragUndoBtn" onclick="undoRagPlan()" disabled>Undo</button></div>
+              <div id="ragChangeStatus" style="font-size:11px;margin-top:4px;"></div>
+            </div>
+            <button id="createRagReportBtn" type="button" class="primary-btn" onclick="createReportFromPlan()" disabled>Create report</button>
+          </section>
         </div>
         </div>
       </details>
@@ -720,6 +754,17 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     let generateSequence = 0;
     let schemaRows = [];
     let visibleSchemaRows = [];
+    let ragCurrentPlan = null;
+    let ragPlanEdited = false;
+    let ragCurrentRequest = "";
+    let ragRetrieved = [];
+    let ragExpectedSqlFields = [];
+    let ragSqlFieldsValid = false;
+    let ragUndoStack = [];
+    let ragExampleRequests = [];
+    let ragLintTimer = null;
+    let ragLintHasErrors = false;
+    let ragLintPending = false;
     let round5ReadOnly = false;
     let archetypeCandidate = null;
     let uploadWasCollapsed = false;
@@ -851,6 +896,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       panel.querySelectorAll("[data-drawer-section]").forEach(el=>el.style.display=el.dataset.drawerSection===workflowDrawerSection?"":"none");
       const notice=document.getElementById("featureNotice");
       if(notice && (currentConfig.useFragments || currentConfig.kpiLayout && currentConfig.kpiLayout!=="cards" || currentConfig.arabicIndicDigits || (currentConfig.charts||[]).length)) notice.hidden=false;
+      renderRagExamples();
     }
     function reportConfigEditTarget(target) {
       if (!target || !target.closest(".sidebar")) return false;
@@ -1566,37 +1612,177 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([bytes], {type:"application/octet-stream"})); a.download=base+".jasper"; a.click();
     }
 
-    async function generateFromRequest() {
-      const request = document.getElementById("ragRequest").value.trim();
-      if (!request) { showToast("Describe what the new report should show", "warning"); return; }
-      const status = document.getElementById("ragStatus");
-      if (status) status.textContent = "Retrieving relevant fields and generating report…";
-      const res = await fetch("/api/rag-generate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request, config: { ...readConfigFromForm(), useFragments: false }, schemaRows })
-      });
-      const data = await res.json();
-      if (data.error) { if (status) status.textContent = data.error; showToast(data.error, "error"); return; }
-      if (data.generationNote) showToast(data.generationNote, "warning");
-      currentConfig = data.config;
-      hasActiveReport = true;
-      loadedReports.push({
-        fileName: (currentConfig.reportName || "hmis_rag_report_j") + ".jrxml",
-        sourceJrxml: "", config: JSON.parse(JSON.stringify(currentConfig)),
-        jrxml: data.jrxml || "", jasperBase64: "", audit: data.audit || null, diff: null,
-        retrieved: data.retrieved || []
-      });
-      activeReportIndex = loadedReports.length - 1;
-      latestJrxml = data.jrxml || "";
-      loadConfigToForm(currentConfig);
-      renderChosenReportsList();
-      document.getElementById("xmlOutput").textContent = latestJrxml;
-      renderAudit(data.audit);
-      renderPreview();
-      updateReportStatus(data.audit);
-      if (status) status.textContent = `Retrieved ${(data.retrieved || []).length} relevant fields.`;
-      showToast("Created a new report from your description", "success");
+    function ragSchemaLabel(row) { return String(row.COLUMN_COMMENTS || row.COLUMN_COMMENT || row.COLUMN_NAME || row.column || ""); }
+    function ragFindCatalogLabel(patterns) {
+      const row=schemaRows.find(x=>patterns.some(p=>p.test(`${x.COLUMN_NAME||x.column||""} ${x.COLUMN_COMMENTS||x.COLUMN_COMMENT||""} ${x.TABLE_NAME||x.table||""}`)));
+      return row ? ragSchemaLabel(row) : "";
     }
+    function renderRagExamples() {
+      const box=document.getElementById("ragExamples"), noSchema=document.getElementById("ragNoSchema");
+      if(!box)return;
+      const amount=ragFindCatalogLabel([/amount|revenue|income|amt|إيراد|دخل/i]);
+      const doctor=ragFindCatalogLabel([/doctor|physician|drcd|drnm|طبيب/i]);
+      const dept=ragFindCatalogLabel([/department|dept|dpcd|dpnm|قسم/i]);
+      const date=ragFindCatalogLabel([/date|_dt|time|تاريخ/i]);
+      const patient=ragFindCatalogLabel([/patient|pat.?name|مريض/i]);
+      const first=schemaRows[0]||{};
+      const firstTable=String(first.TABLE_NAME||first.table||"");
+      ragExampleRequests=[];
+      if(amount&&doctor)ragExampleRequests.push(`Show total ${amount} per ${doctor}`);
+      if(dept)ragExampleRequests.push(`Count visits by ${dept}`);
+      if(patient&&date)ragExampleRequests.push(`List ${patient} with ${date}`);
+      if(doctor&&dept)ragExampleRequests.push(`Show ${doctor} by ${dept} for a date range`);
+      while(ragExampleRequests.length<4&&firstTable)ragExampleRequests.push(`Show relevant fields from ${firstTable}`);
+      ragExampleRequests=ragExampleRequests.slice(0,4);
+      box.innerHTML=ragExampleRequests.map((x,i)=>`<button type="button" onclick="useRagExample(${i})">${escHtml(x)}</button>`).join("");
+      if(noSchema)noSchema.style.display=schemaRows.length?"none":"block";
+    }
+    function useRagExample(index){if(ragExampleRequests[index]){const input=document.getElementById("ragRequest");input.value=ragExampleRequests[index];input.dispatchEvent(new Event("input",{bubbles:true}));}}
+    function useCurrentReportFields(){
+      const cfg=readConfigFromForm();
+      if(!(cfg.fields||[]).length){showToast("Load a report with declared fields first, or load a schema export.","warning");return;}
+      showToast("The plan will use current report fields. New SQL still needs catalog table lineage.","info");
+      showRagPlan();
+    }
+    function ragRequestPayload(plan) {
+      const payload={request:ragCurrentRequest,config:{...readConfigFromForm(),useFragments:false},schemaRows};
+      if(plan){payload.plan=plan;payload.planEdited=ragPlanEdited;}
+      return payload;
+    }
+    async function showRagPlan(){
+      ragCurrentRequest=document.getElementById("ragRequest").value.trim();
+      if(!ragCurrentRequest){showToast("Describe the report first.","warning");return;}
+      ragPlanEdited=false;
+      const status=document.getElementById("ragStatus");if(status)status.textContent="Building a report plan…";
+      ragUndoStack=[];document.getElementById("ragUndoBtn").disabled=true;
+      try{
+        const res=await fetch("/api/rag-plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ragRequestPayload())});
+        const data=await res.json();if(data.error)throw new Error(data.error);
+        renderRagPlan(data);document.getElementById("ragPlanCard").style.display="block";
+        if(status)status.textContent=data.generationNote||"Plan ready for review.";
+      }catch(e){if(status)status.textContent=e.message;showToast(e.message,"error");}
+    }
+    function renderRagPlan(data){
+      ragCurrentPlan=data.plan||null;ragRetrieved=data.retrieved||[];ragExpectedSqlFields=(data.sqlFields||[]).map(x=>String(x.field||x.name||"").toUpperCase());ragSqlFieldsValid=!!(ragCurrentPlan&&ragCurrentPlan.fallback_template);
+      const card=document.getElementById("ragPlanCard");if(card)card.style.display=ragCurrentPlan?"block":"none";
+      const missing=document.getElementById("ragNoSchema");if(missing)missing.style.display=data.hasSchema?"none":"block";
+      const p=ragCurrentPlan||{};
+      const measureText=(p.measures||[]).map(x=>`${x.aggregation||""} ${x.column||"*"}`).join(", ");
+      const groupText=(p.groups||[]).map(x=>x.label_en||x.column).join(", ");
+      const filterText=(p.filters||[]).map(x=>`${x.label_en||x.column} (${x.parameter||"parameter"})`).join(", ");
+      document.getElementById("ragPlanSummary").innerHTML=`<strong>Understood:</strong> ${escHtml(p.title_en||"Report")}${p.title_ar?` / ${escHtml(p.title_ar)}`:""}<br>${measureText?`Measures: ${escHtml(measureText)}. `:""}${groupText?`Groups: ${escHtml(groupText)}. `:""}${filterText?`Filters: ${escHtml(filterText)}.`:""}<br><span class="muted">Confidence: ${escHtml(p.confidence||"low")}</span>`;
+      const sqlBox=document.getElementById("ragSql");sqlBox.value=p.sql||"";sqlBox.readOnly=!!p.fallback_template;
+      const fallback=!!p.fallback_template;document.getElementById("ragAddSearch").disabled=fallback;document.getElementById("ragAddRole").disabled=fallback;document.getElementById("ragChangeRequest").disabled=fallback;document.querySelector("#ragPlanCard button[onclick=\"applyRagFollowup()\"]").disabled=fallback;
+      ragLintHasErrors=false;renderRagQuestions();renderRagChips();renderRagAddResults();updateRagCreateButton();queueRagSqlLint();
+    }
+    function renderRagChips(){
+      const root=document.getElementById("ragPlanChips"),p=ragCurrentPlan||{},fallback=!!p.fallback_template;
+      const labels={columns:"Columns",groups:"Groups",measures:"Measures",filters:"Filters"};
+      root.innerHTML=Object.keys(labels).map(role=>{
+        const values=p[role]||[];
+        return `<div style="margin:5px 0;"><strong style="font-size:11px;">${labels[role]}</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;">${values.length?values.map((x,i)=>`<span class="panel" style="padding:4px 6px;font-size:10.5px;max-width:100%;"><code>${escHtml(x.table||"")}.${escHtml(x.column||x.field||"")}</code> — ${escHtml(x.reason||"selected from catalog")} ${fallback?"":`<button type="button" class="danger-btn" title="Remove this choice" onclick="removeRagChip('${role}',${i})">×</button>`}</span>`).join(""):`<span class="muted" style="font-size:10px;">None selected</span>`}</div></div>`;
+      }).join("");
+    }
+    function renderRagQuestions(){
+      const root=document.getElementById("ragQuestions"),p=ragCurrentPlan||{},items=[];
+      const hasGross=(p.warnings||[]).some(x=>/gross and net/i.test(x));
+      if(hasGross){
+        const options=ragRetrieved.filter(x=>/gross|net/i.test(String(x.column||""))).slice(0,4);
+        items.push(`<div class="panel"><strong>Which amount should the report use?</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${options.map(x=>{const i=ragRetrieved.indexOf(x);return `<button type="button" onclick="chooseRagMeasure(${i})">${escHtml(x.table)}.${escHtml(x.column)}</button>`;}).join("")}</div></div>`);
+      }
+      const unresolved=p.unresolved_terms||[];
+      unresolved.slice(0,3).forEach(term=>{
+        const options=(p.suggestions||[]).filter(x=>x.table&&x.column).slice(0,4);
+        if(options.length)items.push(`<div class="panel"><strong>Which field did you mean by “${escHtml(term)}”?</strong><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${options.map(x=>{const i=ragRetrieved.findIndex(y=>y.table===x.table&&y.column===x.column);return i>=0?`<button type="button" onclick="chooseRagSuggestion(${i})">${escHtml(x.table)}.${escHtml(x.column)}</button>`:"";}).join("")}</div></div>`);
+      });
+      root.innerHTML=items.join("");
+    }
+    function pushRagUndo(){if(ragCurrentPlan)ragUndoStack.push(JSON.parse(JSON.stringify(ragCurrentPlan)));if(ragUndoStack.length>12)ragUndoStack.shift();document.getElementById("ragUndoBtn").disabled=!ragUndoStack.length;}
+    async function refreshEditedRagPlan(editRequest=""){
+      const payload=ragRequestPayload(ragCurrentPlan);if(editRequest)payload.editRequest=editRequest;
+      const res=await fetch("/api/rag-plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+      const data=await res.json();if(data.error)throw new Error(data.error);renderRagPlan(data);return data;
+    }
+    async function removeRagChip(role,index){
+      if(!ragCurrentPlan||ragCurrentPlan.fallback_template)return;pushRagUndo();ragPlanEdited=true;
+      ragCurrentPlan[role]=(ragCurrentPlan[role]||[]).filter((_x,i)=>i!==index);
+      await applyRagPlanMutation("Removed a "+role.slice(0,-1)+" choice.");
+    }
+    async function applyRagPlanMutation(message){
+      try{const data=await refreshEditedRagPlan();const status=document.getElementById("ragStatus");if(status)status.textContent=message+(data.generationNote?" "+data.generationNote:"");}
+      catch(e){showToast(e.message,"error");}
+    }
+    function renderRagAddResults(){
+      const root=document.getElementById("ragAddResults");if(!root)return;
+      if(ragCurrentPlan&&ragCurrentPlan.fallback_template){root.innerHTML="<span class='muted'>Load a schema export to edit the bundled template plan.</span>";return;}
+      const q=(document.getElementById("ragAddSearch").value||"").trim().toLowerCase();
+      if(!q){root.innerHTML="";return;}
+      const rows=schemaRows.filter(x=>JSON.stringify(x).toLowerCase().includes(q)).slice(0,12);
+      root.innerHTML=rows.map((x,i)=>`<button type="button" data-rag-add-index="${i}" onclick="addRagField(${i})">${escHtml(x.TABLE_NAME||x.table)}.${escHtml(x.COLUMN_NAME||x.column)} <span class="muted">${escHtml(x.COLUMN_COMMENTS||x.COLUMN_COMMENT||"")}</span></button>`).join("")||"<span class='muted'>No catalog fields match.</span>";
+      window._ragAddRows=rows;
+    }
+    async function addRagField(index){
+      if(!ragCurrentPlan)return;const row=(window._ragAddRows||[])[index];if(!row)return;pushRagUndo();ragPlanEdited=true;
+      const table=String(row.TABLE_NAME||row.table||"").toUpperCase(),column=String(row.COLUMN_NAME||row.column||"").toUpperCase(),role=document.getElementById("ragAddRole").value;
+      const record={table,column,field:column,score:1,reason:"added from catalog search",type:row.DATA_TYPE||row.TYPE||""};
+      ragCurrentPlan[role]=ragCurrentPlan[role]||[];
+      if(role==="groups"){record.label_en=row.COLUMN_COMMENTS||column;record.label_ar=row.COLUMN_COMMENTS_AR||"";}
+      if(role==="measures"){record.aggregation="sum";record.alias="TOTAL_"+column;record.field=record.alias;}
+      if(role==="filters"){const date=/DATE|_DT$/.test(column);record.operator=date?"BETWEEN":"=";record.parameter=date?"from_date":/DPCD|DEPT_ID/.test(column)?"dpcd":/DRCD|DOCTOR_ID/.test(column)?"drcd":"dpcd";if(date)record.parameter_to="to_date";record.label_en="Filter";record.label_ar="مرشح";}
+      ragCurrentPlan[role].push(record);await applyRagPlanMutation("Added "+table+"."+column+".");
+    }
+    async function chooseRagMeasure(index){
+      const x=ragRetrieved[index];if(!x||!ragCurrentPlan)return;pushRagUndo();ragPlanEdited=true;const alias="TOTAL_"+x.column;
+      ragCurrentPlan.measures=[{table:x.table,column:x.column,aggregation:"sum",field:alias,alias,reason:"selected after amount clarification",score:x.score}];
+      ragCurrentPlan.columns=(ragCurrentPlan.columns||[]).filter(c=>!/AMT|AMOUNT|REVENUE|INCOME|COST|FEE|PRICE|CHARGE/i.test(c.column||""));
+      ragCurrentPlan.columns.push({table:x.table,column:x.column,field:x.column,header_en:x.column,header_ar:x.column_comment_ar||"",reason:"selected after amount clarification",score:x.score});
+      await applyRagPlanMutation("Updated the selected amount field.");
+    }
+    async function chooseRagSuggestion(index){
+      const x=ragRetrieved[index];if(!x||!ragCurrentPlan)return;pushRagUndo();ragPlanEdited=true;
+      ragCurrentPlan.columns=ragCurrentPlan.columns||[];ragCurrentPlan.columns.push({table:x.table,column:x.column,field:x.column,header_en:x.column,header_ar:x.column_comment_ar||"",reason:"selected from clarification choices",score:x.score});
+      ragCurrentPlan.unresolved_terms=[];await applyRagPlanMutation("Added "+x.table+"."+x.column+".");
+    }
+    async function applyRagFollowup(){
+      const input=document.getElementById("ragChangeRequest"),request=input.value.trim();if(!request||!ragCurrentPlan)return;
+      pushRagUndo();ragPlanEdited=true;try{const data=await refreshEditedRagPlan(request);document.getElementById("ragChangeStatus").textContent=(data.changes||[]).join(" ")||data.generationNote||"No plan changes applied.";input.value="";}
+      catch(e){showToast(e.message,"error");}
+    }
+    async function undoRagPlan(){
+      if(!ragUndoStack.length)return;ragCurrentPlan=ragUndoStack.pop();ragPlanEdited=true;document.getElementById("ragUndoBtn").disabled=!ragUndoStack.length;
+      await applyRagPlanMutation("Restored the previous plan.");
+    }
+    function updateRagCreateButton(){
+      const p=ragCurrentPlan||{},sql=(document.getElementById("ragSql")||{}).value||p.sql||"";
+      const hasFields=(p.columns||[]).length+(p.groups||[]).length+(p.measures||[]).length>0;
+      const fieldsValid=!!(p.fallback_template||(ragExpectedSqlFields.length&&ragSqlFieldsValid));
+      const valid=/^\s*SELECT\b/i.test(sql)&&!/[\s\S]*;\s*\S/.test(sql)&&!ragLintHasErrors&&!ragLintPending&&fieldsValid;
+      const button=document.getElementById("createRagReportBtn");if(button)button.disabled=!hasFields||!valid||round5ReadOnly;
+    }
+    function queueRagSqlLint(){
+      clearTimeout(ragLintTimer);ragLintPending=true;updateRagCreateButton();ragLintTimer=setTimeout(async()=>{
+        const sql=document.getElementById("ragSql").value;if(!sql.trim()){ragLintPending=false;ragLintHasErrors=true;document.getElementById("ragLintFindings").textContent="No SQL draft.";updateRagCreateButton();return;}
+        try{const [lintRes,parseRes]=await Promise.all([fetch("/api/lint-sql",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sql,groups:ragCurrentPlan&&ragCurrentPlan.groups||[]})}),fetch("/api/parse-sql",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sql})})]);const data=await lintRes.json(),parsed=await parseRes.json(),findings=data.findings||[];ragLintHasErrors=findings.some(x=>x.severity==="error");const actual=(parsed.fields||[]).map(x=>String(x.name||x.field||"").toUpperCase());ragSqlFieldsValid=!parsed.error&&actual.length===ragExpectedSqlFields.length&&actual.every((x,i)=>x===ragExpectedSqlFields[i]);if(!ragCurrentPlan||ragCurrentPlan.fallback_template)ragSqlFieldsValid=true;const messages=findings.map(x=>`${x.severity}: ${x.message}`);if(!ragSqlFieldsValid)messages.push("SQL SELECT fields must match the reviewed plan in name and order.");document.getElementById("ragLintFindings").textContent=messages.join(" | ")||"No lint findings; SQL output fields match the plan.";}
+        catch(e){ragLintHasErrors=true;ragSqlFieldsValid=false;document.getElementById("ragLintFindings").textContent="Lint request failed: "+e.message;}
+        ragLintPending=false;updateRagCreateButton();
+      },250);
+    }
+    async function createReportFromPlan(){
+      if(!ragCurrentPlan)return;const sql=document.getElementById("ragSql").value.trim();ragCurrentPlan.sql=sql;
+      const status=document.getElementById("ragStatus");if(status)status.textContent="Creating JRXML from the reviewed plan…";
+      try{
+        const payload=ragRequestPayload(ragCurrentPlan);payload.sql=sql;
+        const res=await fetch("/api/rag-generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        const data=await res.json();if(data.error)throw new Error(data.error);
+        if(!data.jrxml){const note=data.generationNote||"No report was created because the plan does not have usable SQL.";if(status)status.textContent=note;showToast(note,"warning");return;}
+        if(data.generationNote)showToast(data.generationNote,"warning");
+        currentConfig=data.config;hasActiveReport=true;
+        loadedReports.push({fileName:(currentConfig.reportName||"hmis_rag_report_j")+".jrxml",sourceJrxml:"",config:JSON.parse(JSON.stringify(currentConfig)),jrxml:data.jrxml||"",jasperBase64:"",audit:data.audit||null,diff:null,retrieved:data.retrieved||[]});
+        activeReportIndex=loadedReports.length-1;latestJrxml=data.jrxml||"";loadConfigToForm(currentConfig);renderChosenReportsList();document.getElementById("xmlOutput").textContent=latestJrxml;renderAudit(data.audit);renderPreview();updateReportStatus(data.audit);
+        if(status)status.textContent=`Created report with ${(data.config.fields||[]).length} declared fields.`;showToast(data.memoryMappingsSaved?`Created report; learned ${data.memoryMappingsSaved} catalog mapping(s).`:"Created a report from the reviewed plan","success");
+      }catch(e){if(status)status.textContent=e.message;showToast(e.message,"error");}
+    }
+    async function generateFromRequest(){return showRagPlan();}
 
     async function parseSql() {
       const sql = document.getElementById("queryString").value.trim();
@@ -1679,6 +1865,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       document.getElementById("schemaStatus").textContent = `${d.count} columns loaded`;
       refreshFieldSuggestions();
       renderSchema();
+      renderRagExamples();
       showToast(`Loaded ${d.count} TOAD schema columns`, "success");
     }
 
@@ -2025,6 +2212,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           document.getElementById("schemaStatus").textContent = `Built-in catalog: ${d.tableCount} tables / ${schemaRows.length} columns`;
           refreshFieldSuggestions();
           renderSchema();
+          renderRagExamples();
         }
       } catch (e) {}
     }

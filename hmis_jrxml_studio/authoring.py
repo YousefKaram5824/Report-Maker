@@ -99,6 +99,218 @@ def _translate_request(request, terms):
     return text.lower()
 
 
+def _safe_ident(value):
+    import re
+    text = str(value or "").strip().upper()
+    return text if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", text) else ""
+
+
+def _join_keys(left_table, right_table, columns_by_table, key_hints):
+    """Choose catalog-declared foreign keys first, then conservative shared keys."""
+    left, right = _safe_ident(left_table), _safe_ident(right_table)
+    hints = []
+    for table, column, ref_table, ref_column in key_hints:
+        if table == left and ref_table == right:
+            hints.append((column, ref_column, "catalog foreign key"))
+        elif table == right and ref_table == left:
+            hints.append((ref_column, column, "catalog foreign key"))
+    if hints:
+        return sorted(set(hints))
+    shared = set(columns_by_table.get(left, ())) & set(columns_by_table.get(right, ()))
+    priority = ("PAT_ID", "VISIT_NO", "DRCD", "DPCD", "ICN", "CLCD")
+    preferred = [key for key in priority if key in shared]
+    preferred += sorted(key for key in shared if key not in preferred and key != "HSCD" and key.endswith(("_ID", "_NO", "CD", "CODE")))
+    if preferred:
+        return [(key, key, "shared identifier") for key in preferred]
+    other = sorted(key for key in shared if key != "HSCD")
+    if other:
+        return [(key, key, "shared column") for key in other[:2]]
+    if "HSCD" in shared:
+        return [("HSCD", "HSCD", "weak tenant-only key")]
+    return []
+
+
+def _draft_plan_sql(plan, catalog_rows, lint=None):
+    import re
+    columns_by_table = {}
+    rows_by_key = {}
+    hints = []
+    for row in catalog_rows or []:
+        table = _safe_ident(row.get("TABLE_NAME") or row.get("TABLE") or "")
+        column = _safe_ident(row.get("COLUMN_NAME") or row.get("COLUMN") or "")
+        if not table or not column:
+            continue
+        columns_by_table.setdefault(table, set()).add(column)
+        rows_by_key[(table, column)] = row
+        ref_table = _safe_ident(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or row.get("REFERENCED_TABLE_NAME") or "")
+        ref_column = _safe_ident(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or row.get("REFERENCED_COLUMN_NAME") or "")
+        if ref_table and ref_column:
+            hints.append((table, column, ref_table, ref_column))
+        for key in ("KEY_REFERENCES", "KEYS", "REFERENCES"):
+            refs = row.get(key)
+            if isinstance(refs, list):
+                for ref in refs:
+                    if not isinstance(ref, dict):
+                        continue
+                    target_table = _safe_ident(ref.get("table") or ref.get("TABLE_NAME") or ref.get("referenced_table"))
+                    target_column = _safe_ident(ref.get("column") or ref.get("COLUMN_NAME") or ref.get("referenced_column"))
+                    if target_table and target_column:
+                        hints.append((table, column, target_table, target_column))
+    wanted = []
+    for item in list(plan.get("columns", [])) + list(plan.get("groups", [])) + list(plan.get("measures", [])) + list(plan.get("filters", [])):
+        table = _safe_ident(item.get("table"))
+        raw_col = str(item.get("column", ""))
+        col = "*" if raw_col == "*" else _safe_ident(raw_col)
+        if table and (col == "*" or col and (table not in columns_by_table or col in columns_by_table[table])) and table not in wanted:
+            wanted.append(table)
+    measure_tables = [_safe_ident(x.get("table")) for x in plan.get("measures", []) if _safe_ident(x.get("table"))]
+    root = next((x for x in measure_tables if x in wanted), wanted[0] if wanted else "")
+    if not root or root not in columns_by_table:
+        return {"sql": "", "tables": [], "aliases": {}, "fields": [], "confidence": "No selected catalog table is available for SQL drafting.", "joinNotes": [], "findings": []}
+    included = [root]
+    joins, notes = [], []
+    aliases = {root: "T1"}
+    remaining = [x for x in wanted if x != root]
+    while remaining:
+        progress = False
+        for table in list(remaining):
+            connection = None
+            for parent in included:
+                keys = _join_keys(parent, table, columns_by_table, hints)
+                if keys:
+                    connection = (parent, keys)
+                    break
+            if not connection:
+                continue
+            parent, keys = connection
+            alias = "T%d" % (len(aliases) + 1)
+            aliases[table] = alias
+            predicates = ["%s.%s = %s.%s" % (aliases[parent], left, alias, right) for left, right, _reason in keys]
+            if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(table, set()) and not any("HSCD" in pair[:2] for pair in keys):
+                predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
+            joins.append("JOIN %s %s ON %s" % (table, alias, " AND ".join(predicates)))
+            notes.append("join %s to %s on %s" % (table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
+            if any(reason == "weak tenant-only key" for _a, _b, reason in keys):
+                notes.append("weak join uses HSCD only for %s" % table)
+            included.append(table)
+            remaining.remove(table)
+            progress = True
+        if not progress:
+            break
+    for table in remaining:
+        notes.append("no catalog join path found for %s" % table)
+    fields, select_parts = [], []
+    occupied = set()
+    for group in plan.get("groups", []):
+        table, col = _safe_ident(group.get("table")), _safe_ident(group.get("column"))
+        if table in aliases and col in columns_by_table.get(table, set()):
+            field = _safe_ident(group.get("field") or col)
+            if not field:
+                continue
+            if field in occupied:
+                field = aliases[table] + "_" + field
+            occupied.add(field)
+            select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
+            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+    for measure in plan.get("measures", []):
+        table = _safe_ident(measure.get("table"))
+        raw_col = str(measure.get("column", ""))
+        col = "*" if raw_col == "*" else _safe_ident(raw_col)
+        agg = str(measure.get("aggregation", "sum")).lower()
+        alias = _safe_ident(measure.get("alias") or measure.get("field"))
+        if table not in aliases or not alias:
+            continue
+        if agg == "count" and col == "*":
+            expr = "COUNT(*)"
+        elif col in columns_by_table.get(table, set()) and agg in ("sum", "avg", "count"):
+            if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE)", col):
+                notes.append("aggregation requested on a column without an amount-like name: %s" % col)
+            expr = "%s(%s.%s)" % (agg.upper(), aliases[table], col)
+        else:
+            continue
+        if alias in occupied:
+            alias = "M_" + alias
+        occupied.add(alias)
+        select_parts.append("%s AS %s" % (expr, alias))
+        fields.append({"table": table, "column": col, "field": alias, "aggregation": agg})
+    # With no aggregate, allow only explicitly selected detail columns.
+    if not plan.get("measures"):
+        already = {(x["table"], x["column"]) for x in fields}
+        for item in plan.get("columns", []):
+            table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
+            if table not in aliases or col not in columns_by_table.get(table, set()) or (table, col) in already:
+                continue
+            field = _safe_ident(item.get("field") or col)
+            if not field:
+                continue
+            if field in occupied:
+                field = aliases[table] + "_" + field
+            occupied.add(field)
+            select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
+            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+    if not select_parts:
+        return {"sql": "", "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": [], "confidence": "No valid SELECT fields were available.", "joinNotes": notes, "findings": []}
+    sql = "SELECT " + ", ".join(select_parts) + "\nFROM %s %s" % (root, aliases[root])
+    if joins:
+        sql += "\n" + "\n".join(joins)
+    predicates = []
+    for table in included:
+        if "HSCD" in columns_by_table.get(table, set()):
+            predicate = "%s.HSCD = $P{hscd}" % aliases[table]
+            if predicate not in predicates:
+                predicates.append(predicate)
+    for item in plan.get("filters", []):
+        table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
+        if table not in aliases or col not in columns_by_table.get(table, set()):
+            continue
+        p1 = str(item.get("parameter", "")).strip().lower()
+        p2 = str(item.get("parameter_to", "")).strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", p1):
+            continue
+        if item.get("operator") == "BETWEEN" and re.fullmatch(r"[a-z][a-z0-9_]*", p2):
+            predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], col, p1, p2))
+        elif item.get("operator") == "=" and p1 != "hscd":
+            predicates.append("%s.%s = $P{%s}" % (aliases[table], col, p1))
+    if predicates:
+        sql += "\nWHERE " + " AND ".join(predicates)
+    if plan.get("groups") and plan.get("measures"):
+        group_exprs = []
+        for field in fields:
+            if not field.get("aggregation"):
+                group_exprs.append("%s.%s" % (aliases[field["table"]], field["column"]))
+        if group_exprs:
+            sql += "\nGROUP BY " + ", ".join(dict.fromkeys(group_exprs))
+    explicit_order = []
+    selected_fields = {x.get("field") for x in fields}
+    for item in plan.get("sort", []):
+        field = _safe_ident(item.get("field"))
+        direction = str(item.get("direction", "ASC")).upper()
+        if field in selected_fields and direction in ("ASC", "DESC"):
+            explicit_order.append("%s %s" % (field, direction))
+    group_order = ["%s.%s" % (aliases[x["table"]], _safe_ident(x.get("column"))) for x in plan.get("groups", []) if x.get("table") in aliases]
+    order_by = explicit_order or group_order
+    if order_by:
+        sql += "\nORDER BY " + ", ".join(dict.fromkeys(order_by))
+    try:
+        limit = int(plan.get("limit")) if plan.get("limit") is not None else 0
+    except (TypeError, ValueError):
+        limit = 0
+    if 1 <= limit <= 1000:
+        sql += "\nFETCH FIRST %d ROWS ONLY" % limit
+    findings = lint(sql) if lint else []
+    confidence = "Catalog-grounded SELECT; review the plan, joins, and parameter bindings before use."
+    if remaining:
+        confidence += " Some requested tables were omitted because no join path was found."
+    if any("weak join" in x for x in notes):
+        confidence += " A weak tenant-only join may multiply rows."
+    return {"sql": sql, "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": fields, "confidence": confidence, "joinNotes": notes, "findings": findings}
+
+
+def draft_sql_for_plan(plan, catalog_rows, lint=None):
+    """Draft SQL from an explicit offline report plan."""
+    return _draft_plan_sql(plan, catalog_rows, lint)
+
+
 def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
     """Draft joined SQL using only catalog identifiers; never auto-applies it."""
     translated = _translate_request(request, terms)
@@ -269,3 +481,53 @@ def apply_kpi_layout(xml_text, config):
                     font.set("size", "9")
         band.set("height", str(first_y + max(1, len(card_rects)) * 34 + 8))
     return ET.tostring(root, encoding="unicode")
+
+
+def apply_arabic_indic_digits(xml_text, config):
+    """Format opted-in numeric/date expressions with Arabic-Indic characters in AR branches only."""
+    import xml.etree.ElementTree as ET
+    global_enabled = bool(config.get("arabicIndicDigits"))
+    opted = {str(c.get("field", "")).upper() for c in config.get("columns", [])
+             if c.get("arabicIndicDigits") and (c.get("isNumeric") or c.get("format") in ("money", "number", "date") or c.get("numberFormat") in ("integer", "decimal2", "arabic-indic"))}
+    if not (global_enabled or opted):
+        return xml_text
+    ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
+    root = ET.fromstring(xml_text)
+    fields = {str(f.get("name", "")).upper(): str(f.get("class", "")) for f in config.get("fields", [])}
+    def convert(expr, pattern, date_value=False):
+        expr = ("new java.text.SimpleDateFormat(\"dd/MM/yyyy\").format(" + expr + ")" if date_value
+                else "new java.text.DecimalFormat(\"" + (pattern or "#,##0.##") + "\").format(" + expr + ")")
+        result = "String.valueOf(" + expr + ")"
+        for old, new in ((",", "\u066c"), (".", "\u066b")):
+            result += '.replace("%s", "\\u%04x")' % (old, ord(new))
+        for digit in "0123456789":
+            result += '.replace("%s", "\\u%04x")' % (digit, 0x0660 + int(digit))
+        return result
+    for node in root.iter():
+        if not node.tag.endswith("textField"):
+            continue
+        rep = next((el for el in list(node) if el.tag.endswith("reportElement")), None)
+        pwe = next((el for el in list(rep) if el.tag.endswith("printWhenExpression")), None) if rep is not None else None
+        if pwe is None or '"L".equalsIgnoreCase($P{lang})' not in (pwe.text or ""):
+            continue
+        expression = next((el for el in list(node) if el.tag.endswith("textFieldExpression")), None)
+        if expression is None or not (expression.text or "").strip():
+            continue
+        source = expression.text.strip()
+        ref = re.search(r"\$F\{([^}]+)\}", source)
+        var = re.search(r"\$V\{([^}]+)\}", source)
+        if ref:
+            name = ref.group(1)
+            if not global_enabled and name.upper() not in opted:
+                continue
+            date_value = "date" in fields.get(name.upper(), "").lower() or any(c.get("field", "").upper() == name.upper() and c.get("format") == "date" for c in config.get("columns", []))
+        elif var and global_enabled and (var.group(1).startswith(("V_KPI_", "V_GRP_ROW_NUM")) or var.group(1).endswith("_COUNT")):
+            date_value = False
+        else:
+            continue
+        pattern = node.get("pattern", "")
+        expression.text = "[CDATA[%s]]" % convert(source, pattern, date_value)
+        # ElementTree escapes the sentinel brackets, so replace this text node with true CDATA below.
+    output = ET.tostring(root, encoding="unicode")
+    output = re.sub(r"&lt;\[CDATA\[(.*?)\]\]&gt;", lambda m: "<![CDATA[" + m.group(1) + "]]>", output, flags=re.S)
+    return output

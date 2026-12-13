@@ -1,0 +1,16 @@
+{
+  "groups": [
+    {"canonical": "amount", "terms": ["amount", "amt", "revenue", "income", "earning", "earnings", "total", "net", "gross", "fee", "charge", "price", "cost", "مبلغ", "إيراد", "إيرادات", "يرادات", "دخل", "إجمالي", "اجمالي"]},
+    {"canonical": "count", "terms": ["count", "number", "quantity", "عدد", "كمية"]},
+    {"canonical": "average", "terms": ["average", "avg", "mean", "متوسط", "معدل"]},
+    {"canonical": "doctor", "terms": ["doctor", "physician", "provider", "consultant", "clinician", "drcd", "drnm", "doctor name", "physician name", "دكتور", "طبيب", "الأطباء", "طباء", "اطباء"]},
+    {"canonical": "department", "terms": ["department", "dept", "dpcd", "dpnm", "department name", "clinic", "unit", "section", "قسم", "القسم", "قسم", "إدارة", "عيادة"]},
+    {"canonical": "patient", "terms": ["patient", "person", "mrn", "pat", "مريض", "المريض", "زيارة"]},
+    {"canonical": "visit", "terms": ["visit", "encounter", "appointment", "زيارة", "موعد"]},
+    {"canonical": "date", "terms": ["date", "dt", "visit_dt", "day", "month", "year", "time", "period", "تاريخ", "يوم", "شهر", "سنة"]},
+    {"canonical": "hospital", "terms": ["hospital", "facility", "center", "hscd", "مستشفى", "مركز"]},
+    {"canonical": "name", "terms": ["name", "label", "description", "title", "اسم", "الاسم", "وصف"]},
+    {"canonical": "code", "terms": ["code", "identifier", "id", "number", "no", "رمز", "رقم"]},
+    {"canonical": "store_item", "terms": ["store", "item", "inventory", "product", "مخزون", "صنف"]}
+  ]
+}
