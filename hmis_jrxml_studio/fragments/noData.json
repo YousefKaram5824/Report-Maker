@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "elements": {
+    "messageEn": {"x": 10, "y": 8, "width": 500, "height": 28, "fontSize": 9}
+  }
+}

@@ -1,0 +1,14 @@
+hmis_jrxml_studio_5.py
+hmis_jrxml_studio/authoring.py
+hmis_jrxml_studio/projects.py
+hmis_jrxml_studio/security.py
+hmis_jrxml_studio/queue.py
+hmis_jrxml_studio/fragments.py
+hmis_jrxml_studio/config_defaults.py
+hmis_jrxml_studio/web_ui.py
+hmis_jrxml_studio/fragments/continuation.json
+hmis_jrxml_studio/fragments/footer.json
+hmis_jrxml_studio/fragments/header.json
+hmis_jrxml_studio/fragments/noData.json
+README.md
+CHANGELOG.md

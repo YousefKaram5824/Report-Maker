@@ -114,7 +114,7 @@ from hmis_jrxml_studio.security import (
     security_headers,
     token_matches,
 )
-from hmis_jrxml_studio.projects import ProjectStore
+from hmis_jrxml_studio.projects import ProjectStore, safe_name
 from hmis_jrxml_studio.queue import ReportQueue
 from hmis_jrxml_studio.glossary import (
     GlossaryStore,
@@ -130,12 +130,21 @@ from hmis_jrxml_studio.params_dict import (
 from hmis_jrxml_studio.archetypes import apply_archetype, list_archetypes
 from hmis_jrxml_studio.authoring import (
     PAGE_PRESETS,
+    apply_kpi_layout,
     apply_page_preset,
     auto_column_widths,
+    auto_column_widths_report,
     draft_sql,
     excel_friendly_jrxml,
 )
-from hmis_jrxml_studio.fragments import load_fragment_overrides
+from hmis_jrxml_studio.fragments import (
+    apply_fragment_xml,
+    fragment_continuation,
+    fragment_footer,
+    fragment_header,
+    fragment_nodata,
+    load_fragment_overrides,
+)
 from hmis_jrxml_studio.web_ui import WEB_UI_HTML
 
 # Deliberate re-exports retained for callers that access these names on this module.
@@ -1329,8 +1338,7 @@ ALLOWED_JDBC_PREFIXES = ["jdbc:oracle:"]
 
 
 def _safe_report_name(value: str) -> str:
-    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value or "report")).strip("._")
-    return (name or "report")[:120]
+    return safe_name(value)
 
 
 def _xml_root(xml_text: str):
@@ -2310,6 +2318,216 @@ def batch_migrate(
     report = {"inputDir": input_dir, "outputDir": output_dir, "files": results}
     Path(output_dir, "migration_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return report
+
+
+def process_report_item(item, runtime_home=""):
+    """Shared worker used by web and batch queues."""
+    report = item.get("report", {})
+    config = report.get("config") if isinstance(report.get("config"), dict) else {}
+    source_xml = report.get("sourceJrxml", "")
+    try:
+        if not config and source_xml:
+            config = {**copy.deepcopy(EMPTY_CONFIG), **parse_existing_jrxml(source_xml)}
+        if not config or not config.get("fields"):
+            return {
+                "status": "failed",
+                "stage": "parsed",
+                "message": "No report fields were supplied",
+                "stages": [],
+            }
+        config = apply_page_preset(config)
+        generated = build_jrxml(config)
+        fixed = apply_fixes(generated)
+        generated = fixed["xml"]
+        audit = audit_jrxml(
+            generated, target_jasper_version=config.get("targetJasperVersion", "auto")
+        )
+        runtime = detect_jasper_runtime(runtime_home or "")
+        compile_message = "Compilation skipped: runtime unavailable"
+        compiled_data = ""
+        if runtime.get("available"):
+            result = compile_jrxml_to_jasper(
+                generated, runtime_home or "", config.get("targetJasperVersion", "auto")
+            )
+            if result.get("ok"):
+                compiled_data = result.get("jasperBase64", "")
+                compile_message = "Compiled"
+            else:
+                return {
+                    "status": "failed",
+                    "stage": "compiled",
+                    "message": "Compilation failed",
+                    "audit": audit,
+                    "jrxml": generated,
+                    "fixes": fixed.get("applied", []),
+                }
+        return {
+            "status": "compiled",
+            "message": "Ready for delivery",
+            "jrxml": generated,
+            "jasperBase64": compiled_data,
+            "audit": audit,
+            "diff": structural_diff(source_xml, generated) if source_xml else None,
+            "fixes": fixed.get("applied", []),
+            "stages": [
+                ("generated", "Generated"),
+                ("audited", "Audited"),
+                ("compiled", compile_message),
+            ],
+        }
+    except Exception:
+        LOGGER.exception("Queued report processing failed")
+        return {
+            "status": "failed",
+            "stage": "processing",
+            "message": "Report processing failed",
+            "stages": [],
+        }
+
+
+def batch_queue_migrate(
+    input_dir,
+    output_dir,
+    params_sheet="",
+    lint_sql=False,
+    options=None,
+    runtime_home="",
+    delivery_timeout=0,
+):
+    """Run batch reports through ReportQueue and serialize its final state."""
+    options = options or {}
+    dictionary = read_parameter_dictionary(params_sheet) if params_sheet else {}
+    queued = []
+    for source in sorted(Path(input_dir).glob("*.jrxml")):
+        try:
+            raw = source.read_text(encoding="utf-8")
+            parsed = parse_existing_jrxml(raw)
+            config = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
+            config.pop("isEmpty", None)
+            if options.get("archetype"):
+                config = apply_archetype(
+                    options["archetype"],
+                    config.get("fields", []),
+                    config,
+                    matcher=retrieve_report_context,
+                )["config"]
+            if dictionary:
+                config = apply_parameter_dictionary(config, dictionary)
+            if options.get("pagePreset"):
+                config["pagePreset"] = options["pagePreset"]
+            config = apply_page_preset(config)
+            queued.append(
+                {
+                    "name": source.stem,
+                    "config": config,
+                    "sourceJrxml": raw,
+                    "source": str(source),
+                    "lintSql": bool(lint_sql),
+                    "excelFriendly": bool(options.get("excelFriendly")),
+                }
+            )
+        except Exception as exc:
+            queued.append(
+                {
+                    "name": source.stem,
+                    "config": {},
+                    "sourceJrxml": "",
+                    "source": str(source),
+                    "preError": str(exc),
+                }
+            )
+
+    def processor(item):
+        if item.get("report", {}).get("preError"):
+            return {
+                "status": "failed",
+                "stage": "parsed",
+                "message": "Input report could not be parsed",
+                "stages": [],
+            }
+        result = process_report_item(item, runtime_home)
+        source = item.get("report", {})
+        if result.get("status") != "failed" and source.get("lintSql"):
+            result["lintFindings"] = lint_oracle_sql(
+                source.get("config", {}).get("queryString", ""),
+                source.get("config", {}).get("groups"),
+                source.get("config", {}).get("fields"),
+                source.get("config", {}).get("parameters"),
+            )
+        return result
+
+    queue = ReportQueue(
+        processor,
+        delivery_mode="auto",
+        delivery_timeout=delivery_timeout,
+        max_items=max(200, len(queued) or 1),
+    )
+    queue.add(queued, delivery_mode="auto")
+    while True:
+        final = queue.status(full=True)
+        if len(final) == len(queued) and all(
+            x.get("status") in ("delivered", "failed") for x in final
+        ):
+            break
+        time.sleep(0.025)
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for item in final:
+        report = item.get("report", {})
+        audit = item.get("audit") if isinstance(item.get("audit"), dict) else {}
+        output_path = ""
+        if item.get("status") == "delivered" and item.get("jrxml"):
+            output_path = str(
+                output / (safe_name(item.get("name", "report")) + ".jrxml")
+            )
+            Path(output_path).write_text(item["jrxml"], encoding="utf-8")
+            if report.get("excelFriendly"):
+                Path(output_path).with_name(
+                    Path(output_path).stem + "_x.jrxml"
+                ).write_text(excel_friendly_jrxml(item["jrxml"]), encoding="utf-8")
+        rows.append(
+            {
+                "source": report.get("source", item.get("name", "")),
+                "output": output_path or None,
+                "status": "ok" if item.get("status") == "delivered" else "error",
+                "queueStatus": item.get("status"),
+                "error": (
+                    item.get("message") if item.get("status") != "delivered" else None
+                ),
+                "audit": audit,
+                "fixes": item.get("fixes", []),
+                "diff": item.get("diff"),
+                "lintFindings": report.get("lintFindings", []),
+            }
+        )
+    report = {
+        "inputDir": str(input_dir),
+        "outputDir": str(output_dir),
+        "files": rows,
+        "queue": queue.status(full=True),
+    }
+    (output / "migration_report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    html_rows = []
+    for row in rows:
+        html_rows.append(
+            "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+            % (
+                xml_escape(Path(row.get("source", "")).name),
+                row.get("status"),
+                row.get("audit", {}).get("errors", "-"),
+                row.get("audit", {}).get("warnings", "-"),
+                xml_escape(", ".join(row.get("fixes", [])) or "none"),
+            )
+        )
+    (output / "queue_report.html").write_text(
+        "<!doctype html><meta charset='utf-8'><title>Queue report</title><h1>Batch queue report</h1><table border='1'><thead><tr><th>Report</th><th>Status</th><th>Errors</th><th>Warnings</th><th>Fixes</th></tr></thead><tbody>%s</tbody></table>"
+        % "".join(html_rows),
+        encoding="utf-8",
     )
     return report
 
@@ -4073,7 +4291,25 @@ def build_jrxml(config: dict) -> str:
     w("  </noData>")
 
     w("</jasperReport>")
-    return "\n".join(lines)
+    output = "\n".join(lines)
+    if config.get("kpiLayout") in ("strip", "compact"):
+        output = apply_kpi_layout(output, config)
+    if config.get("useFragments"):
+        package_dir = Path(__file__).parent / "hmis_jrxml_studio" / "fragments"
+        work_dir = Path(WORK_DIR_OVERRIDE).resolve()
+        user_dir = (work_dir / "fragments").resolve()
+        if work_dir not in user_dir.parents:
+            raise ValueError("Fragment directory must stay within --work-dir")
+        loaded = load_fragment_overrides(package_dir, True, config, user_dir)
+        overrides = loaded["overrides"]
+        overrides = {
+            "header": fragment_header(config, overrides),
+            "footer": fragment_footer(config, overrides),
+            "continuation": fragment_continuation(config, overrides),
+            "noData": fragment_nodata(config, overrides),
+        }
+        output = apply_fragment_xml(output, config, overrides)
+    return output
 
 
 # ==============================================================================
@@ -5109,6 +5345,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             "/api/glossary/seed-from-catalog",
             "/api/glossary/import",
             "/api/params-dict",
+            "/api/queue/skip",
+            "/api/project/undo",
+            "/api/project/redo",
+            "/api/project/history",
+            "/api/project/restore-version",
+            "/api/project/push-undo",
         }
         return path in exact
 
@@ -5172,6 +5414,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 }
             )
             runtime["historyLimit"] = int(getattr(self.server, "history_limit", 100))
+            runtime["queue"] = self.server.report_queue.counts()
+            runtime["autosaveKey"] = bool(self.server.project_store.recover_autosave())
             runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
         elif path == "/api/project/list":
@@ -5184,7 +5428,14 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 autosave = None
             self._send_json({"autosave": autosave})
         elif path == "/api/queue/status":
-            self._send_json({"items": self.server.report_queue.status()})
+            full = parse_qs(urlparse(self.path).query).get("full", [""])[0] == "1"
+            self._send_json({"items": self.server.report_queue.status(full=full)})
+        elif path == "/api/queue/item":
+            item_id = parse_qs(urlparse(self.path).query).get("id", [""])[0]
+            item = self.server.report_queue.item(item_id)
+            self._send_json(
+                {"item": item} if item else {"error": "Not found"}, 200 if item else 404
+            )
         elif path == "/api/glossary":
             self._send_json(self.server.glossary_store.get())
         elif path == "/api/glossary/export":
@@ -5199,6 +5450,48 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif path == "/api/params-dict":
             self._send_json({"dictionary": self.server.parameter_dictionary})
+        elif path == "/api/params-dict/export":
+            import csv as _csv
+            import io as _io
+
+            stream = _io.StringIO(newline="")
+            writer = _csv.writer(stream)
+            writer.writerow(
+                (
+                    "name",
+                    "labelEn",
+                    "labelAr",
+                    "class",
+                    "default",
+                    "description",
+                    "usedBy",
+                )
+            )
+            used = parameter_used_by(
+                self.server.parameter_dictionary,
+                (self.server.current_project or {}).get("reports", []),
+            )
+            for name, item in self.server.parameter_dictionary.items():
+                writer.writerow(
+                    (
+                        name,
+                        item.get("labelEn", ""),
+                        item.get("labelAr", ""),
+                        item.get("class", ""),
+                        item.get("default", ""),
+                        item.get("description", ""),
+                        "; ".join(used.get(name, [])),
+                    )
+                )
+            body = ("\ufeff" + stream.getvalue()).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header(
+                "Content-Disposition", "attachment; filename=parameter-dictionary.csv"
+            )
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/params-dict/used-by":
             project = self.server.current_project or {}
             self._send_json(
@@ -5210,6 +5503,25 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             )
         elif path == "/api/archetypes":
             self._send_json({"archetypes": list_archetypes()})
+        elif path in ("/api/fragments", "/api/fragment-overrides"):
+            package_dir = Path(__file__).parent / "hmis_jrxml_studio" / "fragments"
+            user_dir = (Path(self.server.work_dir) / "fragments").resolve()
+            work_dir = Path(self.server.work_dir).resolve()
+            if work_dir not in user_dir.parents:
+                raise ValueError("Fragment directory must stay within --work-dir")
+            loaded = load_fragment_overrides(package_dir, True, {}, user_dir)
+            raw = {}
+            for root in (package_dir, user_dir):
+                for fragment_path in root.glob("*.json") if root.is_dir() else []:
+                    raw[fragment_path.stem] = fragment_path.read_text(encoding="utf-8")
+            self._send_json(
+                {
+                    "overrides": loaded["overrides"],
+                    "rejected": loaded["rejected"],
+                    "raw": raw,
+                    "folder": str(user_dir),
+                }
+            )
         else:
             self.send_error(404, "Not Found")
 
@@ -5244,11 +5556,23 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             )
             config = operation(report_id, data.get("current", {}))
             self._send_json({"ok": config is not None, "config": config})
+        elif path == "/api/project/push-undo":
+            self.server.project_store.push_config(
+                data.get("reportId", "active"),
+                data.get("config", {}),
+                self.server.current_project,
+            )
+            self._send_json({"ok": True})
         elif path == "/api/project/history":
             report_id = data.get("reportId", "active")
             if data.get("jrxml") is not None:
                 versions = self.server.project_store.add_version(
-                    report_id, data.get("jrxml", ""), data.get("note", "Generated")
+                    report_id,
+                    data.get("jrxml", ""),
+                    data.get("note", "Generated"),
+                    data.get("config"),
+                    data.get("audit"),
+                    self.server.current_project,
                 )
             else:
                 versions = self.server.project_store.versions(report_id)
@@ -5261,16 +5585,22 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 }
             )
         elif path in ("/api/project/restore-version", "/api/project/compare-version"):
-            jrxml = self.server.project_store.restore_version(
+            version = self.server.project_store.restore_version(
                 data.get("reportId", "active"), int(data.get("index", -1))
             )
             if path.endswith("compare-version"):
-                self._send_json(structural_diff(jrxml, data.get("current", "")))
+                self._send_json(
+                    structural_diff(version["jrxml"], data.get("current", ""))
+                )
             else:
-                self._send_json({"jrxml": jrxml})
+                self._send_json(version)
         elif path == "/api/queue/add":
             self._send_json(
-                {"items": self.server.report_queue.add(data.get("reports", []))}
+                {
+                    "items": self.server.report_queue.add(
+                        data.get("reports", []), data.get("deliveryMode")
+                    )
+                }
             )
         elif path == "/api/queue/mark-delivered":
             self._send_json(
@@ -5284,6 +5614,20 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {"item": self.server.report_queue.cancel(data.get("id", ""))}
             )
+        elif path == "/api/queue/skip":
+            self._send_json({"item": self.server.report_queue.skip(data.get("id", ""))})
+        elif path == "/api/logout":
+            body = json.dumps({"ok": True}).encode("utf-8")
+            self.send_response(200)
+            self.send_header(
+                "Set-Cookie",
+                "hmis_studio_token=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"
+                + ("; Secure" if getattr(self.server, "https_enabled", False) else ""),
+            )
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         elif path == "/api/glossary":
             self._send_json(self.server.glossary_store.save(data.get("terms", [])))
         elif path == "/api/glossary/seed-from-catalog":
@@ -5339,6 +5683,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 lambda sql: lint_oracle_sql(
                     sql, data.get("groups"), data.get("fields"), data.get("parameters")
                 ),
+                terms=self.server.glossary_store.get().get("terms", []),
             )
             self._send_json(draft)
         elif path == "/api/auto-width":
@@ -5349,10 +5694,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 - int(cfg.get("leftMargin", 36))
                 - int(cfg.get("rightMargin", 36))
             )
-            widths = auto_column_widths(
+            report = auto_column_widths_report(
                 cfg.get("columns", []), content_width, data.get("catalogRows", [])
             )
-            self._send_json({"widths": widths})
+            self._send_json(report)
         elif path == "/api/fragment-overrides":
             fragment_dir = (Path(self.server.work_dir) / "fragments").resolve()
             work_dir = Path(self.server.work_dir).resolve()
@@ -5579,6 +5924,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     "https": bool(getattr(self.server, "https_enabled", False)),
                 }
             )
+            runtime["queue"] = self.server.report_queue.counts()
+            runtime["autosaveKey"] = bool(self.server.project_store.recover_autosave())
             runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
         elif path == "/api/compile-jasper":
@@ -5856,6 +6203,13 @@ def main():
         help="Write a serialized queue summary for --batch-dir",
     )
     parser.add_argument(
+        "--queue-delivery-timeout",
+        type=float,
+        default=0,
+        metavar="SECONDS",
+        help="Fail a waiting manual queue item after N seconds (0 waits forever)",
+    )
+    parser.add_argument(
         "--history-limit",
         type=int,
         default=100,
@@ -5926,18 +6280,29 @@ def main():
     if args.batch_dir:
         if not args.out_dir:
             parser.error("--out-dir is required with --batch-dir")
-        report = batch_migrate(
-            args.batch_dir,
-            args.out_dir,
-            args.params_sheet or "",
-            args.lint_sql,
-            {
-                "pagePreset": args.page_preset,
-                "excelFriendly": args.excel_friendly,
-                "archetype": args.archetype,
-                "queue": args.queue,
-            },
-        )
+        batch_options = {
+            "pagePreset": args.page_preset,
+            "excelFriendly": args.excel_friendly,
+            "archetype": args.archetype,
+        }
+        if args.queue:
+            report = batch_queue_migrate(
+                args.batch_dir,
+                args.out_dir,
+                args.params_sheet or "",
+                args.lint_sql,
+                batch_options,
+                JASPER_HOME_OVERRIDE,
+                args.queue_delivery_timeout,
+            )
+        else:
+            report = batch_migrate(
+                args.batch_dir,
+                args.out_dir,
+                args.params_sheet or "",
+                args.lint_sql,
+                batch_options,
+            )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         print("Report | Status | Errors | Warnings | Fixes")
         for item in report.get("files", []):
@@ -5973,6 +6338,17 @@ def main():
                 % "".join(rows)
             )
             Path(args.out_dir, "queue_report.html").write_text(html, encoding="utf-8")
+        ok_count = sum(
+            1 for item in report.get("files", []) if item.get("status") == "ok"
+        )
+        warning_count = sum(
+            int(item.get("audit", {}).get("warnings", 0) or 0)
+            for item in report.get("files", [])
+        )
+        print(
+            "Report-Maker 5: %d ok, %d failed, %d warnings"
+            % (ok_count, len(report.get("files", [])) - ok_count, warning_count)
+        )
         sys.exit(
             0 if all(item.get("status") == "ok" for item in report["files"]) else 1
         )
@@ -6121,7 +6497,9 @@ def main():
     server.audit_log = AuditLog(WORK_DIR_OVERRIDE, enabled=not args.no_audit_log)
     server.rate_limiter = TokenBucketLimiter(args.rate_limit)
     server.project_store = ProjectStore(
-        WORK_DIR_OVERRIDE, max_history=args.history_limit
+        WORK_DIR_OVERRIDE,
+        max_history=args.history_limit,
+        autosave_token=server.access_token,
     )
     server.history_limit = max(1, args.history_limit)
     server.glossary_store = GlossaryStore(WORK_DIR_OVERRIDE)
@@ -6129,6 +6507,8 @@ def main():
     server.current_project = {}
 
     def process_queued_report(item):
+        return process_report_item(item, getattr(server, "jasper_home_override", ""))
+        # Retained compatibility implementation below is unreachable by design.
         report = item.get("report", {})
         config = report.get("config") if isinstance(report.get("config"), dict) else {}
         source_xml = report.get("sourceJrxml", "")
@@ -6198,7 +6578,11 @@ def main():
                 "stages": [],
             }
 
-    server.report_queue = ReportQueue(process_queued_report)
+    server.report_queue = ReportQueue(
+        process_queued_report,
+        delivery_mode="manual",
+        delivery_timeout=args.queue_delivery_timeout,
+    )
     browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     scheme = "https" if server.https_enabled else "http"
     url = f"{scheme}://{browser_host}:{args.port}"

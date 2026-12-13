@@ -1,5 +1,43 @@
 # HMIS JRXML Studio Changelog
 
+## Feature round 5 — Phase 0: repository hygiene and inspected-code assumptions
+
+- Added ignore rules for Python caches, generated class files, autosave/audit state, project temp files, and scratch paths; `studio_data/samples/` remains eligible for tracking. Added LF normalization rules for Python and JRXML files.
+- Added `docs/README.md` identifying the root README and changelog as canonical. The named duplicate documents and usage PDF were absent at inventory time; earlier patch and file-list artifacts were already under `delivery/` and remain there. No files were deleted.
+- Assumptions from inspecting the restored implementation: `build_jrxml` reads configuration dictionaries and emits XML from the existing defaults; new keys must default to behavior-neutral values. `parse_existing_jrxml` and `parse_oracle_sql` return dictionaries consumed by the builder and UI. `audit_jrxml` returns checks and compatibility metadata, while `apply_fixes` operates on XML strings and returns a new result object. The HTTP handler performs Host/Origin checks and JSON size/content-type validation before route dispatch. The embedded UI is a single inline HTML/CSS/JavaScript document using same-origin `fetch`, inline event handlers/styles, and data-URL PDF embeds; security headers must allow those existing mechanisms.
+- Phase 0 is complete for the files present in the restored tree. This work remains scoped to `hmis_jrxml_studio_5.py`, not the unavailable `hmis_jrxml_studio_5_1.py`.
+
+## Feature round 5 — Phase 1: security hardening
+
+- Added `security.py` helpers for urlsafe token generation, constant-time comparisons, bearer/cookie authentication, TLS certificate creation, response headers, per-IP token-bucket limits, and a rotating JSONL request audit log. Added `--token`, `--read-only`, `--https`, `--no-audit-log`, and `--rate-limit`. Non-loopback startup prints the access token and login URL. Runtime responses include `readOnly`, `authRequired`, and `https`.
+- Applied the shared Host/Origin validation, JSON POST content-type check, request-size cap, generic route errors with server-side logging, and shared security headers to the new endpoints. The CSP permits inline scripts/styles and data/blob PDF display because the embedded UI uses inline handlers and PDF embeds.
+- Assumptions: the restored `StudioRequestHandler.end_headers()` hook covers standard success and error responses; `log_request()` provides final status/duration capture; the project and glossary modules own their writes below `--work-dir`. Audit log writes are retained in read-only mode as operational security records.
+- TLS, cookie handling, LAN binding, browser CSP behavior, and the interaction between read-only mode and every legacy UI control remain unverified. `--https auto` requires OpenSSL; its certificate is self-signed.
+
+## Feature round 5 — Phase 2: project workflow, queue, glossary, and parameter dictionary
+
+- Added atomic project save/load/delete and 30-second UI autosave with newer-than-project recovery, in-memory undo/redo stacks, and capped generated-version records. Added a one-worker serialized report queue and batch queue HTML summary. Added glossary persistence/import/export/translation helpers and parameter-dictionary normalization/usage APIs.
+- Assumptions: project names are sanitized into safe filenames; queue inputs provide either config or source JRXML; catalog comments may contain Arabic equivalents in `ARABIC_COMMENT` or `COLUMN_COMMENTS_AR`; dictionary objects use the existing parameter-application shape.
+- UI supports project save/load, per-report undo/redo, queue progress/delivery ZIP, glossary JSON editing/import, dictionary JSON editing, and basic version compare/restore prompts. History entries and undo snapshots are memory-only. The glossary/dictionary are JSON text editors, not tables. Dictionary CSV/XLSX import relies on the pre-existing parameter-sheet control; dictionary export is not implemented. Version restore updates generated JRXML but does not restore its original config/audit. Queue CLI output summarizes `batch_migrate` results rather than driving the web queue state machine.
+
+## Feature round 5 — Phase 3: authoring options
+
+- Added six archetype definitions, declarative page presets, a catalog/header-based auto-width endpoint, opt-in totals and number-format keys, an Excel-friendly derivative, and catalog-based SQL drafting with lint findings. Archetypes use the existing RAG field ranking over declared fields, with pattern matching as fallback. SQL drafting honors explicit reference-key metadata when present and otherwise uses heuristic joins. Added group `showCode`, drag/drop column reorder, and JSON controls for KPI layout and charts.
+- Defaults are intended to preserve the existing generator path: page presets, Excel output, and explicit column options are opt-in. Output parity was not checked because the only permitted check is final Python compilation; reconstructed bootstrap goldens are not used for this feature round.
+- `numberFormat` patterns cover basic integer/decimal/date output. Arabic-Indic digit formatting is not implemented. `kpiLayout` is accepted but not rendered differently. Chart fields are audited, but chart components or rectangle-based charts are not emitted. The fragment loader validates JSON overrides and exposes a read route, but overrides are not applied to the named builders. SQL table/column matching remains heuristic; explicit key hints are only as reliable as the supplied catalog metadata, and generated SQL is only a draft.
+
+## Feature round 5 — Phase 4: preview, fixes, runtime flags, and CLI summary
+
+- Added a PDF preview A4/A3 selector that rewrites page dimensions in the preview copy only, retained the rerun/open-in-new-tab controls, added before/after structural diffs for fixes and a single in-memory revert action, and added the runtime flags to the UI. Batch CLI prints report/status/error/warning/fix columns and emits `queue_report.html` when `--queue` is set.
+- Assumptions: the existing preview subprocess still enforces its 2 MB and 120-second limits; the diff response from `apply_fixes` is the correct comparison format; `batch_migrate` already writes `migration_report.json` in the output directory.
+- Preview page-size switching, PDF opening, single-fix revert, browser flows, and batch output were not exercised. The revert action retains one fix snapshot in the browser, not the project version-history stack.
+
+## Feature round 5 — verification and delivery status
+
+- No tests, golden fixtures, or lint gates were created, modified, or run for Feature Round 5. The only check permitted for the final handoff is `python -m py_compile` over edited Python files.
+- Known unverified areas include Java/Jasper compilation and preview, Oracle/JDBC connectivity, TLS certificate/browser behavior, token login, HTTP security headers/CSP in a browser, queue concurrency, and all manual UI flows.
+- Not started or incomplete: chart rendering, actual `kpiLayout` output changes, applying fragment overrides in `build_jrxml`, Arabic-Indic digit rendering, glossary/dictionary table UI, dictionary export, complete config/audit restoration from a project version, queue CLI using the live state machine, and browser/runtime manual verification.
+
 ## Bootstrap baseline — restored `hmis_jrxml_studio_5.py` tree
 
 - Added reconstructed bootstrap golden fixtures (`DEFAULT_CONFIG` output and a minimal parsed report) because the original `golden/` directory was unavailable. These fixtures are **NOT the user's original goldens** and cannot establish parity with the missing `hmis_jrxml_studio_5_1.py` tree.
@@ -158,3 +196,44 @@ Round 3 Sections 1–3 and Round 4 Sections 1–6 are complete for the restored 
 - Consolidated README verification guidance; documented `--java-home`, `--allow-db-over-lan`, runtime `dbAllowed`, the Base64 `type:value` bind line, `targetWarnings`, and Jasper/JDK runtime version metadata. Removed references to standalone `java/` source files absent from this delivered tree.
 - Renamed the inherited “Current plan” headings to “Fix round 2”, retained the Round 3 completion record, and added Round 4 Section 5/6 and Not started status notes. Added a regression test that every CLI option from `--help` appears in the README.
 - Section 6 regression passed, and the README now mentions every CLI flag from `--help`. Across all available tests, 76 tests passed; full discovery reports one inherited import error because `tests/test_studio.py` imports absent `hmis_jrxml_studio_4.py`. `py_compile`, `pyflakes`, and bootstrap golden check passed. User's original goldens: NOT RUN.
+
+## Follow-up — Pylance diagnostics on the restored entry point
+
+- Added explicit optional type annotations/default handling for nullable config, SQL, bind, and name values; replaced nullable regex-list integer conversion with an explicit match fallback; and used a typed HTTP server subclass while retaining the `ThreadingHTTPServer` factory seam used by tests.
+- Pyright on `hmis_jrxml_studio_5.py`: 0 errors, 0 warnings, 0 informations. All 76 focused tests pass; `py_compile`, `pyflakes`, and bootstrap golden checks pass. This addresses the diagnostics reproduced on this restored file, not a claim about the unavailable Windows `5_1` source.
+
+
+## Feature round 6 — Phase 1: confirmed fixes
+
+- Updated Unicode-safe project, queue, ZIP, and audit report names; SQL drafting with aliases, specific join-key prioritization, joined-table tenant filters, glossary translation, duplicate-column handling, and no-cross-join notes; queue run IDs, slim status, skip, timeout, delivery modes, and item caps; exact-sum auto widths; preset rescaling; stale rate-limit eviction; TLS key permissions; token-scoped autosave; logout; and inline version controls.
+- Added the `/api/queue/item`, `/api/queue/skip`, and `/api/logout` routes and the `--queue-delivery-timeout` option. The live web queue uses the shared module-level report worker. The batch queue path uses a separate helper and was not confirmed to use the live `ReportQueue` state machine.
+- Hygiene inventory found the four named duplicate documents absent. The named patch and modified-file lists were already in `delivery/`. No hygiene moves were needed. No Git commands were run.
+- Assumptions: Unicode normalization is intentionally not performed; distinct unsafe inputs use deterministic SHA-256 suffixes. SQL join hints are trusted only as catalog metadata, and heuristic key matches may still need review. Manual delivery remains the web default; CLI/batch delivery is intended to be automatic.
+
+## Feature round 6 — Phase 2: authoring and history
+
+- Added opt-in `strip`/`compact` KPI XML transformation, per-column/global Arabic-digit UI controls, fragment schema examples and inspection UI, glossary and dictionary editable table interfaces, CSV exports, and persistent version/undo snapshots. Added `/api/glossary/export` and `/api/params-dict/export`.
+- Bar and pie chart rendering are not implemented in the generated JRXML. Pie is explicitly unsupported. The current UI exposes chart rows, but the promised bar chart output and `CHART_PIE_UNSUPPORTED` audit warning are not complete. Arabic-Indic digit conversion is not wired consistently to numeric/date values, row numbers, KPI values, and group counts. Fragment rejection metadata is exposed by `/api/fragments`; rejected overrides are not consistently integrated as an audit warning. The fragment UI is read-only and displays files/status rather than editing JSON in-app.
+- Assumptions: the fragment key names documented in README are the stable names used by the examples; package examples are defaults, and `studio_data/fragments/` takes precedence. Per-report version IDs use report names already used by the history API. Legacy versions lacking config/audit restore JRXML only.
+
+## Feature round 6 — Phase 3 and documentation
+
+- Added a per-report preview page-size config value, a collapsible preview warning area, and runtime queue/autosave metadata display. Reworked README's Verification section to list the requested manual checks. Added Round 6 assumptions, limitations, and not-started items here.
+- The CLI batch path prints a summary line, but the requested summary line is not guaranteed on every CLI branch, including audit-only, golden update, and check paths. Batch `--queue` still needs review against the requirement to use the live `ReportQueue` state machine and produce all artifacts from its final state.
+- Assumptions: preview page size is stored in the report config as `previewPageSize`; the current UI's warning data is shown as returned by preview/runtime endpoints. These behaviors require manual review in a browser and configured runtime.
+
+## Feature round 6 — Known limitations / unverified
+
+- No tests, golden checks, lint gates, or Git commands were run. The only permitted check is `python -m py_compile` over edited Python files.
+- All Java/Jasper compilation and PDF output, TLS behavior, browser UI behavior, SQL execution semantics, queue concurrency, endpoint security behavior under configured tokens/read-only mode, and persistence across process restarts remain unverified.
+- Pie charts are not emitted. Bar charts are not emitted. Arabic-Indic formatting is incomplete. Fragment rejection warnings are not yet guaranteed in the audit. Batch queue semantics and the all-command CLI summary requirement are incomplete.
+- The four named documents for repository hygiene were absent; the patch and list artifacts were already in `delivery/`. `.pyc` files remain tracked, and Git was not used.
+
+## Feature round 6 — Not started or incomplete
+
+- Complete the bar chart implementation and Jasper XSD validation for any future pie-chart support; add the `CHART_PIE_UNSUPPORTED` audit warning.
+- Finish Arabic-Indic replacement in numeric/date fields, row numbers, KPI values, and group counts, restricted to Arabic output.
+- Ensure fragment rejection details are included in generated audits and complete override validation for all stable element keys.
+- Rework batch `--queue` to drive `ReportQueue` itself, build migration/HTML outputs from its final state, and derive the printed table from that state.
+- Emit the versioned CLI summary line on every applicable CLI path.
+- Complete manual verification on the target Windows/Jasper environment. No claim of testing is made.

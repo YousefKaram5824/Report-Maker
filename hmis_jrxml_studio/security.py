@@ -83,6 +83,9 @@ def create_self_signed_certificate(host, work_dir):
     tls_dir.mkdir(parents=True, exist_ok=True)
     cert_path = tls_dir / "studio.crt"
     key_path = tls_dir / "studio.key"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    key_fd = os.open(str(key_path), flags, 0o600)
+    os.close(key_fd)
     openssl = shutil.which("openssl")
     if not openssl:
         raise RuntimeError(
@@ -96,7 +99,11 @@ def create_self_signed_certificate(host, work_dir):
         "-out", str(cert_path), "-days", "365", "-nodes", "-subj",
         "/CN=" + str(host or "localhost"),
     ]
-    completed = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    previous_umask = os.umask(0o077)
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, timeout=60)
+    finally:
+        os.umask(previous_umask)
     if completed.returncode:
         raise RuntimeError("OpenSSL could not create the self-signed certificate")
     try:
@@ -114,11 +121,16 @@ class TokenBucketLimiter:
         self.capacity = max(1, int(burst if burst is not None else requests_per_minute or 20))
         self._buckets = {}
         self._lock = threading.Lock()
+        self._calls = 0
 
     def consume(self, key, amount=1):
         """Return (allowed, retry_after_seconds)."""
         now = time.monotonic()
         with self._lock:
+            self._calls += 1
+            if self._calls % 128 == 0:
+                cutoff = now - 600
+                self._buckets = {client: bucket for client, bucket in self._buckets.items() if bucket[1] >= cutoff}
             tokens, updated = self._buckets.get(str(key), (float(self.capacity), now))
             tokens = min(float(self.capacity), tokens + (now - updated) * self.rate)
             if tokens >= amount:
@@ -158,8 +170,8 @@ class AuditLog:
         if not self.enabled:
             return
         # Deliberately construct a whitelist; never accept arbitrary request data.
-        safe_report_name = str(report_name)[:160] if report_name else None
-        if safe_report_name and (not re.fullmatch(r"[A-Za-z0-9 _.-]+", safe_report_name) or "://" in safe_report_name):
+        safe_report_name = str(report_name) if report_name else None
+        if safe_report_name and (len(safe_report_name) > 160 or not re.fullmatch(r"[\w .-]+", safe_report_name, flags=re.UNICODE) or "://" in safe_report_name or any(ord(char) < 32 or ord(char) == 127 for char in safe_report_name)):
             safe_report_name = None
         record = {
             "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
