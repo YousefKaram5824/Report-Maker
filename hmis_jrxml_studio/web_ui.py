@@ -557,7 +557,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
             <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
-            <button onclick="generatePdfPreview()">Generate PDF Preview</button>
+            <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
+            <select id="pdfPageSize" style="width:auto;"><option value="A4">A4</option><option value="A3">A3</option></select>
+            <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
+            <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <span id="pdfPreviewStatus" class="muted"></span>
           </div>
           <div id="pdfPreviewWarning" class="muted" style="margin-top:8px;"></div>
@@ -589,6 +592,27 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       </div>
     </section>
   </main>
+
+  <div id="round5Banner" style="display:none;padding:7px 14px;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;"></div>
+  <section id="round5Panel" class="panel" style="margin:8px 14px;max-height:240px;overflow:auto;">
+    <h3>Workflow &amp; authoring</h3>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+      <input id="projectName" placeholder="Project name" style="max-width:180px;" />
+      <button onclick="saveCurrentProject()">Save project</button><button data-readonly-safe onclick="loadProjectList()">Load project</button><button onclick="loadVersionHistory()">Version history</button>
+      <button onclick="round5Undo()">Undo</button><button onclick="round5Redo()">Redo</button>
+      <button onclick="queueCurrentReports()">Queue reports</button><button onclick="refreshQueue()">Refresh queue</button>
+      <select id="archetypeSelect" style="max-width:200px;"><option value="">New from archetype…</option></select><button onclick="applySelectedArchetype()">Preview matches</button>
+      <select id="pagePresetSelect" style="max-width:180px;"><option value="">Page preset (unchanged)</option></select>
+      <label class="chk-inline"><input type="checkbox" id="excelFriendlyToggle" /> Excel-friendly copy</label>
+      <button onclick="draftSqlFromDescription()">Draft SQL</button>
+    </div>
+    <div class="row" style="margin-top:8px;">
+      <div class="field"><label>Arabic glossary (JSON terms)</label><textarea id="glossaryEditor" rows="3" placeholder='[{"en":"Clinic","ar":"عيادة"}]'></textarea><button onclick="saveGlossary()">Save glossary</button><button onclick="translateMissingLabels()">Translate missing</button><button onclick="seedGlossary()">Seed from catalog</button><input type="file" accept=".csv,text/csv" onchange="importGlossaryCsv(event)"><button data-readonly-safe onclick="exportGlossary()">Export glossary CSV</button></div>
+      <div class="field"><label>Parameter dictionary (JSON)</label><textarea id="paramsDictEditor" rows="3" placeholder='{"from_date":{"labelEn":"From date","labelAr":"من تاريخ","class":"java.util.Date","default":"%"}}'></textarea><button onclick="saveParamsDictionary()">Save dictionary to project</button><div id="paramsUsedBy" class="muted"></div></div>
+    </div>
+    <div class="row-3" style="margin-top:6px;"><div class="field"><label>KPI layout</label><select id="kpiLayoutSelect"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select></div><div class="field"><label>Charts (JSON)</label><textarea id="chartsEditor" rows="2" placeholder='[{"type":"bar","categoryField":"DEPT","valueField":"TOTAL","title":"Income by department"}]'></textarea></div><div class="field"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea></div></div>
+    <div id="queueOutput" style="font-size:11px;margin-top:6px;"></div>
+  </section>
 
   <script>
     const EMPTY_TEMPLATE = __INITIAL_CONFIG__;
@@ -816,7 +840,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
         const sd = await sample.json();
         if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
-        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, sampleData:sd.rows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
+        const previewXml = latestJrxml;
+        const pageSize = document.getElementById("pdfPageSize").value;
+        const dims = pageSize === "A3" ? (currentConfig.orientation === "Landscape" ? [1191,842] : [842,1191]) : (currentConfig.orientation === "Landscape" ? [842,595] : [595,842]);
+        const resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
+        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:resizedXml, sampleData:sd.rows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
         const d = await pr.json();
         if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
         ["L","A"].forEach(k => { const el=document.getElementById("pdfPreview"+k); const item=d.outputs && d.outputs[k]; if(item){el.src="data:application/pdf;base64,"+item.pdfBase64;el.style.display="block";} else {el.removeAttribute("src");el.style.display="none";} });
@@ -891,7 +919,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const colsBox = document.getElementById("columnsBuilder");
       const cols = currentConfig.columns || [];
       colsBox.innerHTML = cols.length ? cols.map((c, idx) => `
-        <div class="v-card">
+        <div class="v-card" draggable="true" ondragstart="window.round5DragColumn=${idx}" ondragover="event.preventDefault()" ondrop="moveDraggedColumn(${idx})">
           <div class="v-card-head">
             <span>#${idx + 1} • ${escHtml(c.headerEn || c.field || "Column")}</span>
             <div style="display:flex;gap:3px;">
@@ -922,6 +950,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <div class="field"><label>Width (pt)</label><input type="number" min="24" value="${Number(c.width) || 80}" oninput="updateCol(${idx}, 'width', Number(this.value) || 24)" /></div>
             <div class="field"><label>Counter</label><label class="chk-inline"><input type="checkbox" ${c.isRowNum ? "checked" : ""} onchange="updateCol(${idx}, 'isRowNum', this.checked)" /> # Row</label></div>
           </div>
+          <div class="row-3"><div class="field"><label>Number format preset</label><select onchange="updateCol(${idx}, 'numberFormat', this.value)"><option value="">Legacy format</option><option value="integer" ${c.numberFormat === "integer" ? "selected" : ""}>Integer</option><option value="decimal2" ${c.numberFormat === "decimal2" ? "selected" : ""}>2 decimals</option><option value="arabic-indic" ${c.numberFormat === "arabic-indic" ? "selected" : ""}>Arabic-Indic digits</option></select></div><label class="chk-inline"><input type="checkbox" ${c.subtotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'subtotal', this.checked)" /> Subtotal</label><label class="chk-inline"><input type="checkbox" ${c.grandTotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'grandTotal', this.checked)" /> Grand total</label></div>
         </div>
       `).join("") : '<div style="font-size:11px;color:var(--muted);">No columns yet. Choose a report, extract SQL, or click + Column.</div>';
 
@@ -1019,6 +1048,13 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       syncJsonFromConfig();
       markActiveAndSchedule();
     }
+    function moveDraggedColumn(target) {
+      const from = Number(window.round5DragColumn);
+      if (!Number.isInteger(from) || from < 0 || from >= currentConfig.columns.length || target === from) return;
+      const [column] = currentConfig.columns.splice(from, 1);
+      currentConfig.columns.splice(target, 0, column);
+      renderVisualBuilders(); syncJsonFromConfig(); markActiveAndSchedule();
+    }
     function removeColumnItem(idx) {
       currentConfig.columns.splice(idx, 1);
       renderVisualBuilders();
@@ -1034,21 +1070,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function autoFitColumnWidths() {
       const cols = currentConfig.columns || [];
       if (!cols.length) return;
-      const target = getBudgetTarget();
-      const total = cols.reduce((s, c) => s + Math.max(24, Number(c.width) || 80), 0);
-      let acc = 0;
-      cols.forEach((c, idx) => {
-        if (idx === cols.length - 1) {
-          c.width = Math.max(24, target - acc);
-        } else {
-          c.width = Math.max(24, Math.round((Math.max(24, Number(c.width) || 80) * target) / total));
-          acc += c.width;
-        }
-      });
-      renderVisualBuilders();
-      syncJsonFromConfig();
-      markActiveAndSchedule();
-      showToast(`Scaled ${cols.length} columns to ${target} pt`, "success");
+      fetch("/api/auto-width", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({config:readConfigFromForm(),catalogRows:schemaRows})})
+        .then(r=>r.json()).then(d=>{if(!d.widths)throw new Error(d.error||"Auto-width failed");cols.forEach((c,i)=>c.width=d.widths[i]);renderVisualBuilders();syncJsonFromConfig();markActiveAndSchedule();showToast(`Fitted ${cols.length} columns to the page width`,"success");})
+        .catch(e=>showToast(e.message,"error"));
     }
 
     function updateGrp(idx, key, val) { currentConfig.groups[idx][key] = val; syncJsonFromConfig(); markActiveAndSchedule(); }
@@ -1167,6 +1191,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       document.getElementById("sortedByEn").value = cfg.sortedByEn || "";
       document.getElementById("sortedByAr").value = cfg.sortedByAr || "";
       document.getElementById("queryString").value = cfg.queryString || "";
+      document.getElementById("kpiLayoutSelect").value = cfg.kpiLayout || "cards";
+      document.getElementById("chartsEditor").value = JSON.stringify(cfg.charts || [], null, 2);
       syncJsonFromConfig();
       renderVisualBuilders();
       syncToolbarState();
@@ -1187,6 +1213,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       currentConfig.sortedByEn = document.getElementById("sortedByEn").value;
       currentConfig.sortedByAr = document.getElementById("sortedByAr").value;
       currentConfig.queryString = document.getElementById("queryString").value;
+      currentConfig.kpiLayout = document.getElementById("kpiLayoutSelect").value || "cards";
+      try { currentConfig.charts = JSON.parse(document.getElementById("chartsEditor").value || "[]"); } catch (e) {}
       try { currentConfig.groups = JSON.parse(document.getElementById("groupsJson").value); } catch (e) {}
       try { currentConfig.columns = JSON.parse(document.getElementById("columnsJson").value); } catch (e) {}
       try { currentConfig.parameters = JSON.parse(document.getElementById("parametersJson").value); } catch (e) {}
@@ -1488,18 +1516,22 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       out.textContent = diff.unifiedDiff || "No differences.";
     }
 
+    let round5LastFix = null;
     async function applyXmlFix(fixIds) {
       if (!latestJrxml) return;
       const r=await fetch("/api/fix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({xml:latestJrxml,fixIds})});
       const d=await r.json(); if(!r.ok){showToast(d.error||"Fix failed","error");return;}
+      round5LastFix={xml:latestJrxml,audit:document.getElementById("auditOutput").innerHTML};
       latestJrxml=d.xml; document.getElementById("xmlOutput").textContent=latestJrxml; renderAudit(d.audit); renderDiff(d.structuralDiff); showToast("Fixes applied: "+(d.applied||[]).join(", "),"success");
     }
+    function revertLastFix(){if(!round5LastFix)return;latestJrxml=round5LastFix.xml;document.getElementById("xmlOutput").textContent=latestJrxml;document.getElementById("auditOutput").innerHTML=round5LastFix.audit;round5LastFix=null;showToast("Last fix reverted","info");}
     function renderAudit(audit) {
       const box = document.getElementById("auditOutput");
       if (!audit) return;
       box.replaceChildren();
       const failedFixes=(audit.checks||[]).filter(c=>!c.passed&&c.fixAvailable).map(c=>c.fixAvailable===true?c.ruleId:c.fixAvailable).filter(Boolean);
       if(failedFixes.length){const all=document.createElement("button");all.className="primary-btn";all.textContent="Fix all";all.onclick=()=>applyXmlFix();box.appendChild(all);}
+      if(round5LastFix){const revert=document.createElement("button");revert.textContent="Revert last fix";revert.style.marginLeft="6px";revert.onclick=revertLastFix;box.appendChild(revert);}
       for (const c of audit.checks || []) {
         const item = document.createElement("div");
         item.className = "audit-item";
@@ -1734,6 +1766,38 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     loadBuiltinCatalog();
     loadRuntimeStatus();
     renderEmptyWorkspace();
+    const round5UndoStacks={}; const round5RedoStacks={}; let round5HistoryLimit=100; let round5ReadOnly=false; let round5ExcelJrxml="";
+    async function round5Fetch(url, method="GET", payload=null){const r=await fetch(url,{method,headers:payload?{"Content-Type":"application/json"}:{},body:payload?JSON.stringify(payload):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||"Request failed");return d;}
+    function round5HistoryKey(){return String((activeReportIndex>=0&&loadedReports[activeReportIndex]&&loadedReports[activeReportIndex].config.reportName)||currentConfig.reportName||"active");}
+    function round5Snapshot(){if(hasActiveReport){const key=round5HistoryKey();const stack=round5UndoStacks[key]||(round5UndoStacks[key]=[]);stack.push(JSON.parse(JSON.stringify(readConfigFromForm())));if(stack.length>round5HistoryLimit)stack.shift();round5RedoStacks[key]=[];}}
+    document.addEventListener("beforeinput",round5Snapshot,true);
+    function round5Undo(){const key=round5HistoryKey(),stack=round5UndoStacks[key]||[],redo=round5RedoStacks[key]||(round5RedoStacks[key]=[]);if(!stack.length)return;redo.push(JSON.parse(JSON.stringify(readConfigFromForm())));currentConfig=stack.pop();loadConfigToForm(currentConfig);generateJrxml();}
+    function round5Redo(){const key=round5HistoryKey(),stack=round5RedoStacks[key]||[],undo=round5UndoStacks[key]||(round5UndoStacks[key]=[]);if(!stack.length)return;undo.push(JSON.parse(JSON.stringify(readConfigFromForm())));currentConfig=stack.pop();loadConfigToForm(currentConfig);generateJrxml();}
+    async function saveCurrentProject(){try{const project={name:document.getElementById("projectName").value||"project",reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||"",generatedJrxml:r.jrxml||"",lastAudit:r.audit||null,status:r.audit&&r.audit.passed?"audited":"generated",updatedAt:new Date().toISOString()})),parameterDictionary:JSON.parse(document.getElementById("paramsDictEditor").value||"{}"),settings:{targetJasperVersion:currentConfig.targetJasperVersion||"auto",languageDefaults:["L","A"]}};await round5Fetch("/api/project/save","POST",{project});showToast("Project saved","success");}catch(e){showToast(e.message,"error");}}
+    async function loadProjectList(){try{const d=await round5Fetch("/api/project/list");const names=(d.projects||[]).map(x=>x.name);const name=prompt("Project to load:\n"+names.join(", "));if(!name)return;const loaded=await round5Fetch("/api/project/load","POST",{name});const p=loaded.project;document.getElementById("projectName").value=p.name||name;loadedReports=(p.reports||[]).map(r=>({fileName:r.name,sourceJrxml:r.sourceJrxml||"",config:r.config||{},jrxml:r.generatedJrxml||"",audit:r.lastAudit||null,diff:null}));activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);document.getElementById("paramsDictEditor").value=JSON.stringify(p.parameterDictionary||{},null,2);showToast("Project loaded","success");}catch(e){showToast(e.message,"error");}}
+    async function queueCurrentReports(){try{await round5Fetch("/api/queue/add","POST",{reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||""}))});refreshQueue();}catch(e){showToast(e.message,"error");}}
+    async function refreshQueue(){try{const d=await round5Fetch("/api/queue/status");const delivered=(d.items||[]).filter(i=>i.status==="delivered"&&i.jrxml);document.getElementById("queueOutput").innerHTML=(d.items||[]).map(i=>`<div>${escHtml(i.name)} — ${escHtml(i.status)} — ${escHtml(i.message||"")} ${["generated","compiled"].includes(i.status)?`<button onclick="markQueueDelivered('${i.id}')">Mark delivered</button>`:""}</div>`).join("")+(delivered.length?'<button data-readonly-safe onclick="downloadQueueZip()">Download delivery ZIP</button>':"")||"Queue is empty.";}catch(e){}}
+    async function downloadQueueZip(){try{const d=await round5Fetch("/api/queue/status");const files=(d.items||[]).filter(i=>i.status==="delivered"&&i.jrxml).map(i=>({filename:(i.name||"report").replace(/[^A-Za-z0-9._-]/g,"_")+".jrxml",content:i.jrxml}));if(!files.length)return;const z=await round5Fetch("/api/bundle-zip","POST",{files});const bytes=Uint8Array.from(atob(z.zipBase64),c=>c.charCodeAt(0));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));a.download="delivery.zip";a.click();}catch(e){showToast(e.message,"error");}}
+    async function markQueueDelivered(id){try{await round5Fetch("/api/queue/mark-delivered","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
+    async function importGlossaryCsv(ev){const file=ev.target.files&&ev.target.files[0];if(!file)return;try{const bytes=new Uint8Array(await file.arrayBuffer());let bin="";for(const b of bytes)bin+=String.fromCharCode(b);const d=await round5Fetch("/api/glossary/import","POST",{content:btoa(bin)});document.getElementById("glossaryEditor").value=JSON.stringify(d.terms||[],null,2);showToast("Glossary CSV imported","success");}catch(e){showToast(e.message,"error");}finally{ev.target.value="";}}
+    async function saveGlossary(){const terms=JSON.parse(document.getElementById("glossaryEditor").value||"[]");return round5Fetch("/api/glossary","POST",{terms});}
+    async function seedGlossary(){try{const d=await round5Fetch("/api/glossary/seed-from-catalog","POST",{});document.getElementById("glossaryEditor").value=JSON.stringify(d.terms||[],null,2);}catch(e){showToast(e.message,"error");}}
+    async function translateMissingLabels(){try{await saveGlossary();currentConfig.useGlossary=true;generateJrxml();}catch(e){showToast(e.message,"error");}}
+    async function saveParamsDictionary(){try{const dictionary=JSON.parse(document.getElementById("paramsDictEditor").value||"{}");const d=await round5Fetch("/api/params-dict","POST",{dictionary,config:readConfigFromForm()});if(d.config){currentConfig=d.config;loadConfigToForm(currentConfig);if(hasActiveReport)generateJrxml();}showToast("Dictionary saved and applied to the active report","success");}catch(e){showToast(e.message,"error");}}
+    async function loadVersionHistory(){try{const reportId=currentConfig.reportName||"active";const d=await round5Fetch("/api/project/history","POST",{reportId});const items=d.versions||[];if(!items.length){showToast("No generated versions in this session","info");return;}const answer=prompt(items.map((x,i)=>`${i}: ${x.timestamp} — ${x.note}`).join("\n")+"\nEnter a version index to restore or compare:");if(answer===null)return;const index=Number(answer);if(!Number.isInteger(index)||index<0||index>=items.length)return;const action=confirm("Restore this version? Choose Cancel to compare with current.");if(action){const r=await round5Fetch("/api/project/restore-version","POST",{reportId,index});round5LastFix={xml:latestJrxml,audit:document.getElementById("auditOutput").innerHTML};latestJrxml=r.jrxml;document.getElementById("xmlOutput").textContent=latestJrxml;showToast("Version restored","success");}else{const diff=await round5Fetch("/api/project/compare-version","POST",{reportId,index,current:latestJrxml});renderDiff(diff);switchTab("diff");}}catch(e){showToast(e.message,"error");}}
+    function exportGlossary(){window.open("/api/glossary/export","_blank","noopener");}
+    async function applySelectedArchetype(){try{const id=document.getElementById("archetypeSelect").value;if(!id)return;const d=await round5Fetch("/api/archetype/apply","POST",{id,fields:currentConfig.fields||[],config:readConfigFromForm()});alert("Matched: "+JSON.stringify(d.matched)+"\nUnmatched: "+(d.unmatched||[]).join(", "));if(confirm("Apply matched archetype configuration?")){currentConfig=d.config;loadConfigToForm(currentConfig);generateJrxml();}}catch(e){showToast(e.message,"error");}}
+    async function draftSqlFromDescription(){try{const d=await round5Fetch("/api/sql-draft","POST",{request:document.getElementById("ragRequest").value,groups:currentConfig.groups||[],fields:currentConfig.fields||[],parameters:currentConfig.parameters||[],schemaRows});document.getElementById("sqlDraftOutput").value=d.sql||"";document.getElementById("sqlStatus").textContent=d.confidence+" "+(d.findings||[]).map(x=>x.message).join(" ");}catch(e){showToast(e.message,"error");}}
+    async function openPdfPreviewTab(){const lang=document.getElementById("pdfOpenLang").value;let el=document.getElementById("pdfPreview"+lang);if(!el.src){await generatePdfPreview();el=document.getElementById("pdfPreview"+lang);}if(el&&el.src){const bytes=Uint8Array.from(atob(el.src.split(",")[1]),c=>c.charCodeAt(0));window.open(URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),"_blank","noopener");}}
+    async function loadRound5Metadata(){try{const [a,p,g,rt,dict,used]=await Promise.all([round5Fetch("/api/archetypes"),round5Fetch("/api/project/list"),round5Fetch("/api/glossary"),round5Fetch("/api/runtime"),round5Fetch("/api/params-dict"),round5Fetch("/api/params-dict/used-by")]);round5HistoryLimit=Number(rt.historyLimit)||100;document.getElementById("archetypeSelect").innerHTML='<option value="">New from archetype…</option>'+(a.archetypes||[]).map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");document.getElementById("glossaryEditor").value=JSON.stringify(g.terms||[],null,2);document.getElementById("paramsDictEditor").value=JSON.stringify(dict.dictionary||{},null,2);document.getElementById("paramsUsedBy").textContent="Used by: "+JSON.stringify(used.usedBy||{});const banner=document.getElementById("round5Banner");round5ReadOnly=Boolean(rt.readOnly);if(rt.readOnly){banner.textContent="READ-ONLY MODE — disk writes, queue changes, Java/Jasper preview and database tools are disabled.";banner.style.display="block";document.querySelectorAll("#compileBtn,#downloadJasperBtn,#tab-preview button,#round5Panel button:not([data-readonly-safe])").forEach(b=>b.disabled=true);const db=document.getElementById("dbTools");if(db)db.style.display="none";}else if(rt.authRequired||rt.https){banner.textContent=rt.https?"HTTPS enabled. A self-signed certificate may require browser acceptance.":"Authenticated HTTP session. Use HTTPS when sharing beyond localhost.";banner.style.display="block";}const presets=[];for(const s of ["A4","A3"])for(const o of ["portrait","landscape"])for(const m of ["narrow","normal","wide"])presets.push(`${s}-${o}-${m}`);document.getElementById("pagePresetSelect").innerHTML='<option value="">Page preset (unchanged)</option>'+presets.map(x=>`<option value="${x}">${x}</option>`).join("");}catch(e){}}
+    document.getElementById("pagePresetSelect").addEventListener("change",e=>{if(e.target.value){currentConfig.pagePreset=e.target.value;markActiveAndSchedule();}});
+    document.getElementById("excelFriendlyToggle").addEventListener("change",e=>{currentConfig.excelFriendly=e.target.checked;markActiveAndSchedule();});
+    document.getElementById("kpiLayoutSelect").addEventListener("change",e=>{currentConfig.kpiLayout=e.target.value;markActiveAndSchedule();});
+    document.getElementById("chartsEditor").addEventListener("change",()=>{try{currentConfig.charts=JSON.parse(document.getElementById("chartsEditor").value||"[]");markActiveAndSchedule();}catch(e){showToast("Charts must be valid JSON","error");}});
+    setInterval(()=>{if(hasActiveReport&&!round5ReadOnly)round5Fetch("/api/project/autosave","POST",{workspace:{reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||"",generatedJrxml:r.jrxml||"",lastAudit:r.audit||null})),activeReportIndex}}).catch(()=>{});},30000);
+    loadRound5Metadata();refreshQueue();
+    round5Fetch("/api/project/autosave/recover").then(d=>{if(d.autosave&&confirm("Recover unsaved workspace from "+d.autosave.updatedAt+"?")){loadedReports=((d.autosave.workspace||{}).reports||[]);activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);}}).catch(()=>{});
+    document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();round5Undo();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){e.preventDefault();round5Redo();}});
     document.addEventListener("keydown", e => {
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && hasActiveReport) { e.preventDefault(); generateJrxml(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && latestJrxml) { e.preventDefault(); downloadJrxml(); }

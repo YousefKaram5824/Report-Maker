@@ -47,6 +47,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import ssl
 import sys
 import subprocess
 import tempfile
@@ -58,6 +59,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 import xml.etree.ElementTree as ET
+from typing import Optional, cast
 
 try:
     import winreg
@@ -102,6 +104,38 @@ from hmis_jrxml_studio.spec_rules import (
     BUILTIN_PARAMETER_NAMES,
     DEFAULT_SPEC_RULES,
 )
+from hmis_jrxml_studio.security import (
+    AuditLog,
+    TokenBucketLimiter,
+    create_self_signed_certificate,
+    is_non_loopback,
+    new_access_token,
+    request_has_token,
+    security_headers,
+    token_matches,
+)
+from hmis_jrxml_studio.projects import ProjectStore
+from hmis_jrxml_studio.queue import ReportQueue
+from hmis_jrxml_studio.glossary import (
+    GlossaryStore,
+    export_csv as export_glossary_csv,
+    import_csv as import_glossary_csv,
+    translate_config,
+    untranslated_labels,
+)
+from hmis_jrxml_studio.params_dict import (
+    normalize_dictionary,
+    used_by as parameter_used_by,
+)
+from hmis_jrxml_studio.archetypes import apply_archetype, list_archetypes
+from hmis_jrxml_studio.authoring import (
+    PAGE_PRESETS,
+    apply_page_preset,
+    auto_column_widths,
+    draft_sql,
+    excel_friendly_jrxml,
+)
+from hmis_jrxml_studio.fragments import load_fragment_overrides
 from hmis_jrxml_studio.web_ui import WEB_UI_HTML
 
 # Deliberate re-exports retained for callers that access these names on this module.
@@ -120,6 +154,7 @@ _LEGACY_PACKAGE_EXPORTS = (
 _INITIAL_HTML_CACHE = None
 JASPER_HOME_OVERRIDE = ""
 PARAMS_DIR_OVERRIDE = str(Path(__file__).with_name("params").resolve())
+WORK_DIR_OVERRIDE = str(Path(__file__).with_name("studio_data").resolve())
 LOGGER = logging.getLogger("hmis_jrxml_studio")
 _DATABASE_CATALOG_CACHE = None
 _DATABASE_COLUMN_TYPE_INDEX = None
@@ -998,7 +1033,7 @@ def lint_oracle_sql(sql: str, groups=None, fields=None, parameters=None) -> list
         canonical_parameter_name(x) for x in re.findall(r"\$P!?\{([^}]+)\}", sql)
     }
     declared = {
-        canonical_parameter_name(x.get("name"))
+        canonical_parameter_name(str(x.get("name") or ""))
         for x in (parameters or [])
         if isinstance(x, dict) and x.get("name")
     }
@@ -1652,6 +1687,8 @@ def query_database(
     )
     if validation_error:
         return validation_error
+    prepared_query = prepared_query or ""
+    ordered_binds = ordered_binds or []
     if strip_sql_comments_and_literals(prepared_query).count("?") != len(ordered_binds):
         return {"ok": False, "status": 400, "error": "Bind count mismatch"}
     runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
@@ -1782,7 +1819,7 @@ def _rag_normalize_identifier(value: str) -> str:
 
 
 def retrieve_report_context(
-    request_text: str, config: dict = None, schema_rows: list = None
+    request_text: str, config: Optional[dict] = None, schema_rows: Optional[list] = None
 ) -> list:
     """Retrieve relevant fields/columns with forgiving natural-language matching."""
     config = config or {}
@@ -2041,7 +2078,7 @@ def _is_doctor_income_by_department_request(request_text: str) -> bool:
 
 
 def rag_generate_report(
-    request_text: str, config: dict = None, schema_rows: list = None
+    request_text: str, config: Optional[dict] = None, schema_rows: Optional[list] = None
 ) -> dict:
     """Create a new report config from a natural-language request and retrieved context."""
     if not (request_text or "").strip():
@@ -2202,9 +2239,14 @@ def rag_generate_report(
 
 
 def batch_migrate(
-    input_dir: str, output_dir: str, params_sheet: str = "", lint_sql: bool = False
+    input_dir: str,
+    output_dir: str,
+    params_sheet: str = "",
+    lint_sql: bool = False,
+    options: Optional[dict] = None,
 ) -> dict:
     os.makedirs(output_dir, exist_ok=True)
+    options = options or {}
     dictionary = read_parameter_dictionary(params_sheet) if params_sheet else {}
     results = []
     for source in sorted(Path(input_dir).glob("*.jrxml")):
@@ -2213,19 +2255,40 @@ def batch_migrate(
             parsed = parse_existing_jrxml(raw)
             config = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
             config.pop("isEmpty", None)
+            if options.get("archetype"):
+                config = apply_archetype(
+                    options["archetype"],
+                    config.get("fields", []),
+                    config,
+                    matcher=retrieve_report_context,
+                )["config"]
             if dictionary:
                 config = apply_parameter_dictionary(config, dictionary)
+            if options.get("pagePreset"):
+                config["pagePreset"] = options["pagePreset"]
+            config = apply_page_preset(config)
             output = build_jrxml(config)
+            fixes = []
+            if options.get("queue"):
+                fixed = apply_fixes(output)
+                output = fixed["xml"]
+                fixes = fixed.get("applied", [])
             target_name = (
                 source.stem if source.stem.endswith("_j") else source.stem + "_j"
             )
             target = Path(output_dir) / f"{target_name}.jrxml"
             target.write_text(output, encoding="utf-8")
+            excel_target = None
+            if options.get("excelFriendly"):
+                excel_target = target.with_name(target.stem + "_x.jrxml")
+                excel_target.write_text(excel_friendly_jrxml(output), encoding="utf-8")
             results.append(
                 {
                     "source": str(source),
                     "output": str(target),
                     "status": "ok",
+                    "fixes": fixes,
+                    "excelOutput": str(excel_target) if excel_target else None,
                     "audit": audit_jrxml(output),
                     "diff": structural_diff(raw, output),
                     "lintFindings": (
@@ -2642,12 +2705,16 @@ def _emit_row_cells(
     for c_idx, col in enumerate(columns):
         cw = scaled_widths[c_idx]
         is_row_num = bool(col.get("isRowNum"))
-        fmt = col.get("format", "text")
-        is_num = col.get("isNumeric") or fmt in ("money", "number")
+        fmt = col.get("numberFormat") or col.get("format", "text")
+        is_num = (
+            col.get("isNumeric")
+            or col.get("format") in ("money", "number")
+            or col.get("numberFormat") in ("integer", "decimal2", "arabic-indic")
+        )
         pat_attr = ""
-        if fmt == "money":
+        if fmt in ("money", "currency", "decimal2"):
             pat_attr = ' pattern="#,##0.00"'
-        elif fmt == "number":
+        elif fmt in ("number", "integer", "arabic-indic"):
             pat_attr = ' pattern="#,##0"'
         elif fmt == "date":
             pat_attr = ' pattern="dd/MM/yyyy"'
@@ -2750,6 +2817,7 @@ def build_jrxml(config: dict) -> str:
     Generates a complete, schema-valid JasperReports .jrxml file adhering strictly
     to DMS Light Mode Spec v9.
     """
+    config = apply_page_preset(config)
     target_plan = target_jasper_adjustments(config)
     report_name = (config.get("reportName") or "hmis_standard_report_j").strip()
     if not report_name.endswith("_j"):
@@ -3361,13 +3429,24 @@ def build_jrxml(config: dict) -> str:
             for c_idx in range(start_col, len(columns)):
                 col = columns[c_idx]
                 cw = scaled_widths[c_idx]
-                is_num = col.get("isNumeric") or col.get("format") in (
-                    "money",
-                    "number",
+                is_num = (
+                    col.get("isNumeric")
+                    or col.get("numberFormat")
+                    in ("integer", "decimal2", "arabic-indic")
+                    or col.get("format")
+                    in (
+                        "money",
+                        "number",
+                    )
                 )
-                if is_num:
+                if is_num and col.get("subtotal", True):
                     vn = f'V_SUB_G{g_idx+1}_{col["field"]}'
-                    pat = "#,##0.00" if col.get("format") == "money" else "#,##0"
+                    pat = (
+                        "#,##0.00"
+                        if (col.get("numberFormat") or col.get("format"))
+                        in ("money", "decimal2")
+                        else "#,##0"
+                    )
                     w(
                         f'        <textField evaluationTime="Group" evaluationGroup="{xml_escape(g_name)}" pattern="{pat}" isBlankWhenNull="true">'
                     )
@@ -3931,7 +4010,11 @@ def build_jrxml(config: dict) -> str:
     cur_x = table_indent
     for idx, col in enumerate(columns):
         cw = scaled_widths[idx]
-        if col.get("isNumeric") or col.get("format") in ("money", "number"):
+        if (
+            col.get("isNumeric")
+            or col.get("numberFormat") in ("integer", "decimal2", "arabic-indic")
+            or col.get("format") in ("money", "number")
+        ) and col.get("grandTotal", True):
             fmt = "#,##0.00" if col.get("format") == "money" else "#,##0"
             var_name = f'V_KPI_SUM_{col["field"]}'
             for branch, align in ((EN_EXPR, "Right"), (AR_EXPR, "Left")):
@@ -4288,10 +4371,9 @@ def apply_fixes(xml_text: str, fix_ids=None, verify=True) -> dict:
                 count=1,
             )
         if "<noData" not in x:
-            width = (re.search(r'columnWidth="(\d+)"', x) or [None, "500"])[1]
-            x = x.replace(
-                "</jasperReport>", _minimal_nodata(int(width)) + "</jasperReport>"
-            )
+            width_match = re.search(r'columnWidth="(\d+)"', x)
+            width = int(width_match.group(1)) if width_match else 500
+            x = x.replace("</jasperReport>", _minimal_nodata(width) + "</jasperReport>")
         return x
 
     def strip_ar(x):
@@ -4336,11 +4418,15 @@ def apply_fixes(xml_text: str, fix_ids=None, verify=True) -> dict:
             n for n in missing_f if n.upper() in returned_fields or not returned_fields
         ]
         skipped_query = [n for n in refs["fields"] if n not in missing_f]
-        declare._skip_reason = (
-            "Skipped undeclared fields not present in the parseable SELECT list: %s"
-            % ", ".join(skipped_query)
-            if skipped_query
-            else ""
+        setattr(
+            declare,
+            "_skip_reason",
+            (
+                "Skipped undeclared fields not present in the parseable SELECT list: %s"
+                % ", ".join(skipped_query)
+                if skipped_query
+                else ""
+            ),
         )
         ins = ""
         for n in missing_p:
@@ -4887,9 +4973,144 @@ def is_loopback_bind(server) -> bool:
         return False
 
 
+class StudioHTTPServer(ThreadingHTTPServer):
+    """Threading HTTP server with the per-instance Studio configuration."""
+
+    params_dir: str
+    work_dir: str
+    jasper_home_override: str
+    jasper_allowlist: list
+    allow_db_over_lan: bool
+    access_token: str
+    read_only: bool
+    https_enabled: bool
+    audit_log: AuditLog
+    rate_limiter: TokenBucketLimiter
+    project_store: ProjectStore
+    report_queue: ReportQueue
+    glossary_store: GlossaryStore
+    parameter_dictionary: dict
+    current_project: dict
+    history_limit: int
+
+
 class StudioRequestHandler(BaseHTTPRequestHandler):
+    server: StudioHTTPServer
+
+    def __init__(self, *args, **kwargs):
+        self._request_started = time.monotonic()
+        self._audit_report_name = None
+        super().__init__(*args, **kwargs)
+
+    def handle_one_request(self):
+        self._request_started = time.monotonic()
+        self._audit_report_name = None
+        super().handle_one_request()
+
+    def end_headers(self):
+        for name, value in security_headers().items():
+            self.send_header(name, value)
+        super().end_headers()
+
+    def log_request(self, code="-", size="-"):
+        audit_log = getattr(self.server, "audit_log", None)
+        if audit_log:
+            try:
+                audit_log.write(
+                    self.client_address[0] if self.client_address else "",
+                    self.command,
+                    self.path,
+                    int(code) if str(code).isdigit() else 0,
+                    int((time.monotonic() - self._request_started) * 1000),
+                    self._audit_report_name,
+                )
+            except (OSError, ValueError, TypeError):
+                LOGGER.exception("Audit log write failed")
+
     def log_message(self, format, *args):
         pass
+
+    def _authenticated(self, path):
+        expected = getattr(self.server, "access_token", "")
+        if not expected:
+            return True
+        parsed = urlparse(self.path)
+        token_values = parse_qs(parsed.query).get("token", [])
+        if self.command == "GET" and path in ("/", "/index.html") and token_values:
+            if len(token_values) == 1 and token_matches(token_values[0], expected):
+                secure = (
+                    "; Secure" if getattr(self.server, "https_enabled", False) else ""
+                )
+                self.send_response(303)
+                self.send_header(
+                    "Set-Cookie",
+                    "hmis_studio_token=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200%s"
+                    % (token_values[0], secure),
+                )
+                self.send_header("Location", "/")
+                self.end_headers()
+                return "redirect"
+        if request_has_token(self.headers, expected, self.headers.get("Cookie", "")):
+            return True
+        if path.startswith("/api/"):
+            self._send_json({"ok": False, "error": "Authentication required"}, 401)
+        else:
+            self.send_response(401)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"Authentication required")
+        return False
+
+    def _rate_limit(self, path):
+        heavy = {
+            "/api/compile-jasper",
+            "/api/preview",
+            "/api/db/introspect",
+            "/api/db/sample-rows",
+            "/api/queue/add",
+        }
+        if path not in heavy:
+            return True
+        limiter = getattr(self.server, "rate_limiter", None)
+        if limiter is None:
+            return True
+        allowed, retry_after = limiter.consume(
+            self.client_address[0] if self.client_address else "unknown"
+        )
+        if allowed:
+            return True
+        body = json.dumps({"ok": False, "error": "Rate limit exceeded"}).encode("utf-8")
+        self.send_response(429)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Retry-After", str(retry_after))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
+    def _read_only_blocked(self, path):
+        if not getattr(self.server, "read_only", False):
+            return False
+        exact = {
+            "/api/preview",
+            "/api/sample-data/generate",
+            "/api/compile-jasper",
+            "/api/db/introspect",
+            "/api/db/sample-rows",
+            "/api/apply-params-sheet",
+            "/api/queue/add",
+            "/api/queue/mark-delivered",
+            "/api/queue/retry",
+            "/api/queue/cancel",
+            "/api/project/save",
+            "/api/project/delete",
+            "/api/project/autosave",
+            "/api/glossary",
+            "/api/glossary/seed-from-catalog",
+            "/api/glossary/import",
+            "/api/params-dict",
+        }
+        return path in exact
 
     def _send_json(self, payload: dict, status: int = 200):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -4904,6 +5125,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_error(403, "Forbidden")
             return
         path = urlparse(self.path).path
+        auth = self._authenticated(path)
+        if auth != True:
+            return
         if path in ("/", "/index.html"):
             rendered_html = initial_html_bytes()
             self.send_response(200)
@@ -4935,17 +5159,503 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 if runtime.get("available")
                 else []
             )
-            runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(
-                getattr(self.server, "allow_db_over_lan", False)
+            runtime["dbAllowed"] = (
+                is_loopback_bind(self.server)
+                or bool(getattr(self.server, "https_enabled", False))
+                or bool(getattr(self.server, "allow_db_over_lan", False))
             )
+            runtime.update(
+                {
+                    "readOnly": bool(getattr(self.server, "read_only", False)),
+                    "authRequired": bool(getattr(self.server, "access_token", "")),
+                    "https": bool(getattr(self.server, "https_enabled", False)),
+                }
+            )
+            runtime["historyLimit"] = int(getattr(self.server, "history_limit", 100))
             runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
+        elif path == "/api/project/list":
+            self._send_json({"projects": self.server.project_store.list_projects()})
+        elif path == "/api/project/autosave/recover":
+            autosave = self.server.project_store.recover_autosave()
+            saved = self.server.project_store.list_projects()
+            latest_saved = max((x.get("updatedAt", "") for x in saved), default="")
+            if autosave and autosave.get("updatedAt", "") <= latest_saved:
+                autosave = None
+            self._send_json({"autosave": autosave})
+        elif path == "/api/queue/status":
+            self._send_json({"items": self.server.report_queue.status()})
+        elif path == "/api/glossary":
+            self._send_json(self.server.glossary_store.get())
+        elif path == "/api/glossary/export":
+            body = export_glossary_csv(
+                self.server.glossary_store.get()["terms"]
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", "attachment; filename=glossary.csv")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif path == "/api/params-dict":
+            self._send_json({"dictionary": self.server.parameter_dictionary})
+        elif path == "/api/params-dict/used-by":
+            project = self.server.current_project or {}
+            self._send_json(
+                {
+                    "usedBy": parameter_used_by(
+                        self.server.parameter_dictionary, project.get("reports", [])
+                    )
+                }
+            )
+        elif path == "/api/archetypes":
+            self._send_json({"archetypes": list_archetypes()})
         else:
             self.send_error(404, "Not Found")
 
-    def do_POST(self):
+    def _post_project_routes(self, path: str, data: dict) -> bool:
+        if path == "/api/project/save":
+            project = data.get("project", data)
+            saved = self.server.project_store.save(project)
+            self.server.current_project = saved
+            self.server.parameter_dictionary = normalize_dictionary(
+                saved.get("parameterDictionary", {})
+            )
+            self._send_json({"ok": True, "project": saved})
+        elif path == "/api/project/load":
+            loaded = self.server.project_store.load(data.get("name", ""))
+            self.server.current_project = loaded
+            self.server.parameter_dictionary = normalize_dictionary(
+                loaded.get("parameterDictionary", {})
+            )
+            self._send_json({"ok": True, "project": loaded})
+        elif path == "/api/project/delete":
+            self.server.project_store.delete(data.get("name", ""))
+            self._send_json({"ok": True})
+        elif path == "/api/project/autosave":
+            self.server.project_store.autosave(data.get("workspace", {}))
+            self._send_json({"ok": True})
+        elif path in ("/api/project/undo", "/api/project/redo"):
+            report_id = data.get("reportId", "active")
+            operation = (
+                self.server.project_store.undo
+                if path.endswith("undo")
+                else self.server.project_store.redo
+            )
+            config = operation(report_id, data.get("current", {}))
+            self._send_json({"ok": config is not None, "config": config})
+        elif path == "/api/project/history":
+            report_id = data.get("reportId", "active")
+            if data.get("jrxml") is not None:
+                versions = self.server.project_store.add_version(
+                    report_id, data.get("jrxml", ""), data.get("note", "Generated")
+                )
+            else:
+                versions = self.server.project_store.versions(report_id)
+            self._send_json(
+                {
+                    "versions": [
+                        {"timestamp": x["timestamp"], "note": x["note"]}
+                        for x in versions
+                    ]
+                }
+            )
+        elif path in ("/api/project/restore-version", "/api/project/compare-version"):
+            jrxml = self.server.project_store.restore_version(
+                data.get("reportId", "active"), int(data.get("index", -1))
+            )
+            if path.endswith("compare-version"):
+                self._send_json(structural_diff(jrxml, data.get("current", "")))
+            else:
+                self._send_json({"jrxml": jrxml})
+        elif path == "/api/queue/add":
+            self._send_json(
+                {"items": self.server.report_queue.add(data.get("reports", []))}
+            )
+        elif path == "/api/queue/mark-delivered":
+            self._send_json(
+                {"item": self.server.report_queue.mark_delivered(data.get("id", ""))}
+            )
+        elif path == "/api/queue/retry":
+            self._send_json(
+                {"item": self.server.report_queue.retry(data.get("id", ""))}
+            )
+        elif path == "/api/queue/cancel":
+            self._send_json(
+                {"item": self.server.report_queue.cancel(data.get("id", ""))}
+            )
+        elif path == "/api/glossary":
+            self._send_json(self.server.glossary_store.save(data.get("terms", [])))
+        elif path == "/api/glossary/seed-from-catalog":
+            self._send_json(
+                self.server.glossary_store.seed_from_catalog(
+                    builtin_catalog_rows("", 20000)
+                )
+            )
+        elif path == "/api/glossary/import":
+            rows = import_glossary_csv(
+                base64.b64decode(data.get("content", ""), validate=True)
+            )
+            self._send_json(self.server.glossary_store.save(rows))
+        elif path == "/api/params-dict":
+            self.server.parameter_dictionary = normalize_dictionary(
+                data.get("dictionary", {})
+            )
+            if self.server.current_project:
+                self.server.current_project["parameterDictionary"] = (
+                    self.server.parameter_dictionary
+                )
+                self.server.current_project = self.server.project_store.save(
+                    self.server.current_project
+                )
+            result = {"ok": True, "dictionary": self.server.parameter_dictionary}
+            if isinstance(data.get("config"), dict):
+                result["config"] = apply_parameter_dictionary(
+                    data["config"], self.server.parameter_dictionary
+                )
+            self._send_json(result)
+        else:
+            return False
+        return True
+
+    def _post_authoring_routes(self, path: str, data: dict) -> bool:
+        if path == "/api/archetype/apply":
+            self._send_json(
+                apply_archetype(
+                    data.get("id", ""),
+                    data.get("fields", []),
+                    data.get("config", {}),
+                    matcher=retrieve_report_context,
+                )
+            )
+        elif path == "/api/sql-draft":
+            catalog_rows = data.get("schemaRows") or builtin_catalog_rows(
+                data.get("schemaQuery", ""), 20000
+            )
+            draft = draft_sql(
+                data.get("request", ""),
+                catalog_rows,
+                data.get("groups", []),
+                lambda sql: lint_oracle_sql(
+                    sql, data.get("groups"), data.get("fields"), data.get("parameters")
+                ),
+            )
+            self._send_json(draft)
+        elif path == "/api/auto-width":
+            cfg = apply_page_preset(data.get("config", {}))
+            default_page_width = 842 if cfg.get("orientation") == "Landscape" else 595
+            content_width = (
+                int(cfg.get("pageWidth", default_page_width))
+                - int(cfg.get("leftMargin", 36))
+                - int(cfg.get("rightMargin", 36))
+            )
+            widths = auto_column_widths(
+                cfg.get("columns", []), content_width, data.get("catalogRows", [])
+            )
+            self._send_json({"widths": widths})
+        elif path == "/api/fragment-overrides":
+            fragment_dir = (Path(self.server.work_dir) / "fragments").resolve()
+            work_dir = Path(self.server.work_dir).resolve()
+            if work_dir not in fragment_dir.parents:
+                raise ValueError("Fragment directory must stay within --work-dir")
+            self._send_json({"overrides": load_fragment_overrides(fragment_dir)})
+        elif path == "/api/rag-generate":
+            schema_rows = data.get("schemaRows") or builtin_catalog_rows(
+                data.get("schemaQuery", ""), 20000
+            )
+            self._send_json(
+                rag_generate_report(
+                    data.get("request", ""), data.get("config", {}), schema_rows
+                )
+            )
+        elif path == "/api/generate":
+            self._post_generate(data)
+        else:
+            return False
+        return True
+
+    def _post_generate(self, data: dict) -> None:
+        config = apply_page_preset(data)
+        if data.get("useGlossary"):
+            config = translate_config(config, self.server.glossary_store.get()["terms"])
+        jrxml_str = build_jrxml(config)
+        audit_res = audit_jrxml(
+            jrxml_str, target_jasper_version=data.get("targetJasperVersion", "auto")
+        )
+        payload = {"jrxml": jrxml_str, "audit": audit_res}
+        charts = config.get("charts", [])
+        if charts:
+            declared = {str(f.get("name", "")) for f in config.get("fields", [])}
+            chart_fields = [
+                name
+                for chart in charts
+                for name in (chart.get("categoryField"), chart.get("valueField"))
+                if name
+            ]
+            missing = sorted(set(chart_fields) - declared)
+            check = {
+                "name": "Chart Fields Declared",
+                "ruleId": "CHART_FIELDS_DECLARED",
+                "severity": "error" if missing else "info",
+                "passed": not missing,
+                "detail": (
+                    "Undeclared chart fields: " + ", ".join(missing)
+                    if missing
+                    else "All chart fields are declared."
+                ),
+            }
+            audit_res["checks"].append(check)
+            audit_res["errors"] += int(bool(missing))
+            audit_res["passed"] = audit_res["errors"] == 0
+        for label in untranslated_labels(config):
+            audit_res["checks"].append(
+                {
+                    "name": "Arabic label translated",
+                    "ruleId": label["code"],
+                    "severity": "warning",
+                    "passed": False,
+                    "detail": "Arabic label has no Arabic characters: "
+                    + label["label"],
+                }
+            )
+            audit_res["warnings"] = audit_res.get("warnings", 0) + 1
+        if data.get("excelFriendly"):
+            payload["excelJrxml"] = excel_friendly_jrxml(jrxml_str)
+        if data.get("sourceJrxml"):
+            payload["diff"] = structural_diff(data["sourceJrxml"], jrxml_str)
+        report_id = str(data.get("reportId") or data.get("reportName") or "active")
+        self.server.project_store.add_version(
+            report_id, jrxml_str, data.get("changeNote", "Generated")
+        )
+        self._send_json(payload)
+
+    def _post_compute_routes(self, path: str, data: dict) -> bool:
+        if path == "/api/preview":
+            raw_sample = data.get("sampleData", [])
+            encoded_sample = (
+                json.dumps(raw_sample, ensure_ascii=False).encode("utf-8")
+                if not isinstance(raw_sample, str)
+                else raw_sample.encode("utf-8")
+            )
+            if len(encoded_sample) > PREVIEW_MAX_BYTES:
+                self._send_json(
+                    {"ok": False, "error": "sample data exceeds 2 MB preview limit"},
+                    413,
+                )
+                return True
+            result = preview_report(
+                data.get("xml", ""),
+                raw_sample,
+                data.get("params", {}),
+                data.get("lang", "both"),
+                getattr(self.server, "jasper_home_override", ""),
+                data.get("targetJasperVersion", "auto"),
+            )
+            self._send_json(
+                result,
+                (
+                    503
+                    if not result.get("ok")
+                    and str(result.get("error", "")).startswith("runtime unavailable")
+                    else 200
+                ),
+            )
+        elif path == "/api/sample-data/generate":
+            result = generate_sample_data(
+                data.get("xml", ""),
+                data.get("rows", 10),
+                data.get("reportName", "report"),
+                data.get("glossary"),
+                getattr(self.server, "work_dir", WORK_DIR_OVERRIDE),
+            )
+            self._send_json(result)
+        elif path in ("/api/db/introspect", "/api/db/sample-rows"):
+            result = query_database(
+                "introspect" if path.endswith("introspect") else "sample-rows",
+                data.get("jdbcUrl", ""),
+                data.get("username", data.get("user", "")),
+                data.get("password", ""),
+                data.get("sql", data.get("query", "")),
+                data.get("limit", 50),
+                data.get("driverJar", ""),
+                data.get("driverClass", ""),
+                getattr(self.server, "jasper_home_override", ""),
+                data.get("testBind", {}),
+            )
+            status = result.get(
+                "status",
+                (
+                    503
+                    if not result.get("ok")
+                    and str(result.get("error", "")).startswith("runtime unavailable")
+                    else 200
+                ),
+            )
+            self._send_json(result, status)
+        else:
+            return False
+        return True
+
+    def _post_sql_routes(self, path: str, data: dict) -> bool:
+        if path == "/api/parse-sql":
+            self._send_json(parse_oracle_sql(data.get("sql", "")))
+        elif path == "/api/lint-sql":
+            self._send_json(
+                {
+                    "findings": lint_oracle_sql(
+                        data.get("sql", ""),
+                        data.get("groups"),
+                        data.get("fields"),
+                        data.get("parameters"),
+                    )
+                }
+            )
+        elif path == "/api/fix":
+            before = data.get("xml", "")
+            result = apply_fixes(before, data.get("fixIds"))
+            result["audit"] = audit_jrxml(result["xml"])
+            result["structuralDiff"] = structural_diff(before, result["xml"])
+            self._send_json(result)
+        elif path == "/api/parse-params-sheet":
+            source = resolve_params_path(
+                data.get("path", ""),
+                getattr(self.server, "params_dir", PARAMS_DIR_OVERRIDE),
+            )
+            self._send_json({"dictionary": read_parameter_dictionary(source)})
+        elif path == "/api/apply-params-sheet":
+            raw_bytes = base64.b64decode(data.get("content", ""))
+            dictionary = read_parameter_dictionary(io.BytesIO(raw_bytes))
+            self._send_json(
+                {
+                    "dictionary": dictionary,
+                    "config": apply_parameter_dictionary(
+                        data.get("config", {}), dictionary
+                    ),
+                }
+            )
+        elif path == "/api/diff":
+            self._send_json(
+                structural_diff(data.get("before", ""), data.get("after", ""))
+            )
+        elif path == "/api/parse-schema":
+            raw_bytes = base64.b64decode(data.get("content", ""))
+            self._send_json(parse_schema_export(io.BytesIO(raw_bytes)))
+        elif path == "/api/fix-order-by":
+            updated, notes = sync_query_order_by(
+                data.get("sql", ""), data.get("groups", [])
+            )
+            self._send_json({"sql": updated, "changeNotes": notes})
+        elif path == "/api/parse-jrxml":
+            self._send_json(parse_existing_jrxml(data.get("xml", "")))
+        else:
+            return False
+        return True
+
+    def _post_runtime_routes(self, path: str, data: dict) -> bool:
+        if path == "/api/runtime":
+            requested_home = data.get("jasperHome", "") or ""
+            allowlist = getattr(self.server, "jasper_allowlist", allowed_jasper_roots())
+            if not is_allowed_jasper_home(requested_home, allowlist):
+                raise ValueError("Invalid JasperReports home")
+            if "jasperHome" in data:
+                setattr(self.server, "jasper_home_override", requested_home)
+            runtime = dict(
+                detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
+            )
+            runtime["jdbcJars"] = (
+                _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", ""))
+                if runtime.get("available")
+                else []
+            )
+            runtime["dbAllowed"] = (
+                is_loopback_bind(self.server)
+                or bool(getattr(self.server, "https_enabled", False))
+                or bool(getattr(self.server, "allow_db_over_lan", False))
+            )
+            runtime.update(
+                {
+                    "readOnly": bool(getattr(self.server, "read_only", False)),
+                    "authRequired": bool(getattr(self.server, "access_token", "")),
+                    "https": bool(getattr(self.server, "https_enabled", False)),
+                }
+            )
+            runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
+            self._send_json(runtime)
+        elif path == "/api/compile-jasper":
+            requested_home = data.get("jasperHome", "") or ""
+            allowlist = getattr(self.server, "jasper_allowlist", allowed_jasper_roots())
+            if not is_allowed_jasper_home(requested_home, allowlist):
+                raise ValueError("Invalid JasperReports home")
+            result = compile_jrxml_to_jasper(
+                data.get("xml", ""),
+                requested_home or getattr(self.server, "jasper_home_override", ""),
+                data.get("targetJasperVersion", "auto"),
+            )
+            self._send_json(result)
+        elif path == "/api/validate-jasper":
+            self._post_validate_jasper(data)
+        else:
+            return False
+        return True
+
+    def _post_validate_jasper(self, data: dict) -> None:
+        file_name = Path(data.get("fileName", "report.jasper")).name
+        if Path(file_name).suffix.lower() != ".jasper":
+            raise ValueError("Only compiled .jasper files are accepted")
+        raw_bytes = base64.b64decode(data.get("content", ""), validate=True)
+        if not raw_bytes:
+            raise ValueError(".jasper file is empty")
+        if len(raw_bytes) > MAX_REQUEST_BYTES:
+            raise ValueError(".jasper file is too large")
+        self._send_json(
+            {
+                "ok": True,
+                "size": len(raw_bytes),
+                "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                "fileName": file_name,
+                "format": "jasper-binary",
+            }
+        )
+
+    def _post_bundle_routes(self, path: str, data: dict) -> bool:
+        if path != "/api/bundle-zip":
+            return False
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for item in data.get("files", []):
+                fname = Path(item.get("filename", "report_j.jrxml")).name
+                if item.get("binary") or item.get("contentBase64"):
+                    zf.writestr(fname, base64.b64decode(item.get("contentBase64", "")))
+                else:
+                    zf.writestr(fname, item.get("content", ""))
+        self._send_json({"zipBase64": base64.b64encode(buf.getvalue()).decode("ascii")})
+        return True
+
+    def _dispatch_post(self, path: str, data: dict) -> None:
+        handlers = (
+            self._post_project_routes,
+            self._post_authoring_routes,
+            self._post_compute_routes,
+            self._post_sql_routes,
+            self._post_runtime_routes,
+            self._post_bundle_routes,
+        )
+        for handler in handlers:
+            if handler(path, data):
+                return
+        self.send_error(404, "Not Found")
+
+    def do_POST(self) -> None:
         if not request_allowed(self):
             self.send_error(403, "Forbidden")
+            return
+        path = urlparse(self.path).path
+        if not self._authenticated(path):
+            return
+        if self._read_only_blocked(path):
+            self._send_json({"ok": False, "error": "Studio is in read-only mode"}, 403)
+            return
+        if not self._rate_limit(path):
             return
         if not (
             self.headers.get("Content-Type", "").lower().split(";", 1)[0]
@@ -4953,15 +5663,15 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         ):
             self.send_error(415, "Unsupported Media Type")
             return
-        path = urlparse(self.path).path
         if path in ("/api/db/introspect", "/api/db/sample-rows") and not (
             is_loopback_bind(self.server)
+            or bool(getattr(self.server, "https_enabled", False))
             or bool(getattr(self.server, "allow_db_over_lan", False))
         ):
             self._send_json(
                 {
                     "ok": False,
-                    "error": "Database tools require the Studio to be bound to localhost.",
+                    "error": "Database tools on a non-loopback bind require HTTPS or --allow-db-over-lan.",
                 },
                 403,
             )
@@ -4986,223 +5696,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._send_json({"error": "Invalid JSON body"}, 400)
             return
-
+        if not isinstance(data, dict):
+            LOGGER.error("Invalid request: expected a JSON object")
+            self._send_json({"error": "Invalid request"}, 400)
+            return
+        config = data.get("config", {})
+        self._audit_report_name = data.get("reportName") or (
+            config.get("reportName") if isinstance(config, dict) else None
+        )
         try:
-            if path == "/api/rag-generate":
-                schema_rows = data.get("schemaRows") or builtin_catalog_rows(
-                    data.get("schemaQuery", ""), 20000
-                )
-                self._send_json(
-                    rag_generate_report(
-                        data.get("request", ""), data.get("config", {}), schema_rows
-                    )
-                )
-            elif path == "/api/preview":
-                raw_sample = data.get("sampleData", [])
-                encoded_sample = (
-                    json.dumps(raw_sample, ensure_ascii=False).encode("utf-8")
-                    if not isinstance(raw_sample, str)
-                    else raw_sample.encode("utf-8")
-                )
-                if len(encoded_sample) > PREVIEW_MAX_BYTES:
-                    self._send_json(
-                        {
-                            "ok": False,
-                            "error": "sample data exceeds 2 MB preview limit",
-                        },
-                        413,
-                    )
-                    return
-                result = preview_report(
-                    data.get("xml", ""),
-                    raw_sample,
-                    data.get("params", {}),
-                    data.get("lang", "both"),
-                    getattr(self.server, "jasper_home_override", ""),
-                    data.get("targetJasperVersion", "auto"),
-                )
-                self._send_json(
-                    result,
-                    (
-                        503
-                        if not result.get("ok")
-                        and str(result.get("error", "")).startswith(
-                            "runtime unavailable"
-                        )
-                        else 200
-                    ),
-                )
-            elif path == "/api/sample-data/generate":
-                result = generate_sample_data(
-                    data.get("xml", ""),
-                    data.get("rows", 10),
-                    data.get("reportName", "report"),
-                    data.get("glossary"),
-                    getattr(self.server, "work_dir", WORK_DIR_OVERRIDE),
-                )
-                self._send_json(result)
-            elif path in ("/api/db/introspect", "/api/db/sample-rows"):
-                result = query_database(
-                    "introspect" if path.endswith("introspect") else "sample-rows",
-                    data.get("jdbcUrl", ""),
-                    data.get("username", data.get("user", "")),
-                    data.get("password", ""),
-                    data.get("sql", data.get("query", "")),
-                    data.get("limit", 50),
-                    data.get("driverJar", ""),
-                    data.get("driverClass", ""),
-                    getattr(self.server, "jasper_home_override", ""),
-                    data.get("testBind", {}),
-                )
-                status = result.get(
-                    "status",
-                    (
-                        503
-                        if not result.get("ok")
-                        and str(result.get("error", "")).startswith(
-                            "runtime unavailable"
-                        )
-                        else 200
-                    ),
-                )
-                self._send_json(result, status)
-            elif path == "/api/generate":
-                jrxml_str = build_jrxml(data)
-                audit_res = audit_jrxml(
-                    jrxml_str,
-                    target_jasper_version=data.get("targetJasperVersion", "auto"),
-                )
-                payload = {"jrxml": jrxml_str, "audit": audit_res}
-                if data.get("sourceJrxml"):
-                    payload["diff"] = structural_diff(data["sourceJrxml"], jrxml_str)
-                self._send_json(payload)
-            elif path == "/api/parse-sql":
-                parsed = parse_oracle_sql(data.get("sql", ""))
-                self._send_json(parsed)
-            elif path == "/api/lint-sql":
-                self._send_json(
-                    {
-                        "findings": lint_oracle_sql(
-                            data.get("sql", ""),
-                            data.get("groups"),
-                            data.get("fields"),
-                            data.get("parameters"),
-                        )
-                    }
-                )
-            elif path == "/api/fix":
-                before = data.get("xml", "")
-                result = apply_fixes(before, data.get("fixIds"))
-                result["audit"] = audit_jrxml(result["xml"])
-                result["structuralDiff"] = structural_diff(before, result["xml"])
-                self._send_json(result)
-            elif path == "/api/parse-params-sheet":
-                source = resolve_params_path(
-                    data.get("path", ""),
-                    getattr(self.server, "params_dir", PARAMS_DIR_OVERRIDE),
-                )
-                self._send_json({"dictionary": read_parameter_dictionary(source)})
-            elif path == "/api/apply-params-sheet":
-                raw_bytes = base64.b64decode(data.get("content", ""))
-                dictionary = read_parameter_dictionary(io.BytesIO(raw_bytes))
-                self._send_json(
-                    {
-                        "dictionary": dictionary,
-                        "config": apply_parameter_dictionary(
-                            data.get("config", {}), dictionary
-                        ),
-                    }
-                )
-            elif path == "/api/diff":
-                self._send_json(
-                    structural_diff(data.get("before", ""), data.get("after", ""))
-                )
-            elif path == "/api/runtime":
-                requested_home = data.get("jasperHome", "") or ""
-                allowlist = getattr(
-                    self.server, "jasper_allowlist", allowed_jasper_roots()
-                )
-                if not is_allowed_jasper_home(requested_home, allowlist):
-                    raise ValueError("Invalid JasperReports home")
-                if "jasperHome" in data:
-                    self.server.jasper_home_override = requested_home
-                runtime = dict(
-                    detect_jasper_runtime(
-                        getattr(self.server, "jasper_home_override", "")
-                    )
-                )
-                runtime["jdbcJars"] = (
-                    _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", ""))
-                    if runtime.get("available")
-                    else []
-                )
-                runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(
-                    getattr(self.server, "allow_db_over_lan", False)
-                )
-                runtime["targetWarnings"] = check_target_against_runtime(
-                    "auto", runtime
-                )
-                self._send_json(runtime)
-            elif path == "/api/compile-jasper":
-                requested_home = data.get("jasperHome", "") or ""
-                if not is_allowed_jasper_home(
-                    requested_home,
-                    getattr(self.server, "jasper_allowlist", allowed_jasper_roots()),
-                ):
-                    raise ValueError("Invalid JasperReports home")
-                self._send_json(
-                    compile_jrxml_to_jasper(
-                        data.get("xml", ""),
-                        requested_home
-                        or getattr(self.server, "jasper_home_override", ""),
-                        data.get("targetJasperVersion", "auto"),
-                    )
-                )
-            elif path == "/api/validate-jasper":
-                file_name = Path(data.get("fileName", "report.jasper")).name
-                if Path(file_name).suffix.lower() != ".jasper":
-                    raise ValueError("Only compiled .jasper files are accepted")
-                raw_bytes = base64.b64decode(data.get("content", ""), validate=True)
-                if not raw_bytes:
-                    raise ValueError(".jasper file is empty")
-                if len(raw_bytes) > MAX_REQUEST_BYTES:
-                    raise ValueError(".jasper file is too large")
-                self._send_json(
-                    {
-                        "ok": True,
-                        "size": len(raw_bytes),
-                        "sha256": hashlib.sha256(raw_bytes).hexdigest(),
-                        "fileName": file_name,
-                        "format": "jasper-binary",
-                    }
-                )
-            elif path == "/api/parse-schema":
-                raw_bytes = base64.b64decode(data.get("content", ""))
-                self._send_json(parse_schema_export(io.BytesIO(raw_bytes)))
-            elif path == "/api/fix-order-by":
-                updated, notes = sync_query_order_by(
-                    data.get("sql", ""), data.get("groups", [])
-                )
-                self._send_json({"sql": updated, "changeNotes": notes})
-            elif path == "/api/parse-jrxml":
-                parsed = parse_existing_jrxml(data.get("xml", ""))
-                self._send_json(parsed)
-            elif path == "/api/bundle-zip":
-                buf = io.BytesIO()
-                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-                    for item in data.get("files", []):
-                        fname = Path(item.get("filename", "report_j.jrxml")).name
-                        if item.get("binary") or item.get("contentBase64"):
-                            zf.writestr(
-                                fname, base64.b64decode(item.get("contentBase64", ""))
-                            )
-                        else:
-                            zf.writestr(fname, item.get("content", ""))
-                self._send_json(
-                    {"zipBase64": base64.b64encode(buf.getvalue()).decode("ascii")}
-                )
-            else:
-                self.send_error(404, "Not Found")
+            self._dispatch_post(path, data)
         except ValueError as exc:
             if path == "/api/rag-generate":
                 LOGGER.info("Report generation request rejected: %s", exc)
@@ -5263,7 +5766,30 @@ def main():
         "--allow-db-over-lan",
         action="store_true",
         default=False,
-        help="Allow database endpoints on non-loopback binds (credentials travel over cleartext HTTP)",
+        help="Explicitly allow database endpoints on non-loopback binds without HTTPS",
+    )
+    parser.add_argument("--token", help="Require this access token for all HTTP routes")
+    parser.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Block disk writes, Java execution, and database connections",
+    )
+    parser.add_argument(
+        "--https",
+        nargs="+",
+        metavar="CERT_OR_AUTO",
+        help="Enable HTTPS with CERT KEY, or --https auto for a local self-signed certificate",
+    )
+    parser.add_argument(
+        "--no-audit-log",
+        action="store_true",
+        help="Disable the rotating studio_data/audit.log",
+    )
+    parser.add_argument(
+        "--rate-limit",
+        type=int,
+        default=20,
+        help="Per-IP rate limit for heavy endpoints, requests per minute (default: 20)",
     )
     parser.add_argument(
         "--no-browser", action="store_true", help="Do not auto-open browser"
@@ -5324,6 +5850,31 @@ def main():
         default="auto",
         help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x",
     )
+    parser.add_argument(
+        "--queue",
+        action="store_true",
+        help="Write a serialized queue summary for --batch-dir",
+    )
+    parser.add_argument(
+        "--history-limit",
+        type=int,
+        default=100,
+        help="Maximum in-memory undo snapshots per report",
+    )
+    parser.add_argument(
+        "--page-preset",
+        choices=sorted(PAGE_PRESETS),
+        help="Opt-in A4/A3 page and margin preset",
+    )
+    parser.add_argument(
+        "--excel-friendly",
+        action="store_true",
+        help="Also write an Excel-friendly _x.jrxml derivative",
+    )
+    parser.add_argument(
+        "--archetype",
+        help="Apply a built-in archetype to fields parsed from input JRXML",
+    )
     args = parser.parse_args()
     global JASPER_HOME_OVERRIDE, PARAMS_DIR_OVERRIDE, WORK_DIR_OVERRIDE, SPEC_RULES
     if args.spec_rules:
@@ -5376,9 +5927,52 @@ def main():
         if not args.out_dir:
             parser.error("--out-dir is required with --batch-dir")
         report = batch_migrate(
-            args.batch_dir, args.out_dir, args.params_sheet or "", args.lint_sql
+            args.batch_dir,
+            args.out_dir,
+            args.params_sheet or "",
+            args.lint_sql,
+            {
+                "pagePreset": args.page_preset,
+                "excelFriendly": args.excel_friendly,
+                "archetype": args.archetype,
+                "queue": args.queue,
+            },
         )
         print(json.dumps(report, ensure_ascii=False, indent=2))
+        print("Report | Status | Errors | Warnings | Fixes")
+        for item in report.get("files", []):
+            audit = item.get("audit", {})
+            print(
+                "%s | %s | %s | %s | %s"
+                % (
+                    Path(item.get("source", "")).name,
+                    item.get("status", "error"),
+                    audit.get("errors", "-"),
+                    audit.get("warnings", "-"),
+                    ",".join(item.get("fixes", [])) or "none",
+                )
+            )
+        if args.queue:
+            rows = []
+            for item in report.get("files", []):
+                audit = item.get("audit", {})
+                diff = item.get("diff", {})
+                rows.append(
+                    "<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><details><summary>Structural diff</summary><pre>%s</pre></details></td></tr>"
+                    % (
+                        xml_escape(Path(item.get("source", "")).name),
+                        xml_escape(item.get("status", "error")),
+                        audit.get("errors", "-"),
+                        audit.get("warnings", "-"),
+                        xml_escape(", ".join(item.get("fixes", [])) or "none"),
+                        xml_escape(diff.get("unifiedDiff", "")),
+                    )
+                )
+            html = (
+                "<!doctype html><meta charset='utf-8'><title>Queue report</title><h1>Batch queue report</h1><table border='1'><thead><tr><th>Report</th><th>Status</th><th>Errors</th><th>Warnings</th><th>Fixes</th><th>Diff</th></tr></thead><tbody>%s</tbody></table>"
+                % "".join(rows)
+            )
+            Path(args.out_dir, "queue_report.html").write_text(html, encoding="utf-8")
         sys.exit(
             0 if all(item.get("status") == "ok" for item in report["files"]) else 1
         )
@@ -5389,6 +5983,13 @@ def main():
         parsed = parse_existing_jrxml(raw_xml)
         cfg = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
         cfg.pop("isEmpty", None)
+        if args.archetype:
+            cfg = apply_archetype(
+                args.archetype,
+                cfg.get("fields", []),
+                cfg,
+                matcher=retrieve_report_context,
+            )["config"]
         if args.params_sheet:
             cfg = apply_parameter_dictionary(
                 cfg, read_parameter_dictionary(args.params_sheet)
@@ -5399,6 +6000,8 @@ def main():
             cfg["titleAr"] = args.title_ar
         if args.target_jasper_version != "auto":
             cfg["targetJasperVersion"] = args.target_jasper_version
+        if args.page_preset:
+            cfg["pagePreset"] = args.page_preset
         cfg["printedByExpr"] = (
             cfg.get("printedByExpr")
             or '$P{make_as} != null ? $P{make_as} : "System User"'
@@ -5420,6 +6023,8 @@ def main():
                 for fld in cfg.get("fields", [])[:7]
             ]
         out_xml = build_jrxml(cfg)
+        if args.excel_friendly:
+            cfg["excelFriendly"] = True
         if args.lint_sql:
             print(
                 json.dumps(
@@ -5442,6 +6047,10 @@ def main():
         out_path = args.output or f"{cfg['reportName']}.jrxml"
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(out_xml)
+        if args.excel_friendly:
+            Path(out_path).with_name(Path(out_path).stem + "_x.jrxml").write_text(
+                excel_friendly_jrxml(out_xml), encoding="utf-8"
+            )
         if args.compile_jasper:
             compiled = compile_jrxml_to_jasper(out_xml, args.jasper_home or "")
             if compiled.get("ok"):
@@ -5469,27 +6078,152 @@ def main():
         print(json.dumps(findings, ensure_ascii=False, indent=2))
         sys.exit(0)
 
-    server = ThreadingHTTPServer((args.host, args.port), StudioRequestHandler)
+    server = cast(
+        StudioHTTPServer,
+        ThreadingHTTPServer((args.host, args.port), StudioRequestHandler),
+    )
     server.params_dir = PARAMS_DIR_OVERRIDE
     server.work_dir = WORK_DIR_OVERRIDE
     server.jasper_home_override = JASPER_HOME_OVERRIDE
     server.jasper_allowlist = allowed_jasper_roots(args.jasper_home)
     server.allow_db_over_lan = bool(args.allow_db_over_lan)
+    if args.rate_limit < 1:
+        parser.error("--rate-limit must be at least 1")
+    server.read_only = bool(args.read_only)
+    server.https_enabled = False
+    https_args = args.https or []
+    cert_path = key_path = ""
+    if https_args:
+        if len(https_args) == 1 and https_args[0].lower() == "auto":
+            try:
+                cert_path, key_path = create_self_signed_certificate(
+                    args.host, WORK_DIR_OVERRIDE
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                parser.error(str(exc))
+        elif len(https_args) == 2:
+            cert_path, key_path = https_args
+        else:
+            parser.error("--https expects CERT KEY or the single value auto")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        try:
+            context.load_cert_chain(certfile=cert_path, keyfile=key_path)
+        except (OSError, ssl.SSLError) as exc:
+            parser.error(
+                "Unable to load HTTPS certificate/key: %s" % type(exc).__name__
+            )
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.https_enabled = True
+    server.access_token = args.token or (
+        new_access_token() if is_non_loopback(args.host) else ""
+    )
+    server.audit_log = AuditLog(WORK_DIR_OVERRIDE, enabled=not args.no_audit_log)
+    server.rate_limiter = TokenBucketLimiter(args.rate_limit)
+    server.project_store = ProjectStore(
+        WORK_DIR_OVERRIDE, max_history=args.history_limit
+    )
+    server.history_limit = max(1, args.history_limit)
+    server.glossary_store = GlossaryStore(WORK_DIR_OVERRIDE)
+    server.parameter_dictionary = {}
+    server.current_project = {}
+
+    def process_queued_report(item):
+        report = item.get("report", {})
+        config = report.get("config") if isinstance(report.get("config"), dict) else {}
+        source_xml = report.get("sourceJrxml", "")
+        try:
+            if not config and source_xml:
+                config = {
+                    **copy.deepcopy(EMPTY_CONFIG),
+                    **parse_existing_jrxml(source_xml),
+                }
+            if not config or not config.get("fields"):
+                return {
+                    "status": "failed",
+                    "stage": "parsed",
+                    "message": "No report fields were supplied",
+                    "stages": [],
+                }
+            config = apply_page_preset(config)
+            generated = build_jrxml(config)
+            fixed = apply_fixes(generated)
+            generated = fixed["xml"]
+            audit = audit_jrxml(
+                generated,
+                target_jasper_version=config.get("targetJasperVersion", "auto"),
+            )
+            runtime = detect_jasper_runtime(getattr(server, "jasper_home_override", ""))
+            compile_message = "Compilation skipped: runtime unavailable"
+            compiled_data = ""
+            if runtime.get("available"):
+                result = compile_jrxml_to_jasper(
+                    generated,
+                    getattr(server, "jasper_home_override", ""),
+                    config.get("targetJasperVersion", "auto"),
+                )
+                if result.get("ok"):
+                    compiled_data = result.get("jasperBase64", "")
+                    compile_message = "Compiled"
+                else:
+                    return {
+                        "status": "failed",
+                        "stage": "compiled",
+                        "message": "Compilation failed",
+                        "audit": audit,
+                        "jrxml": generated,
+                        "fixes": fixed.get("applied", []),
+                    }
+            stages = [
+                ("generated", "Generated"),
+                ("audited", "Audited"),
+                ("compiled", compile_message),
+            ]
+            return {
+                "status": "compiled",
+                "message": "Ready for delivery",
+                "jrxml": generated,
+                "jasperBase64": compiled_data,
+                "audit": audit,
+                "diff": structural_diff(source_xml, generated) if source_xml else None,
+                "fixes": fixed.get("applied", []),
+                "stages": stages,
+            }
+        except Exception:
+            LOGGER.exception("Queued report processing failed")
+            return {
+                "status": "failed",
+                "stage": "processing",
+                "message": "Report processing failed",
+                "stages": [],
+            }
+
+    server.report_queue = ReportQueue(process_queued_report)
     browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
-    url = f"http://{browser_host}:{args.port}"
+    scheme = "https" if server.https_enabled else "http"
+    url = f"{scheme}://{browser_host}:{args.port}"
     print(f"HMIS JRXML Report Studio (Spec v9) running at {url}")
     if args.host in ("0.0.0.0", "::"):
-        lan_url = f"http://{detect_lan_ip()}:{args.port}"
+        lan_url = f"{scheme}://{detect_lan_ip()}:{args.port}"
         print(f"LAN URL: {lan_url}")
-        print("WARNING: LAN mode has no authentication; use only on a trusted network.")
-        print("Share the LAN URL with users on the same network.")
-    if server.allow_db_over_lan:
+        print("Access token: %s" % server.access_token)
         print(
-            "WARNING: Database tools are enabled over LAN; JDBC credentials travel in cleartext HTTP."
+            "Share this login URL with users on the same network: %s/?token=%s"
+            % (lan_url, server.access_token)
         )
+    elif is_non_loopback(args.host):
+        print("Access token: %s" % server.access_token)
+        print("Share this login URL: %s/?token=%s" % (url, server.access_token))
+    elif server.access_token:
+        print("Share this login URL: %s/?token=%s" % (url, server.access_token))
+    if server.allow_db_over_lan:
+        print("WARNING: Database tools are explicitly enabled over LAN.")
     print("Press Ctrl+C to stop.")
     if not args.no_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        browser_url = url + (
+            "/?token=" + server.access_token if server.access_token else ""
+        )
+        threading.Timer(0.6, lambda: webbrowser.open(browser_url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

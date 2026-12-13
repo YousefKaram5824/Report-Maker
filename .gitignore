@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.class
+
+# Runtime state and user data (samples are intentionally not ignored).
+studio_data/autosave/
+studio_data/audit.log*
+studio_data/projects/*.tmp
+studio_data/tls/*.key
+studio_data/tls/*.crt
+
+# Temporary work directories and generated scratch output.
+tmp/
+temp/
+.tmp/
+.temp/
+*.tmp
