@@ -79,6 +79,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
     button:hover:not(:disabled) { border-color: var(--teal); color: var(--teal-dark); background: var(--tint); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #F59E0B; outline-offset: 2px; }
     button.header-btn { background: var(--white); color: var(--teal); border: none; padding: 6px 12px; }
     button.primary-btn { background: var(--teal); color: var(--white); border-color: var(--teal); }
     button.primary-btn:hover:not(:disabled) { background: var(--teal-dark); color: var(--white); }
@@ -294,6 +295,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
     .pass { color: #065F46; background: #D1FAE5; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
     .fail { color: #991B1B; background: #FEE2E2; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
+    .warn { color: #92400E; background: #FEF3C7; border-radius: 999px; padding: 2px 9px; font-weight: 700; font-size: 11px; }
     .chk-inline { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; }
     .chk-inline input { width: auto; }
     .schema-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
@@ -301,12 +303,68 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .schema-table th { background: var(--tint); color: var(--teal-dark); }
     .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
     .toast { min-width: 240px; max-width: 400px; padding: 10px 13px; border-radius: 8px; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); font-size: 12px; font-weight: 600; }
+    #drawerBackdrop { position:fixed; inset:0; z-index:39; background:rgba(15,23,42,.28); display:none; }
+    #workflowDrawer { position:fixed; z-index:40; top:0; right:0; bottom:0; width:min(540px,92vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translateX(105%); transition:transform .18s ease; overflow:auto; padding:14px; }
+    #workflowDrawer.open { transform:translateX(0); }
+    #workflowDrawer .drawer-nav { display:flex; gap:5px; flex-wrap:wrap; position:sticky; top:0; padding:8px 0; background:var(--app); z-index:2; }
+    #workflowDrawer .drawer-nav button.active { background:var(--teal); color:white; }
+    #round5Panel { margin:0 !important; max-height:none !important; overflow:visible !important; }
+    #runtimePopover { position:fixed; z-index:41; right:14px; top:58px; max-width:350px; background:white; color:var(--ink); border:1px solid var(--border); padding:12px; border-radius:8px; box-shadow:0 8px 24px #0f172a33; display:none; }
+    #recoveryBanner, #archetypeReview { background:#FFFBEB; border:1px solid #FCD34D; padding:10px; border-radius:8px; margin:8px 0; }
+    #generateBtn.busy { opacity:.8; }
+    .spinner { display:inline-block; width:12px; height:12px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; vertical-align:-2px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .unavailable-option { color:var(--muted); font-size:12px; }
+    .sidebar details.panel { padding:0; overflow:visible; }
+    .sidebar details.panel > summary { list-style:none; cursor:pointer; padding:11px; color:var(--teal); font-size:12px; font-weight:700; }
+    .sidebar details.panel > summary::-webkit-details-marker { display:none; }
+    .sidebar details.panel > summary::after { content:"▸"; float:right; color:var(--muted); }
+    .sidebar details.panel[open] > summary::after { content:"▾"; }
+    .sidebar details.panel > .section-body { padding:0 11px 11px; }
+    #activeReportStrip { padding:8px 10px; }
+    #dropChoiceBanner { position:fixed; z-index:45; left:50%; top:72px; transform:translateX(-50%); max-width:min(620px,94vw); background:white; border:1px solid var(--border); border-radius:10px; padding:14px; box-shadow:0 12px 32px #0f172a33; }
+    .preview-note { padding:8px 12px; margin:0 0 12px; border:1px solid var(--teal-light); border-radius:8px; background:#F0FAFB; color:var(--teal-dark); font-size:12px; }
+    .preview-kpi-grid { display:grid; align-items:stretch; }
+    .preview-kpi-card { min-width:0; min-height:48px; height:auto; padding:6px 8px; overflow:hidden; display:flex; flex-direction:column; justify-content:center; }
+    .preview-kpi-value { font-size:14pt; font-weight:700; color:#0F6E7A; line-height:1.05; }
+    .preview-kpi-label { font-size:8pt; color:#6B7280; line-height:1.15; overflow-wrap:anywhere; }
+    .queue-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; padding:8px; margin:6px 0; border:1px solid var(--line); border-radius:8px; background:white; align-items:center; }
+    .queue-row-actions { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; }
+    .queue-details { grid-column:1/-1; width:100%; max-height:220px; overflow:auto; background:#F8FAFC; padding:8px; border-radius:6px; }
     .toast.success { background: #059669; } .toast.warning { background: #D97706; } .toast.error { background: #DC2626; } .toast.info { background: #0F6E7A; }
     [dir="rtl"] { font-family: Tahoma, "Segoe UI", Arial, sans-serif; }
-    @media (max-width: 1024px) { main { grid-template-columns: 1fr; } .sidebar { max-height: 50vh; } }
+    .data-table-wrap { max-height: min(52vh, 520px); overflow:auto; border:1px solid var(--line); border-radius:8px; background:#fff; }
+    table.data-table { width:100%; border-collapse:separate; border-spacing:0; background:#fff; }
+    .data-table th { position:sticky; top:0; z-index:1; background:var(--tint); color:var(--teal-dark); padding:8px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .data-table td { padding:6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+    .data-table td[dir="rtl"] { text-align:right; }
+    .data-table .table-sort { background:transparent; border:0; color:inherit; padding:0; font:inherit; }
+    .table-empty { padding:12px; color:var(--muted); }
+    .sr-only { position:absolute !important; width:1px !important; height:1px !important; padding:0 !important; margin:-1px !important; overflow:hidden !important; clip:rect(0,0,0,0) !important; white-space:nowrap !important; border:0 !important; }
+    body { font-size:12px; }
+    body :not(svg):not(path):not(h1):not(h2):not(h3):not(.sheet):not(.sheet *):not(.code-box):not(.code-box *) { font-size:max(12px,1em) !important; }
+    button, input, select, textarea { font-size:12px !important; }
+    .badge,.status-pill,.report-pill,.pass,.fail,.warn,label,.chosen-item,.designer-tab { font-size:12px !important; }
+    .mobile-mode-switch { display:none; }
+    #mobileHeaderToggle { display:none; }
+    @media (max-width: 1023px) {
+      header { position:relative; z-index:20; gap:8px; }
+      #mobileHeaderToggle { display:inline-flex; }
+      header .toolbar-actions { display:none !important; position:fixed; z-index:50; top:58px; right:10px; left:10px; max-width:none; max-height:75vh; overflow:auto; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--white); box-shadow:0 10px 30px #0f172a33; }
+      body.mobile-menu-open header .toolbar-actions { display:flex !important; }
+      .mobile-mode-switch { display:flex; gap:8px; padding:8px 12px; background:#fff; border-bottom:1px solid var(--line); }
+      .mobile-mode-switch button[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:var(--teal); }
+      main { display:block; grid-template-columns:1fr; min-height:0; }
+      .sidebar,.workspace { display:none; height:100%; max-height:none; }
+      body.mobile-edit .sidebar { display:flex; height:100%; border-right:0; }
+      body.mobile-preview .workspace { display:flex; height:100%; }
+      .tabs { align-items:flex-start; }
+      .tab-group { flex-wrap:wrap; }
+      #workflowDrawer { width:min(540px,96vw); }
+    }
   </style>
 </head>
-<body>
+<body class="mobile-edit">
   <datalist id="fieldSuggestions"></datalist>
 
   <header>
@@ -316,29 +374,41 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <path d="M4 4h10l6 6v10H4z"/><path d="M14 4v6h6M7 14h10M7 17h7"/>
         </svg>
         HMIS JRXML Studio
-        <span id="reportFilePill" class="report-pill">No report loaded</span>
+        <span id="reportFilePill" class="report-pill" style="display:none;"></span>
         <span class="badge">Spec v9</span>
       </h1>
     </div>
-    <div class="toolbar-actions">
-      <span id="auditPill" class="status-pill" onclick="switchTab('audit')">No report loaded</span>
-      <span id="runtimePill" class="status-pill">Runtime checking…</span>
+    <button id="mobileHeaderToggle" type="button" aria-label="Open header menu" aria-expanded="false" aria-controls="headerActions" onclick="toggleMobileHeaderMenu()">Menu</button>
+    <div id="headerActions" class="toolbar-actions">
+      <button id="auditPill" class="status-pill" onclick="switchTab('audit')" title="Open audit details">No report loaded</button>
+      <button id="runtimePill" class="status-pill" type="button" onclick="toggleRuntimePopover()">Checking runtime…</button>
+      <button class="header-btn" onclick="openWorkflowDrawer('project',this)">Project</button>
+      <button class="header-btn" onclick="openWorkflowDrawer('queue',this)">Queue <span id="queueBadge" class="pass" style="display:none;padding:1px 6px;"></span></button>
+      <button class="header-btn" onclick="openWorkflowDrawer('authoring',this)">Authoring</button>
       <button id="clearBtn" class="header-btn" onclick="resetToEmpty()" style="display:none;">Clear Workspace</button>
-      <button id="generateBtn" class="header-btn" onclick="generateJrxml()" disabled>▶ Generate &amp; Audit</button>
-      <button id="downloadBtn" class="header-btn" onclick="downloadJrxml()" disabled>↓ Download .jrxml</button>
-      <button id="compileBtn" class="header-btn" onclick="compileJasper()" disabled>Compile .jasper</button>
-      <button id="downloadJasperBtn" class="header-btn" onclick="downloadJasper()" disabled>↓ Download .jasper</button>
+      <button id="generateBtn" class="header-btn primary-btn" onclick="generateJrxml()" disabled title="Load or create a report first">▶ Generate &amp; Audit</button>
+      <details id="exportMenu"><summary class="header-btn">Export</summary><div class="panel"><button id="downloadBtn" onclick="downloadJrxml()" disabled title="Generate a report first">↓ Download .jrxml</button><button id="compileBtn" onclick="compileJasper()" disabled title="Generate a report and configure Java/Jasper first">Compile .jasper</button><button id="downloadJasperBtn" onclick="downloadJasper()" disabled title="Compile a report first">↓ Download .jasper</button></div></details>
       <button id="downloadZipBtn" class="header-btn" onclick="downloadAllZip()" style="display:none;">↓ Download All (.zip)</button>
     </div>
   </header>
+  <div id="runtimePopover" role="status"><strong>Compile and preview status</strong><div id="runtimeExplanation" style="margin-top:5px;"></div></div>
+  <div id="recoveryBanner" style="display:none;position:fixed;z-index:42;top:58px;left:14px;max-width:440px;"></div>
+  <div id="drawerBackdrop" onclick="closeWorkflowDrawer()"></div>
+  <div id="dropChoiceBanner" role="dialog" aria-label="Choose spreadsheet import type" hidden></div>
 
+  <div id="mobileModeSwitch" class="mobile-mode-switch" role="group" aria-label="Mobile workspace view">
+    <button type="button" id="mobileEditBtn" aria-pressed="true" onclick="setMobileView('edit')">Edit</button>
+    <button type="button" id="mobilePreviewBtn" aria-pressed="false" onclick="setMobileView('preview')">Preview</button>
+  </div>
   <main>
     <aside class="sidebar">
-      <div class="panel">
-        <h3>
-          <span>1. Choose Reports, Dictionaries &amp; SQL</span>
-          <button onclick="loadSampleReport()" style="padding:2px 7px;font-size:10.5px;">Load Sample</button>
-        </h3>
+      <div id="activeReportStrip" class="panel" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><strong>Loaded reports</strong><button id="addMoreFilesBtn" type="button" onclick="document.getElementById('jrxmlFileInput').click()">Add files</button></div>
+      </div>
+      <details id="sidebarSection1" class="panel" open>
+        <summary>1. Choose Reports, Dictionaries &amp; SQL</summary>
+        <div class="section-body">
+        <button onclick="loadSampleReport()" style="padding:2px 7px;font-size:10.5px;margin-bottom:6px;">Load Sample</button>
         <div class="row">
           <div class="dropzone">
             <strong>Choose .jrxml Report(s)</strong>
@@ -382,10 +452,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           </div>
           <div id="ragStatus" style="font-size:11px;margin-top:6px;"></div>
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="panel">
-        <h3>2. Report Metadata &amp; Branding</h3>
+      <details id="sidebarSection2" class="panel">
+        <summary>2. Report Metadata &amp; Branding</summary>
+        <div class="section-body">
         <div class="row">
           <div class="field">
             <label>Report File Name (_j)</label>
@@ -455,10 +527,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <label class="chk-inline"><input type="checkbox" id="showLogo" checked onchange="markActiveAndSchedule()" /> Show Logo (90×80)</label>
           <label class="chk-inline"><input type="checkbox" id="showPrintedBy" checked onchange="markActiveAndSchedule()" /> Show "Printed by"</label>
         </div>
-      </div>
+        </div>
+      </details>
 
-      <div class="panel">
-        <h3>3. Visual Structure Designers</h3>
+      <details id="sidebarSection3" class="panel">
+        <summary>3. Visual Structure Designers</summary>
+        <div class="section-body">
         <div class="designer-tabs">
           <button class="designer-tab active" data-dpane="cols" onclick="switchDesignerPane('cols')">Columns</button>
           <button class="designer-tab" data-dpane="groups" onclick="switchDesignerPane('groups')">Groups (1–3)</button>
@@ -521,7 +595,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <textarea id="filtersJson" rows="4" oninput="syncFromJsonTextareas()"></textarea>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
     </aside>
 
     <section class="workspace">
@@ -534,7 +609,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <button class="tab" data-tab="schema" onclick="switchTab('schema')">TOAD Schema Explorer</button>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
-          <label style="margin:0;">Mode:</label>
+          <label for="previewMode" style="margin:0;">Language:</label>
           <select id="previewMode" style="width:auto;" onchange="renderPreview()">
             <option value="L">English (lang="L")</option>
             <option value="A">Arabic (lang="A" • Non-Mirrored)</option>
@@ -542,23 +617,26 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <option value="NODATA_A">NoData (Arabic • Non-Italic)</option>
           </select>
           <select id="previewZoom" style="width:auto;" onchange="renderPreview()">
+            <option value="fit">Fit width</option>
             <option value="0.85">85%</option>
             <option value="1" selected>100%</option>
             <option value="1.15">115%</option>
           </select>
+          <label for="pdfPageSize" style="margin:0;">Page:</label>
+          <select id="pdfPageSize" style="width:auto;"><option value="A4">A4</option><option value="A3">A3</option></select>
           <button id="copyXmlBtn" onclick="copyXml()" disabled>Copy XML</button>
         </div>
       </div>
 
       <div id="tab-preview" class="tab-content desk active">
+        <div class="preview-note"><strong>Approximate HTML layout.</strong> This view is a visual guide, not JasperReports output. Use the Real JasperReports PDF preview below to inspect engine-rendered pages.</div>
         <div id="previewCanvas" class="sheet"></div>
         <div class="panel" style="margin-top:14px;">
-          <div class="panel-title">PDF Preview / معاينة PDF</div>
+          <div class="panel-title">Real JasperReports PDF preview / معاينة JasperReports</div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
             <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
             <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
-            <select id="pdfPageSize" style="width:auto;"><option value="A4">A4</option><option value="A3">A3</option></select>
             <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <span id="pdfPreviewStatus" class="muted"></span>
@@ -594,9 +672,18 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
   </main>
 
   <div id="round5Banner" style="display:none;padding:7px 14px;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;"></div>
-  <section id="round5Panel" class="panel" style="margin:8px 14px;max-height:240px;overflow:auto;">
+  <aside id="workflowDrawer" aria-label="Workflow and authoring drawer" aria-hidden="true" inert>
+  <div class="drawer-nav" role="tablist" aria-label="Workflow sections">
+    <button type="button" class="active" data-drawer-tab="project" onclick="openWorkflowDrawer('project',null,true)">Project</button>
+    <button type="button" data-drawer-tab="queue" onclick="openWorkflowDrawer('queue',null,true)">Queue</button>
+    <button type="button" data-drawer-tab="authoring" onclick="openWorkflowDrawer('authoring',null,true)">Authoring</button>
+    <button type="button" data-drawer-tab="glossary" onclick="openWorkflowDrawer('glossary',null,true)">Glossary</button>
+    <button type="button" data-drawer-tab="parameters" onclick="openWorkflowDrawer('parameters',null,true)">Parameters</button>
+    <button type="button" onclick="closeWorkflowDrawer()">Close</button>
+  </div>
+  <section id="round5Panel" class="panel">
     <h3>Workflow &amp; authoring</h3>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+    <div id="workflowControlRow" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
       <input id="projectName" placeholder="Project name" style="max-width:180px;" />
       <button onclick="saveCurrentProject()">Save project</button><button data-readonly-safe onclick="loadProjectList()">Load project</button><button onclick="loadVersionHistory()">Version history</button>
       <button onclick="round5Undo()">Undo</button><button onclick="round5Redo()">Redo</button>
@@ -606,15 +693,19 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <label class="chk-inline"><input type="checkbox" id="excelFriendlyToggle" /> Excel-friendly copy</label>
       <button onclick="draftSqlFromDescription()">Draft SQL</button>
     </div>
+    <div id="archetypeReview" style="display:none;"></div>
+    <div id="projectChooser" style="display:none;"></div>
     <div class="row" style="margin-top:8px;">
-      <div class="field"><label>Arabic glossary</label><input id="glossarySearch" placeholder="Search English or Arabic" oninput="renderGlossaryTable()"><div id="glossaryTable"></div><div id="glossaryDirty" class="muted">Saved</div><button onclick="addGlossaryRow()">Add term</button><button onclick="saveGlossary()">Save glossary</button><button onclick="discardGlossary()">Discard</button><button onclick="translateMissingLabels()">Translate missing</button><button onclick="seedGlossary()">Seed from catalog</button><input type="file" accept=".csv,text/csv" onchange="importGlossaryCsv(event)"><button data-readonly-safe onclick="exportGlossary()">Export glossary CSV</button><textarea id="glossaryEditor" rows="3" style="display:none"></textarea></div>
-      <div class="field"><label>Parameter dictionary</label><input id="dictSearch" placeholder="Search parameters" oninput="renderDictionaryTable()"><div id="dictTable"></div><div id="dictDirty" class="muted">Saved</div><button onclick="addDictionaryRow()">Add parameter</button><button onclick="saveParamsDictionary()">Save dictionary</button><button onclick="discardDictionary()">Discard</button><button data-readonly-safe onclick="window.open('/api/params-dict/export','_blank','noopener')">Export dictionary CSV</button><div id="paramsUsedBy" class="muted"></div><textarea id="paramsDictEditor" rows="3" style="display:none"></textarea></div>
+      <div class="field"><label>Arabic glossary</label><input id="glossarySearch" placeholder="Search English or Arabic" oninput="renderGlossaryTable()"><div id="glossaryTable"></div><div id="glossaryDirty" class="muted">Saved</div><button onclick="addGlossaryRow()">Add row</button><button id="saveGlossaryBtn" onclick="saveGlossary()" disabled>Save glossary</button><button id="discardGlossaryBtn" onclick="discardGlossary()" disabled>Discard</button><button onclick="translateMissingLabels()">Translate missing</button><button onclick="seedGlossary()">Seed from catalog</button><input type="file" accept=".csv,text/csv" onchange="importGlossaryCsv(event)"><button data-readonly-safe onclick="exportGlossary()">Export glossary CSV</button><textarea id="glossaryEditor" rows="3" style="display:none"></textarea></div>
+      <div class="field"><label>Parameter dictionary</label><input id="dictSearch" placeholder="Search parameters" oninput="renderDictionaryTable()"><div id="dictTable"></div><div id="dictDirty" class="muted">Saved</div><button onclick="addDictionaryRow()">Add row</button><button id="saveDictionaryBtn" onclick="saveParamsDictionary()" disabled>Save dictionary</button><button id="discardDictionaryBtn" onclick="discardDictionary()" disabled>Discard</button><button data-readonly-safe onclick="window.open('/api/params-dict/export','_blank','noopener')">Export dictionary CSV</button><div id="paramsUsedBy" class="muted"></div><textarea id="paramsDictEditor" rows="3" style="display:none"></textarea></div>
     </div>
-    <div class="row-3" style="margin-top:6px;"><div class="field"><label>KPI layout</label><select id="kpiLayoutSelect"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select><label class="chk-inline"><input type="checkbox" id="arabicIndicDigitsToggle"> Arabic-Indic digits in Arabic output</label><label class="chk-inline"><input type="checkbox" id="useFragmentsToggle"> Apply fragment overrides</label><details><summary>Fragment status</summary><div id="fragmentStatus"></div></details></div><div class="field"><label>Charts</label><div id="chartsTable"></div><button onclick="addChartRow()">Add chart</button><span id="chartNotice" class="muted">Bar chart preview is experimental; pie charts are not emitted.</span><textarea id="chartsEditor" rows="2" style="display:none"></textarea></div><div class="field"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea><div id="sqlAliases" class="muted"></div></div></div>
+    <div id="featureNotice" class="unavailable-option" style="margin:6px 0;" hidden>Some saved options are retained but unavailable: generation ignores fragment overrides and sends useFragments: false.</div>
+    <div class="row-3" style="margin-top:6px;"><div class="field" data-drawer-section="authoring"><label>KPI layout <span class="unavailable-option">Not available yet</span></label><select id="kpiLayoutSelect" disabled title="Not available yet"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select><label class="chk-inline"><input type="checkbox" id="arabicIndicDigitsToggle" disabled title="Not available yet"> Arabic-Indic digits in Arabic output <span class="unavailable-option">Not available yet</span></label><label class="chk-inline"><input type="checkbox" id="useFragmentsToggle" disabled title="Not available yet"> Apply fragment overrides <span class="unavailable-option">Not available yet</span></label><details><summary>Fragment status</summary><div id="fragmentStatus"></div></details></div><div class="field" data-drawer-section="authoring"><label>Charts <span class="unavailable-option">Not available yet</span></label><div id="chartsTable"></div><button onclick="addChartRow()" disabled title="Not available yet">Add chart — Not available yet</button><span id="chartNotice" class="muted">Charts are not emitted. Existing saved chart values are retained.</span><textarea id="chartsEditor" rows="2" style="display:none"></textarea></div><div class="field" data-drawer-section="authoring"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea><div id="sqlAliases" class="muted"></div></div></div>
     <div id="runtimeStatus" class="muted" style="font-size:11px;margin-top:6px;"></div>
     <div id="queueOutput" style="font-size:11px;margin-top:6px;"></div>
     <div id="versionHistoryPanel" style="font-size:11px;margin-top:6px;"></div>
   </section>
+  </aside>
 
   <script>
     const EMPTY_TEMPLATE = __INITIAL_CONFIG__;
@@ -629,6 +720,17 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     let generateSequence = 0;
     let schemaRows = [];
     let visibleSchemaRows = [];
+    let round5ReadOnly = false;
+    let archetypeCandidate = null;
+    let uploadWasCollapsed = false;
+    let pendingAmbiguousDrops = [];
+    let activeGenerateRequests = 0;
+    let openQueueDetails = new Set();
+    try { openQueueDetails = new Set(JSON.parse(localStorage.getItem("hmis-studio-open-queue-details") || "[]")); } catch (e) { openQueueDetails = new Set(); }
+    let workflowDrawerOpener = null;
+    let workflowDrawerSection = "project";
+    let reportEditBurstTimer = null;
+    let reportEditBurstOpen = false;
 
     function escHtml(v) {
       return String(v ?? "")
@@ -642,6 +744,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const stack = document.querySelector(".toast-stack") || (() => {
         const el = document.createElement("div");
         el.className = "toast-stack";
+        el.setAttribute("role","status"); el.setAttribute("aria-live","polite"); el.setAttribute("aria-atomic","false");
         document.body.appendChild(el);
         return el;
       })();
@@ -652,6 +755,117 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       setTimeout(() => item.remove(), 3500);
     }
 
+    function openWorkflowDrawer(section, opener, fromNav = false) {
+      const drawer = document.getElementById("workflowDrawer");
+      if (!fromNav && opener) workflowDrawerOpener = opener;
+      workflowDrawerSection = section || "project";
+      drawer.inert = false; drawer.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
+      document.getElementById("drawerBackdrop").style.display = "block";
+      document.querySelectorAll("[data-drawer-section]").forEach(el => { el.style.display = el.dataset.drawerSection === workflowDrawerSection ? "" : "none"; });
+      document.querySelectorAll("[data-drawer-tab]").forEach(el => {const active=el.dataset.drawerTab===workflowDrawerSection;el.classList.toggle("active",active);el.setAttribute("role","tab");el.setAttribute("aria-selected",String(active));el.tabIndex=active?0:-1;});
+      const drawerPanel=document.getElementById("round5Panel"),activeDrawerTab=document.querySelector(`[data-drawer-tab="${workflowDrawerSection}"]`);if(drawerPanel&&activeDrawerTab)drawerPanel.setAttribute("aria-labelledby",activeDrawerTab.id);
+      const chooser = document.getElementById("projectChooser");
+      if (chooser) chooser.style.display = "none";
+      const first = drawer.querySelector(`[data-drawer-section="${workflowDrawerSection}"] button, [data-drawer-section="${workflowDrawerSection}"] input, [data-drawer-section="${workflowDrawerSection}"] select`);
+      (first || drawer.querySelector("[data-drawer-tab]")).focus({preventScroll:true});
+    }
+    function closeWorkflowDrawer() {
+      const drawer = document.getElementById("workflowDrawer");
+      if (!drawer.classList.contains("open")) return;
+      drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); drawer.inert = true;
+      document.getElementById("drawerBackdrop").style.display = "none";
+      if (workflowDrawerOpener && document.contains(workflowDrawerOpener)) workflowDrawerOpener.focus();
+    }
+    function toggleRuntimePopover() {
+      const pop = document.getElementById("runtimePopover");
+      pop.style.display = pop.style.display === "block" ? "none" : "block";
+    }
+    function setRuntimeExplanation(d) {
+      const missing = [];
+      if (!d.javac) missing.push("Java compiler not detected");
+      if (!(d.jars || []).length) missing.push("JasperReports JARs not detected");
+      const p = document.getElementById("runtimePill");
+      const text = d.available ? "Compile and preview available" : "Compile and preview unavailable";
+      if (p) { p.textContent = text; p.style.background = d.available ? "#059669" : "#D97706"; }
+      const guidance = missing.length ? `${missing.join("; ")}. Set --java-home to the JDK folder and --jasper-home to the JasperReports/iReport runtime folder, then restart the Studio.` : "Java and JasperReports runtime prerequisites are available.";
+      document.getElementById("runtimeExplanation").textContent = guidance;
+    }
+    function initializeSidebarSections() {
+      const sections=["sidebarSection1","sidebarSection2","sidebarSection3"].map(id=>document.getElementById(id));
+      let saved={};
+      try { saved=JSON.parse(localStorage.getItem("hmis-studio-sidebar-sections")||"{}"); if(!saved||typeof saved!=="object"||Array.isArray(saved))saved={}; } catch (e) { saved={}; }
+      sections.forEach((section,index)=>{
+        section.open=typeof saved[section.id]==="boolean"?saved[section.id]:index===0;
+        section.addEventListener("toggle",()=>{try{saved[section.id]=section.open;localStorage.setItem("hmis-studio-sidebar-sections",JSON.stringify(saved));}catch(e){}});
+      });
+    }
+    function updateUploadSectionState() {
+      const strip=document.getElementById("activeReportStrip");
+      const upload=document.getElementById("sidebarSection1");
+      if(!strip||!upload)return;
+      strip.style.display=loadedReports.length?"block":"none";
+      if(loadedReports.length&&!uploadWasCollapsed){upload.open=false;uploadWasCollapsed=true;}
+      if(!loadedReports.length) uploadWasCollapsed=false;
+    }
+    function accessibleControlLabel(control){
+      if(control.labels&&control.labels.length)return;
+      if(control.id&&document.querySelector(`label[for="${CSS.escape(control.id)}"]`))return;
+      let labelText="";
+      const cell=control.closest("td");
+      if(cell){const table=cell.closest("table");const headers=table&&table.querySelectorAll("thead th");if(headers&&headers[cell.cellIndex])labelText=headers[cell.cellIndex].textContent.trim();}
+      if(!labelText){const field=control.closest(".field");const labels=field&&Array.from(field.children).filter(el=>el.tagName==="LABEL");if(labels&&labels.length===1){if(!control.id)control.id="a11y-control-"+Math.random().toString(36).slice(2,10);labels[0].htmlFor=control.id;return;}}
+      if(!labelText){const zone=control.closest(".dropzone");const strong=zone&&zone.querySelector("strong");if(strong)labelText=strong.textContent.trim();}
+      labelText=labelText||control.getAttribute("aria-label")||control.getAttribute("placeholder")||control.getAttribute("title")||control.name||control.id.replace(/([A-Z])/g," $1").replace(/[_-]/g," ").trim()||"Form control";
+      if(!control.id)control.id="a11y-control-"+Math.random().toString(36).slice(2,10);
+      const label=document.createElement("label");label.className="sr-only";label.htmlFor=control.id;label.textContent=labelText;
+      control.parentNode.insertBefore(label,control);
+    }
+    function applyAccessibleNames(){document.querySelectorAll("input,select,textarea").forEach(accessibleControlLabel);document.querySelectorAll("button").forEach(button=>{if(button.getAttribute("aria-label"))return;const text=button.textContent.trim();if(text&&!/^[×✕↑↓←→↻✓+\-•]+$/.test(text))return;const iconLabel={"×":"Remove item","✕":"Close","↑":"Move item up","↓":"Move item down","←":"Move item left","→":"Move item right","↻":"Refresh","✓":"Confirm","+":"Add item"}[text];button.setAttribute("aria-label",button.title||iconLabel||"Action");});}
+    function setupAccessibleTabs(){
+      document.querySelectorAll(".tab-group").forEach((group,index)=>{group.setAttribute("role","tablist");group.setAttribute("aria-label",index===0?"Report workspace tabs":"Tabs");group.querySelectorAll(".tab").forEach((tab,i)=>{tab.setAttribute("role","tab");if(!tab.id)tab.id="workspace-tab-"+tab.dataset.tab;tab.setAttribute("aria-controls","tab-"+tab.dataset.tab);tab.setAttribute("aria-selected",tab.classList.contains("active")?"true":"false");tab.tabIndex=tab.classList.contains("active")?0:-1;const panel=document.getElementById("tab-"+tab.dataset.tab);if(panel){panel.setAttribute("role","tabpanel");panel.setAttribute("aria-labelledby",tab.id);panel.tabIndex=0;}tab.addEventListener("keydown",e=>{const tabs=Array.from(group.querySelectorAll(".tab"));let next=null;if(e.key==="ArrowRight")next=tabs[(i+1)%tabs.length];else if(e.key==="ArrowLeft")next=tabs[(i-1+tabs.length)%tabs.length];else if(e.key==="Home")next=tabs[0];else if(e.key==="End")next=tabs[tabs.length-1];if(next){e.preventDefault();next.focus();switchTab(next.dataset.tab);}});});});
+      document.querySelectorAll(".designer-tabs").forEach(group=>{group.setAttribute("role","tablist");group.setAttribute("aria-label","Report structure editors");group.querySelectorAll(".designer-tab").forEach((tab,i)=>{tab.setAttribute("role","tab");const pane=document.getElementById("dpane-"+tab.dataset.dpane);tab.id="designer-tab-"+tab.dataset.dpane;tab.setAttribute("aria-controls",pane.id);tab.setAttribute("aria-selected",tab.classList.contains("active")?"true":"false");tab.tabIndex=tab.classList.contains("active")?0:-1;pane.setAttribute("role","tabpanel");pane.setAttribute("aria-labelledby",tab.id);tab.addEventListener("keydown",e=>{const tabs=Array.from(group.querySelectorAll(".designer-tab"));let next=null;if(e.key==="ArrowRight")next=tabs[(i+1)%tabs.length];else if(e.key==="ArrowLeft")next=tabs[(i-1+tabs.length)%tabs.length];if(next){e.preventDefault();next.focus();switchDesignerPane(next.dataset.dpane);}});});});
+      const drawerTabs=Array.from(document.querySelectorAll("[data-drawer-tab]"));const drawerNav=document.querySelector("#workflowDrawer .drawer-nav");if(drawerNav)drawerNav.setAttribute("aria-label","Workflow sections");const drawerPanel=document.getElementById("round5Panel");if(drawerPanel)drawerPanel.setAttribute("role","tabpanel");drawerTabs.forEach((tab,index)=>{tab.setAttribute("role","tab");if(!tab.id)tab.id="drawer-tab-"+tab.dataset.drawerTab;tab.setAttribute("aria-controls","round5Panel");tab.setAttribute("aria-selected",String(tab.dataset.drawerTab===workflowDrawerSection));tab.tabIndex=tab.dataset.drawerTab===workflowDrawerSection?0:-1;tab.addEventListener("keydown",e=>{let next=null;if(e.key==="ArrowRight")next=drawerTabs[(index+1)%drawerTabs.length];else if(e.key==="ArrowLeft")next=drawerTabs[(index-1+drawerTabs.length)%drawerTabs.length];if(next){e.preventDefault();openWorkflowDrawer(next.dataset.drawerTab,null,true);next.focus();}});});
+    }
+    function setupUnsavedWarning(){window.addEventListener("beforeunload",e=>{if(glossaryIsDirty()||dictionaryIsDirty()){e.preventDefault();e.returnValue="";}});}
+    function setMobileView(view){const preview=view==="preview";document.body.classList.toggle("mobile-preview",preview);document.body.classList.toggle("mobile-edit",!preview);document.getElementById("mobileEditBtn").setAttribute("aria-pressed",String(!preview));document.getElementById("mobilePreviewBtn").setAttribute("aria-pressed",String(preview));if(preview)renderPreview();}
+    function toggleMobileHeaderMenu(){const open=document.body.classList.toggle("mobile-menu-open");document.getElementById("mobileHeaderToggle").setAttribute("aria-expanded",String(open));document.getElementById("mobileHeaderToggle").setAttribute("aria-label",open?"Close header menu":"Open header menu");}
+    function workflowDataTags() {
+      setupAccessibleTabs();applyAccessibleNames();setupUnsavedWarning();
+      const observer=new MutationObserver(()=>{if(!window._a11yRefreshQueued){window._a11yRefreshQueued=true;requestAnimationFrame(()=>{window._a11yRefreshQueued=false;applyAccessibleNames();});}});observer.observe(document.body,{childList:true,subtree:true});
+      document.getElementById("mobileHeaderToggle").style.display=window.innerWidth<1024?"inline-flex":"none";
+      const chosen=document.getElementById("chosenReportsBox");
+      if(chosen)document.getElementById("activeReportStrip").appendChild(chosen);
+      initializeSidebarSections();
+      const row = document.getElementById("workflowControlRow");
+      const kids = Array.from(row.children);
+      ["project","project","project","project","project","project","queue","queue","queue","project","authoring","authoring","authoring","authoring","authoring"].forEach((tag,i)=>{if(kids[i])kids[i].dataset.drawerSection=tag;});
+      const pair = document.querySelector("#round5Panel > .row");
+      if(pair) Array.from(pair.children).forEach((el,i)=>el.dataset.drawerSection=i===0?"glossary":"parameters");
+      const projectName = document.getElementById("projectName"); if(projectName)projectName.title="Project name";
+      const chooser=document.getElementById("projectChooser"); if(chooser)chooser.dataset.drawerSection="project";
+      const review=document.getElementById("archetypeReview"); if(review)review.dataset.drawerSection="authoring";
+      const panel=document.getElementById("round5Panel");
+      const runtime=document.getElementById("runtimeStatus"); if(runtime)runtime.dataset.drawerSection="project";
+      const queue=document.getElementById("queueOutput"); if(queue)queue.dataset.drawerSection="queue";
+      const history=document.getElementById("versionHistoryPanel"); if(history)history.dataset.drawerSection="project";
+      panel.querySelectorAll("[data-drawer-section]").forEach(el=>el.style.display=el.dataset.drawerSection===workflowDrawerSection?"":"none");
+      const notice=document.getElementById("featureNotice");
+      if(notice && (currentConfig.useFragments || currentConfig.kpiLayout && currentConfig.kpiLayout!=="cards" || currentConfig.arabicIndicDigits || (currentConfig.charts||[]).length)) notice.hidden=false;
+    }
+    function reportConfigEditTarget(target) {
+      if (!target || !target.closest(".sidebar")) return false;
+      return target.matches("input, textarea, select, [contenteditable='true']") && !["file","button","submit","reset"].includes((target.type||"").toLowerCase());
+    }
+    function snapshotReportEdit(event) {
+      if (!reportConfigEditTarget(event.target) || !hasActiveReport) return;
+      clearTimeout(reportEditBurstTimer);
+      if (!reportEditBurstOpen) { round5Snapshot(); reportEditBurstOpen=true; }
+      reportEditBurstTimer=setTimeout(()=>{reportEditBurstOpen=false;},800);
+    }
+    document.addEventListener("beforeinput", snapshotReportEdit, true);
+    document.addEventListener("focusin", e=>{if(reportConfigEditTarget(e.target)){clearTimeout(reportEditBurstTimer);if(!reportEditBurstOpen){round5Snapshot();reportEditBurstOpen=true;}reportEditBurstTimer=setTimeout(()=>{reportEditBurstOpen=false;},800);}}, true);
+    document.addEventListener("click", e=>{const button=e.target.closest(".sidebar button");if(!button||button.classList.contains("designer-tab")||!hasActiveReport)return;clearTimeout(reportEditBurstTimer);if(!reportEditBurstOpen){round5Snapshot();reportEditBurstOpen=true;}reportEditBurstTimer=setTimeout(()=>{reportEditBurstOpen=false;},800);}, true);
+
     function syncToolbarState() {
       const genBtn = document.getElementById("generateBtn");
       const dlBtn = document.getElementById("downloadBtn");
@@ -661,38 +875,60 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const clearBtn = document.getElementById("clearBtn");
       const copyBtn = document.getElementById("copyXmlBtn");
 
-      if (genBtn) genBtn.disabled = !hasActiveReport;
-      if (dlBtn) dlBtn.disabled = !hasActiveReport || !latestJrxml;
-      if (compileBtn) compileBtn.disabled = !hasActiveReport || !latestJrxml;
-      if (jasperBtn) jasperBtn.disabled = !hasActiveReport || !activeCompiledJasper();
+      if (genBtn) { genBtn.disabled = !hasActiveReport || round5ReadOnly; genBtn.title=round5ReadOnly?"Read-only mode":(!hasActiveReport?"Load or create a report first":"Generate and audit the active report"); }
+      if (dlBtn) { dlBtn.disabled = !hasActiveReport || !latestJrxml || round5ReadOnly; dlBtn.title=round5ReadOnly?"Read-only mode":(!latestJrxml?"Generate a report first":"Download the generated JRXML"); }
+      if (compileBtn) { compileBtn.disabled = !hasActiveReport || !latestJrxml || round5ReadOnly; compileBtn.title=round5ReadOnly?"Read-only mode":(!latestJrxml?"Generate a report first":"Compile requires Java and JasperReports runtime prerequisites"); }
+      if (jasperBtn) { jasperBtn.disabled = !hasActiveReport || !activeCompiledJasper() || round5ReadOnly; jasperBtn.title=round5ReadOnly?"Read-only mode":(!activeCompiledJasper()?"Compile or attach a .jasper file first":"Download compiled .jasper"); }
       if (copyBtn) copyBtn.disabled = !hasActiveReport || !latestJrxml;
-      if (clearBtn) clearBtn.style.display = hasActiveReport ? "inline-block" : "none";
+      if (clearBtn) { clearBtn.style.display = hasActiveReport ? "inline-block" : "none"; clearBtn.disabled=round5ReadOnly; clearBtn.title=round5ReadOnly?"Read-only mode":"Clear the current workspace"; }
       if (zipBtn) zipBtn.style.display = loadedReports.length > 1 ? "inline-block" : "none";
+      if (copyBtn) { copyBtn.title=round5ReadOnly?"Read-only mode":(!latestJrxml?"Generate a report first":"Copy the generated XML"); copyBtn.disabled=!hasActiveReport||!latestJrxml||round5ReadOnly; }
+    }
+    function applyReadOnlyMode() {
+      if (!round5ReadOnly) return;
+      document.querySelectorAll(".sidebar button,.sidebar input,.sidebar select,.sidebar textarea,#workflowDrawer button,#workflowDrawer input,#workflowDrawer select,#workflowDrawer textarea,#recoveryBanner button").forEach(el=>{
+        if (el.hasAttribute("data-readonly-safe") || el.closest(".drawer-nav") || el.dataset.tab || el.dataset.dpane || el.onclick && String(el.onclick).includes("openWorkflowDrawer")) return;
+        el.disabled=true; el.title="Read-only mode — this control cannot change data";
+      });
+      syncToolbarState();
     }
 
     function updateReportStatus(audit) {
       const pill = document.getElementById("auditPill");
       const file = document.getElementById("reportFilePill");
       if (!hasActiveReport) {
-        if (pill) {
-          pill.textContent = "No report loaded";
-          pill.style.background = "rgba(255, 255, 255, 0.18)";
-        }
-        if (file) file.textContent = "No report loaded";
+        if (pill) { pill.textContent = "No report loaded"; pill.style.background = "rgba(255, 255, 255, 0.18)"; }
+        if (file) { file.textContent = ""; file.style.display="none"; }
         syncToolbarState();
         return;
       }
-      if (pill && audit) {
-        const total = (audit.checks || []).length;
-        const passed = (audit.checks || []).filter(x => x.passed).length;
-        pill.textContent = passed === total ? `${passed}/${total} Checks Passed` : `${total - passed} Issues`;
-        pill.style.background = passed === total ? "#059669" : "#DC2626";
+      if (pill) {
+        const counts = auditIssueCounts(audit);
+        pill.textContent = auditStatusLabel(audit);
+        pill.style.background = !audit ? "#D97706" : (counts.errors ? "#DC2626" : (counts.warnings ? "#D97706" : "#059669"));
+        pill.title = "Open Audit tab";
       }
       if (file) {
         const raw = (document.getElementById("reportName").value || "hmis_report_j").trim();
         file.textContent = (raw.endsWith("_j") ? raw : raw + "_j") + ".jrxml";
+        file.style.display="inline-block";
       }
       syncToolbarState();
+    }
+
+    function auditIssueCounts(audit) {
+      const checks=audit&&audit.checks||[];
+      const checkWarnings=checks.filter(c=>!c.passed && String(c.severity||"").toLowerCase()==="warning").length;
+      const checkErrors=checks.filter(c=>!c.passed && String(c.severity||"").toLowerCase()!=="warning").length;
+      const warnings=Number.isFinite(Number(audit&&audit.warnings))?Number(audit.warnings):checkWarnings;
+      const errors=Number.isFinite(Number(audit&&audit.errors))?Number(audit.errors):checkErrors;
+      return {errors,warnings};
+    }
+    function auditStatusLabel(audit) {
+      if (!audit) return "Audit pending";
+      const counts=auditIssueCounts(audit);
+      const summary=`${counts.errors} ${counts.errors===1?"error":"errors"} · ${counts.warnings} ${counts.warnings===1?"warning":"warnings"}`;
+      return counts.errors||counts.warnings ? summary : `PASS · ${summary}`;
     }
 
     function renderChosenReportsList() {
@@ -700,6 +936,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (!box) return;
       if (!loadedReports.length) {
         box.innerHTML = "";
+        updateUploadSectionState();
         return;
       }
       box.innerHTML = `
@@ -709,19 +946,21 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         </div>
         <div class="chosen-list">
           ${loadedReports.map((item, idx) => {
-            const passed = item.audit ? item.audit.passed : true;
+            const counts = auditIssueCounts(item.audit);
+            const statusText = auditStatusLabel(item.audit);
             const outName = (item.config.reportName || item.fileName || "report_j").replace(/\.jrxml$/i, "") + ".jrxml";
             return `
               <div class="chosen-item ${idx === activeReportIndex ? "active" : ""}" onclick="selectLoadedReport(${idx})">
                 <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:270px;">${escHtml(outName)}</span>
-                <span style="font-size:10px;padding:1px 7px;border-radius:999px;background:${passed ? "#D1FAE5" : "#FEE2E2"};color:${passed ? "#065F46" : "#991B1B"};font-weight:700;">
-                  ${passed ? "PASS" : "CHECK"}
+                <span style="font-size:10px;padding:1px 7px;border-radius:999px;background:${counts.errors ? "#FEE2E2" : (counts.warnings ? "#FEF3C7" : "#D1FAE5")};color:${counts.errors ? "#991B1B" : (counts.warnings ? "#92400E" : "#065F46")};font-weight:700;">
+                  ${escHtml(statusText)}
                 </span>
               </div>
             `;
           }).join("")}
         </div>
       `;
+      updateUploadSectionState();
     }
 
     function selectLoadedReport(idx) {
@@ -779,6 +1018,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
       `;
+      if (round5ReadOnly) sheet.querySelectorAll("button").forEach(b=>{b.disabled=true;b.title="Read-only mode";});
     }
 
     function resetToEmpty() {
@@ -819,8 +1059,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const d = await r.json();
         const p = document.getElementById("runtimePill");
         if (p) {
-          p.textContent = d.available ? `Runtime ready (${(d.jars || []).length} JARs)` : (d.javac ? "javac found (0 JARs)" : "Runtime partial");
-          p.style.background = d.available ? "#059669" : "#D97706";
+          setRuntimeExplanation(d);
         }
         const hasJdbcDriver = (d.jdbcJars || []).length > 0;
         const dbAllowed = Boolean(d.dbAllowed);
@@ -894,7 +1133,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
 
     function switchDesignerPane(pane) {
-      document.querySelectorAll(".designer-tab").forEach(b => b.classList.toggle("active", b.dataset.dpane === pane));
+      document.querySelectorAll(".designer-tab").forEach(b => {const active=b.dataset.dpane===pane;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));b.tabIndex=active?0:-1;});
       document.querySelectorAll(".designer-pane").forEach(p => p.classList.toggle("active", p.id === "dpane-" + pane));
     }
 
@@ -952,7 +1191,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <div class="field"><label>Width (pt)</label><input type="number" min="24" value="${Number(c.width) || 80}" oninput="updateCol(${idx}, 'width', Number(this.value) || 24)" /></div>
             <div class="field"><label>Counter</label><label class="chk-inline"><input type="checkbox" ${c.isRowNum ? "checked" : ""} onchange="updateCol(${idx}, 'isRowNum', this.checked)" /> # Row</label></div>
           </div>
-          <div class="row-3"><div class="field"><label>Number format preset</label><select onchange="updateCol(${idx}, 'numberFormat', this.value)"><option value="">Legacy format</option><option value="integer" ${c.numberFormat === "integer" ? "selected" : ""}>Integer</option><option value="decimal2" ${c.numberFormat === "decimal2" ? "selected" : ""}>2 decimals</option><option value="arabic-indic" ${c.numberFormat === "arabic-indic" ? "selected" : ""}>Arabic-Indic digits</option></select><label class="chk-inline"><input type="checkbox" ${c.arabicIndicDigits ? "checked" : ""} onchange="updateCol(${idx}, 'arabicIndicDigits', this.checked)" /> Arabic-Indic in Arabic output</label></div><label class="chk-inline"><input type="checkbox" ${c.subtotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'subtotal', this.checked)" /> Subtotal</label><label class="chk-inline"><input type="checkbox" ${c.grandTotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'grandTotal', this.checked)" /> Grand total</label></div>
+          <div class="row-3"><div class="field"><label>Number format preset</label><select onchange="updateCol(${idx}, 'numberFormat', this.value)"><option value="">Legacy format</option><option value="integer" ${c.numberFormat === "integer" ? "selected" : ""}>Integer</option><option value="decimal2" ${c.numberFormat === "decimal2" ? "selected" : ""}>2 decimals</option><option value="arabic-indic" disabled title="Not available yet" ${c.numberFormat === "arabic-indic" ? "selected" : ""}>Arabic-Indic digits — Not available yet</option></select><label class="chk-inline"><input type="checkbox" ${c.arabicIndicDigits ? "checked" : ""} disabled title="Not available yet" onchange="updateCol(${idx}, 'arabicIndicDigits', this.checked)" /> Arabic-Indic in Arabic output — Not available yet</label></div><label class="chk-inline"><input type="checkbox" ${c.subtotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'subtotal', this.checked)" /> Subtotal</label><label class="chk-inline"><input type="checkbox" ${c.grandTotal !== false ? "checked" : ""} onchange="updateCol(${idx}, 'grandTotal', this.checked)" /> Grand total</label></div>
         </div>
       `).join("") : '<div style="font-size:11px;color:var(--muted);">No columns yet. Choose a report, extract SQL, or click + Column.</div>';
 
@@ -1201,6 +1440,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       renderChartsTable();
       syncJsonFromConfig();
       renderVisualBuilders();
+      const notice=document.getElementById("featureNotice");
+      if(notice) notice.hidden=!(cfg.useFragments || (cfg.kpiLayout && cfg.kpiLayout!=="cards") || cfg.arabicIndicDigits || (cfg.charts||[]).length);
+      if(round5ReadOnly) applyReadOnlyMode();
       syncToolbarState();
     }
 
@@ -1257,7 +1499,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const genRes = await fetch("/api/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(cfg)
+          body: JSON.stringify({ ...cfg, useFragments: false })
         });
         const genData = await genRes.json();
         newlyLoaded.push({
@@ -1331,7 +1573,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (status) status.textContent = "Retrieving relevant fields and generating report…";
       const res = await fetch("/api/rag-generate", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request, config: readConfigFromForm(), schemaRows })
+        body: JSON.stringify({ request, config: { ...readConfigFromForm(), useFragments: false }, schemaRows })
       });
       const data = await res.json();
       if (data.error) { if (status) status.textContent = data.error; showToast(data.error, "error"); return; }
@@ -1481,29 +1723,38 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     async function generateJrxml() {
       if (!hasActiveReport) return;
+      const button=document.getElementById("generateBtn");
+      activeGenerateRequests++;
+      if(button){button.disabled=true;button.classList.add("busy");button.innerHTML='<span class="spinner" aria-hidden="true"></span> Generating…';}
       const sequence = ++generateSequence;
-      const cfg = readConfigFromForm();
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cfg)
-      });
-      const data = await res.json();
-      if (sequence !== generateSequence) return;
-      if (!res.ok || data.error) { showToast(data.error || "Generation failed", "error"); return; }
-      latestJrxml = data.jrxml;
-      if (activeReportIndex >= 0 && loadedReports[activeReportIndex]) {
-        loadedReports[activeReportIndex].config = JSON.parse(JSON.stringify(cfg));
-        loadedReports[activeReportIndex].jrxml = latestJrxml;
-        loadedReports[activeReportIndex].audit = data.audit;
-        loadedReports[activeReportIndex].diff = data.diff || null;
-        renderChosenReportsList();
+      try {
+        const cfg = JSON.parse(JSON.stringify(readConfigFromForm()));
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...cfg, useFragments: false })
+        });
+        const data = await res.json();
+        if (sequence !== generateSequence) return;
+        if (!res.ok || data.error) { showToast(data.error || "Generation failed", "error"); return; }
+        latestJrxml = data.jrxml;
+        if (activeReportIndex >= 0 && loadedReports[activeReportIndex]) {
+          loadedReports[activeReportIndex].config = JSON.parse(JSON.stringify(cfg));
+          loadedReports[activeReportIndex].jrxml = latestJrxml;
+          loadedReports[activeReportIndex].audit = data.audit;
+          loadedReports[activeReportIndex].diff = data.diff || null;
+          renderChosenReportsList();
+        }
+        document.getElementById("xmlOutput").textContent = latestJrxml;
+        renderAudit(data.audit);
+        updateReportStatus(data.audit);
+        renderDiff(data.diff);
+        renderPreview();
+      } catch(e) { showToast(e.message || "Generation failed", "error"); }
+      finally {
+        activeGenerateRequests=Math.max(0,activeGenerateRequests-1);
+        if(!activeGenerateRequests){if(button){button.innerHTML="▶ Generate &amp; Audit";button.classList.remove("busy");}syncToolbarState();}
       }
-      document.getElementById("xmlOutput").textContent = latestJrxml;
-      renderAudit(data.audit);
-      updateReportStatus(data.audit);
-      renderDiff(data.diff);
-      renderPreview();
     }
 
     function renderDiff(diff) {
@@ -1549,11 +1800,15 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         name.textContent = c.name || "Check";
         const detail = document.createElement("div");
         detail.style.cssText = "color:#475569;font-size:11px;margin-top:2px;";
-        detail.textContent = c.detail || "";
-        body.append(name, detail);
+        detail.textContent = c.message || c.detail || "No additional explanation supplied.";
+        const rule=document.createElement("div");
+        rule.style.cssText="color:#64748B;font-size:10px;margin-top:3px;";
+        rule.textContent="Rule: "+(c.ruleId||"Unspecified");
+        body.append(name, detail, rule);
         const status = document.createElement("span");
-        status.className = c.passed ? "pass" : "fail";
-        status.textContent = c.passed ? "PASS" : "FAIL";
+        const warning = !c.passed && String(c.severity||"").toLowerCase()==="warning";
+        status.className = c.passed ? "pass" : (warning ? "warn" : "fail");
+        status.textContent = c.passed ? "PASS" : (warning ? "WARNING" : "ERROR");
         item.append(body, status);
         if(!c.passed && c.fixAvailable){const b=document.createElement("button");b.textContent="Fix";b.style.marginLeft="8px";b.onclick=()=>applyXmlFix([c.fixAvailable===true?c.ruleId:c.fixAvailable]);item.appendChild(b);}
         box.appendChild(item);
@@ -1567,7 +1822,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       }
       const cfg = readConfigFromForm();
       const mode = document.getElementById("previewMode").value;
-      const zoom = Number(document.getElementById("previewZoom")?.value || 1);
+      const zoomChoice = document.getElementById("previewZoom")?.value || "1";
+      const baseWidth = cfg.orientation === "Landscape" ? 842 : 595;
+      const zoom = zoomChoice === "fit" ? Math.max(0.3,Math.min(1.15,(document.getElementById("tab-preview").clientWidth-52)/baseWidth)) : Number(zoomChoice);
       const isAr = mode.endsWith("A");
       const isNoData = mode.startsWith("NODATA");
       const sheet = document.getElementById("previewCanvas");
@@ -1642,7 +1899,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         { en: "Total Records", ar: "إجمالي السجلات", value: "128" },
         ...numericCols.map(c => ({ en: `Total ${c.headerEn || c.field}`, ar: `إجمالي ${c.headerAr || c.field}`, value: c.format === "money" ? "64,250.00" : "384" }))
       ];
-      const kpiHtml = kpiCards.map(card => `<div style="border:0.8px solid #CBD5E1;padding:6px 10px;height:40px;"><div style="font-size:14pt;font-weight:700;color:#0F6E7A;">${card.value}</div><div style="font-size:7.5pt;color:#6B7280;text-align:${align};">${escHtml(isAr ? card.ar : card.en)}</div></div>`).join("");
+      const kpiHtml = kpiCards.map(card => `<div class="preview-kpi-card" style="border:0.8px solid #CBD5E1;"><div class="preview-kpi-value">${card.value}</div><div class="preview-kpi-label" style="text-align:${align};">${escHtml(isAr ? card.ar : card.en)}</div></div>`).join("");
 
       const tableBlock = cols.length ? `
         <table style="width:100%;border-collapse:collapse;margin-top:4px;">
@@ -1669,7 +1926,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           ${filterRowsHtml}
           <div><strong style="color:#6B7280;">${isAr ? "الترتيب حسب:" : "Sorted by:"}</strong> ${escHtml(isAr ? (cfg.sortedByAr || "الترتيب الافتراضي") : (cfg.sortedByEn || "Default Order"))}</div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(${Math.max(1, Math.min(5, kpiCards.length))},1fr);gap:8px;margin-top:14px;">${kpiHtml}</div>
+        <div class="preview-kpi-grid" style="grid-template-columns:repeat(${Math.max(1, Math.min(5, kpiCards.length))},minmax(0,1fr));gap:8px;margin-top:14px;">${kpiHtml}</div>
 
         ${g1 ? `
         <div style="background:#0F6E7A;color:#FFFFFF;height:22px;padding:0 10px;margin-top:14px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:10pt;">
@@ -1705,8 +1962,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       `;
     }
 
+    window.addEventListener("resize",()=>{if(document.getElementById("previewZoom")?.value==="fit")renderPreview();});
+
     function switchTab(name) {
-      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+      document.querySelectorAll(".tab").forEach(t => {const active=t.dataset.tab===name;t.classList.toggle("active",active);t.setAttribute("aria-selected",String(active));t.tabIndex=active?0:-1;});
       document.querySelectorAll(".tab-content").forEach(c => c.classList.toggle("active", c.id === "tab-" + name));
     }
 
@@ -1770,55 +2029,80 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       } catch (e) {}
     }
 
+    function routeDroppedFiles(files){
+      if(round5ReadOnly){showToast("File import is disabled in read-only mode","warning");return;}
+      const groups={jrxml:[],jasper:[],sheets:[]};
+      Array.from(files||[]).forEach(file=>{const ext=(file.name.split(".").pop()||"").toLowerCase();if(["jrxml","xml"].includes(ext))groups.jrxml.push(file);else if(ext==="jasper")groups.jasper.push(file);else if(["csv","xlsx"].includes(ext))groups.sheets.push(file);else showToast(`${file.name}: unsupported file type`,"warning");});
+      if(groups.jrxml.length)handleFileUpload({target:{files:groups.jrxml}});
+      if(groups.jasper.length)handleJasperUpload({target:{files:groups.jasper,value:""}});
+      if(groups.sheets.length){pendingAmbiguousDrops=groups.sheets;const banner=document.getElementById("dropChoiceBanner");banner.innerHTML=`<strong>Choose how to import ${groups.sheets.length} spreadsheet file${groups.sheets.length===1?"":"s"}</strong><p style="margin:6px 0 10px;color:var(--muted);">These files could be a parameter sheet or a schema export.</p><button type="button" onclick="chooseDroppedSpreadsheet('params')">Parameter sheet</button> <button type="button" onclick="chooseDroppedSpreadsheet('schema')">Schema export</button> <button type="button" onclick="dismissDroppedSpreadsheet()">Cancel</button>`;banner.hidden=false;}
+    }
+    function chooseDroppedSpreadsheet(kind){const files=pendingAmbiguousDrops;pendingAmbiguousDrops=[];document.getElementById("dropChoiceBanner").hidden=true;const input=document.getElementById(kind==="params"?"paramsSheet":"schemaSheet");if(kind==="params")applyParamsSheet({target:{files}});else applySchemaSheet({target:{files}});if(input)input.value="";}
+    function dismissDroppedSpreadsheet(){pendingAmbiguousDrops=[];document.getElementById("dropChoiceBanner").hidden=true;}
+    ["dragenter","dragover"].forEach(type=>window.addEventListener(type,e=>{e.preventDefault();}));
+    window.addEventListener("drop",e=>{e.preventDefault();routeDroppedFiles(e.dataTransfer&&e.dataTransfer.files);});
+
     loadConfigToForm(currentConfig);
     renderSchema();
     loadBuiltinCatalog();
     loadRuntimeStatus();
     renderEmptyWorkspace();
-    const round5UndoStacks={}; const round5RedoStacks={}; let round5HistoryLimit=100; let round5ReadOnly=false; let round5ExcelJrxml="";
+    workflowDataTags();
+    const round5UndoStacks={}; const round5RedoStacks={}; let round5HistoryLimit=100; let round5ExcelJrxml="";
     async function round5Fetch(url, method="GET", payload=null){const r=await fetch(url,{method,headers:payload?{"Content-Type":"application/json"}:{},body:payload?JSON.stringify(payload):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||"Request failed");return d;}
     let glossaryRows=[], savedGlossaryRows=[], dictionaryRows=[], savedDictionaryRows={}, dictionaryUsedBy={}, glossarySort="en", dictSort="name";
-    function renderChartsTable(){const rows=currentConfig.charts||[];document.getElementById("chartsTable").innerHTML=rows.map((c,i)=>`<div class="v-card"><div class="row"><select onchange="updateChart(${i},'type',this.value)"><option value="bar" ${c.type!=='pie'?'selected':''}>Bar</option><option value="pie" ${c.type==='pie'?'selected':''}>Pie (unsupported)</option></select><input placeholder="Category field" value="${escHtml(c.categoryField||'')}" onchange="updateChart(${i},'categoryField',this.value)"><input placeholder="Value field" value="${escHtml(c.valueField||'')}" onchange="updateChart(${i},'valueField',this.value)"><input placeholder="Title" value="${escHtml(c.title||'')}" onchange="updateChart(${i},'title',this.value)"><input type="number" min="1" max="100" value="${Number(c.maxItems)||8}" onchange="updateChart(${i},'maxItems',Number(this.value)||8)"><button onclick="removeChartRow(${i})">Delete</button></div></div>`).join("");document.getElementById("chartsEditor").value=JSON.stringify(rows,null,2);}
+    function renderChartsTable(){const rows=currentConfig.charts||[];document.getElementById("chartsTable").innerHTML=rows.map((c,i)=>`<div class="v-card"><div class="row"><select disabled title="Not available yet" onchange="updateChart(${i},'type',this.value)"><option value="bar" ${c.type!=='pie'?'selected':''}>Bar</option><option value="pie" ${c.type==='pie'?'selected':''}>Pie (unsupported)</option></select><input disabled title="Not available yet" placeholder="Category field" value="${escHtml(c.categoryField||'')}" onchange="updateChart(${i},'categoryField',this.value)"><input disabled title="Not available yet" placeholder="Value field" value="${escHtml(c.valueField||'')}" onchange="updateChart(${i},'valueField',this.value)"><input disabled title="Not available yet" placeholder="Title" value="${escHtml(c.title||'')}" onchange="updateChart(${i},'title',this.value)"><input disabled title="Not available yet" type="number" min="1" max="100" value="${Number(c.maxItems)||8}" onchange="updateChart(${i},'maxItems',Number(this.value)||8)"><button disabled title="Not available yet" onclick="removeChartRow(${i})">Delete</button></div></div>`).join("");document.getElementById("chartsEditor").value=JSON.stringify(rows,null,2);document.getElementById("chartNotice").textContent=rows.length?"Saved chart settings are retained but ignored. Not available yet.":"Chart options are not available yet.";}
     function updateChart(i,k,v){currentConfig.charts[i][k]=v;renderChartsTable();markActiveAndSchedule();}
     function addChartRow(){currentConfig.charts=currentConfig.charts||[];currentConfig.charts.push({type:"bar",categoryField:"",valueField:"",title:"",maxItems:8});renderChartsTable();markActiveAndSchedule();}
     function removeChartRow(i){currentConfig.charts.splice(i,1);renderChartsTable();markActiveAndSchedule();}
-    function renderGlossaryTable(){const q=(document.getElementById("glossarySearch").value||"").toLowerCase();const rows=glossaryRows.map((r,i)=>({r,i})).filter(x=>(x.r.en+" "+x.r.ar).toLowerCase().includes(q)).sort((a,b)=>String(a.r[glossarySort]||"").localeCompare(String(b.r[glossarySort]||"")));const dup=new Set();const seen=new Set();glossaryRows.forEach(r=>{const k=String(r.en||"").trim().toLowerCase();if(k&&seen.has(k))dup.add(k);seen.add(k);});document.getElementById("glossaryTable").innerHTML='<table><thead><tr><th onclick="glossarySort=\'en\';renderGlossaryTable()">English</th><th onclick="glossarySort=\'ar\';renderGlossaryTable()">Arabic</th><th>Source</th><th></th></tr></thead><tbody>'+rows.map(({r,i})=>`<tr><td><input value="${escHtml(r.en||"")}" style="${dup.has(String(r.en||"").toLowerCase())?"background:#FECACA":""}" onchange="editGlossary(${i},'en',this.value)"></td><td><input value="${escHtml(r.ar||"")}" onchange="editGlossary(${i},'ar',this.value)"></td><td>${escHtml(r.source||"user")}</td><td><button onclick="deleteGlossaryRow(${i})">Delete</button></td></tr>`).join("")+'</tbody></table>';document.getElementById("glossaryDirty").textContent=JSON.stringify(glossaryRows)!==JSON.stringify(savedGlossaryRows)?"Unsaved changes":"Saved";}
+    function glossaryIsDirty(){return JSON.stringify(glossaryRows)!==JSON.stringify(savedGlossaryRows);}
+    function dictionaryIsDirty(){const savedRows=Object.entries(savedDictionaryRows).map(([name,value])=>({name,...value}));return JSON.stringify(dictionaryRows)!==JSON.stringify(savedRows);}
+    function updateDictionarySaveState(){const gd=glossaryIsDirty(),dd=dictionaryIsDirty();document.getElementById("glossaryDirty").textContent=gd?"Unsaved changes":"Saved";document.getElementById("dictDirty").textContent=dd?"Unsaved changes":"Saved";document.getElementById("saveGlossaryBtn").disabled=!gd||round5ReadOnly;document.getElementById("discardGlossaryBtn").disabled=!gd||round5ReadOnly;document.getElementById("saveDictionaryBtn").disabled=!dd||round5ReadOnly;document.getElementById("discardDictionaryBtn").disabled=!dd||round5ReadOnly;}
+    function renderGlossaryTable(){const q=(document.getElementById("glossarySearch").value||"").toLowerCase();const rows=glossaryRows.map((r,i)=>({r,i})).filter(x=>(x.r.en+" "+x.r.ar).toLowerCase().includes(q)).sort((a,b)=>String(a.r[glossarySort]||"").localeCompare(String(b.r[glossarySort]||"")));const dup=new Set(),seen=new Set();glossaryRows.forEach(r=>{const k=String(r.en||"").trim().toLowerCase();if(k&&seen.has(k))dup.add(k);seen.add(k);});const box=document.getElementById("glossaryTable");box.innerHTML=rows.length?'<div class="data-table-wrap"><table class="data-table"><thead><tr><th><button type="button" class="table-sort" data-glossary-sort="en">English term</button></th><th dir="rtl"><button type="button" class="table-sort" data-glossary-sort="ar">المصطلح العربي</button></th><th>Source</th><th>Actions</th></tr></thead><tbody>'+rows.map(({r,i})=>`<tr><td><input aria-label="English term" value="${escHtml(r.en||"")}" style="${dup.has(String(r.en||"").toLowerCase())?"background:#FECACA":""}" onchange="editGlossary(${i},'en',this.value)"></td><td dir="rtl"><input aria-label="Arabic term" dir="rtl" value="${escHtml(r.ar||"")}" onchange="editGlossary(${i},'ar',this.value)"></td><td>${escHtml(r.source||"user")}</td><td><button type="button" aria-label="Delete glossary term ${escHtml(r.en||i+1)}" onclick="deleteGlossaryRow(${i})">Delete</button></td></tr>`).join("")+'</tbody></table></div>':'<div class="table-empty">No glossary terms yet. <button type="button" onclick="addGlossaryRow()">Add row</button></div>';box.querySelectorAll("[data-glossary-sort]").forEach(button=>button.addEventListener("click",()=>{glossarySort=button.dataset.glossarySort;renderGlossaryTable();}));updateDictionarySaveState();}
     function editGlossary(i,k,v){glossaryRows[i][k]=v;glossaryRows[i].source="user";renderGlossaryTable();}
     function addGlossaryRow(){glossaryRows.push({en:"",ar:"",source:"user"});renderGlossaryTable();}
     function deleteGlossaryRow(i){glossaryRows.splice(i,1);renderGlossaryTable();}
     function discardGlossary(){glossaryRows=JSON.parse(JSON.stringify(savedGlossaryRows));renderGlossaryTable();}
-    function renderDictionaryTable(){const q=(document.getElementById("dictSearch").value||"").toLowerCase();const rows=dictionaryRows.map((r,i)=>({r,i})).filter(x=>JSON.stringify(x.r).toLowerCase().includes(q)).sort((a,b)=>String(a.r[dictSort]||"").localeCompare(String(b.r[dictSort]||"")));const seen=new Set(),dups=new Set();dictionaryRows.forEach(r=>{const k=String(r.name||"").toLowerCase();if(k&&seen.has(k))dups.add(k);seen.add(k);});const classes=["java.lang.String","java.lang.Integer","java.lang.Long","java.lang.Double","java.math.BigDecimal","java.util.Date","java.sql.Date","java.sql.Timestamp","java.lang.Boolean"];document.getElementById("dictTable").innerHTML='<table><thead><tr>'+["name","labelEn","labelAr","class","default","description","usedBy"].map(k=>`<th onclick="dictSort='${k}';renderDictionaryTable()">${k}</th>`).join("")+'<th></th></tr></thead><tbody>'+rows.map(({r,i})=>`<tr>${["name","labelEn","labelAr"].map(k=>`<td><input value="${escHtml(r[k]||"")}" style="${k==='name'&&dups.has(String(r.name||"").toLowerCase())?'background:#FECACA':''}" onchange="editDictionary(${i},'${k}',this.value)"></td>`).join("")}<td><select onchange="editDictionary(${i},'class',this.value)">${classes.map(c=>`<option ${c===(r.class||classes[0])?'selected':''}>${c}</option>`).join("")}</select></td>${["default","description"].map(k=>`<td><input value="${escHtml(r[k]||"")}" onchange="editDictionary(${i},'${k}',this.value)"></td>`).join("")}<td>${escHtml((dictionaryUsedBy[r.name]||[]).join(", "))}</td><td><button onclick="deleteDictionaryRow(${i})">Delete</button></td></tr>`).join("")+'</tbody></table>';document.getElementById("dictDirty").textContent=JSON.stringify(dictionaryRows)!==JSON.stringify(Object.values(savedDictionaryRows))?"Unsaved changes":"Saved";}
+    function renderDictionaryTable(){const q=(document.getElementById("dictSearch").value||"").toLowerCase();const rows=dictionaryRows.map((r,i)=>({r,i})).filter(x=>JSON.stringify(x.r).toLowerCase().includes(q)).sort((a,b)=>String(a.r[dictSort]||"").localeCompare(String(b.r[dictSort]||"")));const seen=new Set(),dups=new Set();dictionaryRows.forEach(r=>{const k=String(r.name||"").toLowerCase();if(k&&seen.has(k))dups.add(k);seen.add(k);});const classes=["java.lang.String","java.lang.Integer","java.lang.Long","java.lang.Double","java.math.BigDecimal","java.util.Date","java.sql.Date","java.sql.Timestamp","java.lang.Boolean"];const headings={name:"Parameter name",labelEn:"English label",labelAr:"Arabic label",class:"Java type",default:"Default value",description:"Description",usedBy:"Used by"};const box=document.getElementById("dictTable");box.innerHTML=rows.length?'<div class="data-table-wrap"><table class="data-table"><thead><tr>'+["name","labelEn","labelAr","class","default","description","usedBy"].map(k=>`<th ${k==="labelAr"?'dir="rtl"':''}><button class="table-sort" onclick="dictSort='${k}';renderDictionaryTable()">${headings[k]}</button></th>`).join("")+'<th>Actions</th></tr></thead><tbody>'+rows.map(({r,i})=>`<tr>${["name","labelEn","labelAr"].map(k=>`<td ${k==="labelAr"?'dir="rtl"':''}><input aria-label="${headings[k]}" ${k==="labelAr"?'dir="rtl"':''} value="${escHtml(r[k]||"")}" style="${k==='name'&&dups.has(String(r.name||"").toLowerCase())?'background:#FECACA':''}" onchange="editDictionary(${i},'${k}',this.value)"></td>`).join("")}<td><select aria-label="Java type" onchange="editDictionary(${i},'class',this.value)">${classes.map(c=>`<option ${c===(r.class||classes[0])?'selected':''}>${c}</option>`).join("")}</select></td>${["default","description"].map(k=>`<td><input aria-label="${headings[k]}" value="${escHtml(r[k]||"")}" onchange="editDictionary(${i},'${k}',this.value)"></td>`).join("")}<td>${escHtml((dictionaryUsedBy[r.name]||[]).join(", "))}</td><td><button type="button" aria-label="Delete parameter ${escHtml(r.name||i+1)}" onclick="deleteDictionaryRow(${i})">Delete</button></td></tr>`).join("")+'</tbody></table></div>':'<div class="table-empty">No parameters yet. <button type="button" onclick="addDictionaryRow()">Add row</button></div>';updateDictionarySaveState();}
     function editDictionary(i,k,v){dictionaryRows[i][k]=v;if(k==="name")dictionaryRows[i].name=v;renderDictionaryTable();}
     function addDictionaryRow(){dictionaryRows.push({name:"",labelEn:"",labelAr:"",class:"java.lang.String",default:"",description:""});renderDictionaryTable();}
     function deleteDictionaryRow(i){dictionaryRows.splice(i,1);renderDictionaryTable();}
-    function discardDictionary(){dictionaryRows=Object.values(JSON.parse(JSON.stringify(savedDictionaryRows)));renderDictionaryTable();}
+    function discardDictionary(){dictionaryRows=Object.values(JSON.parse(JSON.stringify(savedDictionaryRows))).map((v,i)=>({name:Object.keys(savedDictionaryRows)[i],...v}));renderDictionaryTable();}
     function round5HistoryKey(){return String((activeReportIndex>=0&&loadedReports[activeReportIndex]&&loadedReports[activeReportIndex].config.reportName)||currentConfig.reportName||"active");}
     function round5Snapshot(){if(hasActiveReport){const key=round5HistoryKey();const stack=round5UndoStacks[key]||(round5UndoStacks[key]=[]);stack.push(JSON.parse(JSON.stringify(readConfigFromForm())));if(stack.length>round5HistoryLimit)stack.shift();round5RedoStacks[key]=[];}}
-    document.addEventListener("beforeinput",round5Snapshot,true);
     function round5Undo(){const key=round5HistoryKey(),stack=round5UndoStacks[key]||[],redo=round5RedoStacks[key]||(round5RedoStacks[key]=[]);if(!stack.length)return;redo.push(JSON.parse(JSON.stringify(readConfigFromForm())));currentConfig=stack.pop();loadConfigToForm(currentConfig);generateJrxml();}
     function round5Redo(){const key=round5HistoryKey(),stack=round5RedoStacks[key]||[],undo=round5UndoStacks[key]||(round5UndoStacks[key]=[]);if(!stack.length)return;undo.push(JSON.parse(JSON.stringify(readConfigFromForm())));currentConfig=stack.pop();loadConfigToForm(currentConfig);generateJrxml();}
     async function saveCurrentProject(){try{const project={name:document.getElementById("projectName").value||"project",reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||"",generatedJrxml:r.jrxml||"",lastAudit:r.audit||null,status:r.audit&&r.audit.passed?"audited":"generated",updatedAt:new Date().toISOString()})),parameterDictionary:JSON.parse(document.getElementById("paramsDictEditor").value||"{}"),settings:{targetJasperVersion:currentConfig.targetJasperVersion||"auto",languageDefaults:["L","A"]}};await round5Fetch("/api/project/save","POST",{project});showToast("Project saved","success");}catch(e){showToast(e.message,"error");}}
-    async function loadProjectList(){try{const d=await round5Fetch("/api/project/list");const names=(d.projects||[]).map(x=>x.name);const name=prompt("Project to load:\n"+names.join(", "));if(!name)return;const loaded=await round5Fetch("/api/project/load","POST",{name});const p=loaded.project;document.getElementById("projectName").value=p.name||name;loadedReports=(p.reports||[]).map(r=>({fileName:r.name,sourceJrxml:r.sourceJrxml||"",config:r.config||{},jrxml:r.generatedJrxml||"",audit:r.lastAudit||null,diff:null}));activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);document.getElementById("paramsDictEditor").value=JSON.stringify(p.parameterDictionary||{},null,2);showToast("Project loaded","success");}catch(e){showToast(e.message,"error");}}
+    async function loadProjectList(){try{const d=await round5Fetch("/api/project/list");const projects=d.projects||[];const chooser=document.getElementById("projectChooser");chooser.style.display="block";chooser.innerHTML='<strong>Load a project</strong><input id="projectSearch" type="search" placeholder="Search projects…" aria-label="Search projects" oninput="renderProjectChooser(window.round5Projects||[])"><div id="projectChoices"></div><button type="button" onclick="dismissProjectChooser()">Cancel</button>';window.round5Projects=projects;renderProjectChooser(projects);document.getElementById("projectSearch").focus();}catch(e){showToast(e.message,"error");}}
+    function dismissProjectChooser(){document.getElementById("projectChooser").style.display="none";}
+    function renderProjectChooser(projects){const q=(document.getElementById("projectSearch")?.value||"").toLowerCase();const box=document.getElementById("projectChoices");if(!box)return;const matches=projects.filter(p=>String(p.name||"").toLowerCase().includes(q));box.innerHTML=matches.map(p=>`<div class="audit-item"><div><strong>${escHtml(p.name||"Unnamed project")}</strong><div class="muted">Updated ${escHtml(p.updatedAt||"time unavailable")} · ${(p.reportCount??(p.reports||[]).length)} reports</div></div><button data-readonly-safe onclick="loadProjectAt(${window.round5Projects.indexOf(p)})">Load</button></div>`).join("")||'<div class="muted">No matching projects.</div>';}
+    function loadProjectAt(index){const p=(window.round5Projects||[])[index];if(p)loadNamedProject(p.name);}
+    async function loadNamedProject(name){try{const loaded=await round5Fetch("/api/project/load","POST",{name});const project=loaded.project;document.getElementById("projectName").value=project.name||name;loadedReports=(project.reports||[]).map(r=>({fileName:r.name,sourceJrxml:r.sourceJrxml||"",config:r.config||{},jrxml:r.generatedJrxml||"",audit:r.lastAudit||null,diff:null}));activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);document.getElementById("paramsDictEditor").value=JSON.stringify(project.parameterDictionary||{},null,2);document.getElementById("projectChooser").style.display="none";renderChosenReportsList();showToast("Project loaded","success");}catch(e){showToast(e.message,"error");}}
     async function queueCurrentReports(){try{await round5Fetch("/api/queue/add","POST",{deliveryMode:document.getElementById("queueDeliveryMode").value,reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||""}))});refreshQueue();}catch(e){showToast(e.message,"error");}}
-    async function openQueueItem(id){try{const d=await round5Fetch("/api/queue/item?id="+encodeURIComponent(id));const i=d.item||{};document.getElementById("queueDetail").textContent=JSON.stringify({config:i.report&&i.report.config,audit:i.audit,diff:i.diff,jrxml:i.jrxml},null,2);}catch(e){showToast(e.message,"error");}}
-    async function refreshQueue(){try{const d=await round5Fetch("/api/queue/status");const items=d.items||[];const waiting=items.find(i=>i.status==="compiled"&&i.message&&i.message.toLowerCase().includes("delivery"));const box=document.getElementById("queueOutput");box.innerHTML=(waiting?'<strong>Waiting for delivery</strong> — '+escHtml(waiting.name)+' <button onclick="skipQueueItem(\''+waiting.id+'\')">Skip</button><br>':'')+items.map(i=>`<div>${escHtml(i.name)} — ${escHtml(i.status)} — ${escHtml(i.message||"")} <button onclick="openQueueItem('${i.id}')">Details</button> ${["generated","compiled"].includes(i.status)?`<button onclick="markQueueDelivered('${i.id}')">Mark delivered</button>`:""}</div>`).join("")+(items.some(i=>i.status==="delivered")?'<button data-readonly-safe onclick="downloadQueueZip()">Download delivery ZIP</button>':"")+'<pre id="queueDetail" style="max-height:160px;overflow:auto"></pre>'||"Queue is empty.";}catch(e){}}
+    async function openQueueItem(id){const row=document.querySelector(`[data-queue-id="${CSS.escape(String(id))}"]`);if(!row)return;const panel=row.querySelector(".queue-details");if(!panel)return;panel.hidden=!panel.hidden;if(panel.hidden){openQueueDetails.delete(String(id));}else{openQueueDetails.add(String(id));panel.textContent="Loading details…";loadQueueItemDetails(id,panel);}try{localStorage.setItem("hmis-studio-open-queue-details",JSON.stringify([...openQueueDetails]));}catch(e){}}
+    async function loadQueueItemDetails(id,panel){try{const d=await round5Fetch("/api/queue/item?id="+encodeURIComponent(id));const i=d.item||{};panel.textContent=JSON.stringify({config:i.report&&i.report.config,audit:i.audit,diff:i.diff,jrxml:i.jrxml},null,2);}catch(e){panel.textContent=e.message||"Could not load queue details.";}}
+    async function retryQueueItem(id){try{await round5Fetch("/api/queue/retry","POST",{id});await refreshQueue();}catch(e){showToast(e.message,"error");}}
+    async function cancelQueueItem(id){try{await round5Fetch("/api/queue/cancel","POST",{id});await refreshQueue();}catch(e){showToast(e.message,"error");}}
+    async function refreshQueue(){try{const d=await round5Fetch("/api/queue/status");const items=d.items||[];const activeCount=items.filter(i=>!["delivered","skipped","cancelled"].includes(i.status)).length;const badge=document.getElementById("queueBadge");badge.textContent=String(activeCount);badge.style.display=activeCount?"inline-block":"none";badge.title=`${activeCount} active queue item${activeCount===1?"":"s"}`;const box=document.getElementById("queueOutput");box.innerHTML=items.length?items.map(i=>{const id=String(i.id);const status=String(i.status||"unknown");const terminal=["delivered","skipped","cancelled"].includes(status);const cls=status==="failed"?"fail":status==="delivered"?"pass":status==="skipped"||status==="cancelled"?"warn":"pass";const actions=[`<button type="button" data-qaction="details" data-qid="${escHtml(id)}">Details</button>`];if(status==="failed")actions.push(`<button type="button" data-qaction="retry" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Retry</button>`);if(!terminal)actions.push(`<button type="button" data-qaction="cancel" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Cancel</button>`);if(["generated","compiled"].includes(status)){actions.push(`<button type="button" data-qaction="delivered" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Mark delivered</button>`);actions.push(`<button type="button" data-qaction="skip" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Skip</button>`);}return `<div class="queue-row" data-queue-id="${escHtml(id)}"><div><strong>${escHtml(i.name||"Unnamed report")}</strong><div class="muted">${escHtml(i.message||"")}</div></div><div class="queue-row-actions"><span class="${cls}">${escHtml(status)}</span>${actions.join("")}</div><pre class="queue-details" ${openQueueDetails.has(id)?"":"hidden"}></pre></div>`;}).join(""):'<div class="muted">Queue is empty.</div>';if(items.some(i=>i.status==="delivered"))box.insertAdjacentHTML("beforeend",'<button data-readonly-safe onclick="downloadQueueZip()">Download delivery ZIP</button>');box.querySelectorAll("[data-qaction]").forEach(button=>button.addEventListener("click",()=>{const id=button.dataset.qid;switch(button.dataset.qaction){case"details":openQueueItem(id);break;case"retry":retryQueueItem(id);break;case"cancel":cancelQueueItem(id);break;case"delivered":markQueueDelivered(id);break;case"skip":skipQueueItem(id);break;}}));for(const id of openQueueDetails){const row=box.querySelector(`[data-queue-id="${CSS.escape(id)}"]`);const panel=row&&row.querySelector(".queue-details");if(panel)loadQueueItemDetails(id,panel);}}catch(e){}}
     async function downloadQueueZip(){try{const d=await round5Fetch("/api/queue/status");const files=[];for(const i of d.items||[]){if(i.status!=="delivered")continue;const detail=await round5Fetch("/api/queue/item?id="+encodeURIComponent(i.id));if(detail.item&&detail.item.jrxml)files.push({filename:(i.name||"report")+".jrxml",content:detail.item.jrxml});}if(!files.length)return;const z=await round5Fetch("/api/bundle-zip","POST",{files});const bytes=Uint8Array.from(atob(z.zipBase64),c=>c.charCodeAt(0));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));a.download="delivery.zip";a.click();}catch(e){showToast(e.message,"error");}}
     async function markQueueDelivered(id){try{await round5Fetch("/api/queue/mark-delivered","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
     async function skipQueueItem(id){try{await round5Fetch("/api/queue/skip","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
     async function importGlossaryCsv(ev){const file=ev.target.files&&ev.target.files[0];if(!file)return;try{const bytes=new Uint8Array(await file.arrayBuffer());let bin="";for(const b of bytes)bin+=String.fromCharCode(b);const d=await round5Fetch("/api/glossary/import","POST",{content:btoa(bin)});glossaryRows=d.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();showToast("Glossary CSV imported","success");}catch(e){showToast(e.message,"error");}finally{ev.target.value="";}}
-    async function saveGlossary(){const terms=glossaryRows;const d=await round5Fetch("/api/glossary","POST",{terms});glossaryRows=d.terms||terms;savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();return d;}
+    async function saveGlossary(){try{const terms=glossaryRows;const d=await round5Fetch("/api/glossary","POST",{terms});glossaryRows=d.terms||terms;savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();return d;}catch(e){showToast(e.message,"error");throw e;}}
     async function seedGlossary(){try{const d=await round5Fetch("/api/glossary/seed-from-catalog","POST",{});glossaryRows=d.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));renderGlossaryTable();}catch(e){showToast(e.message,"error");}}
     async function translateMissingLabels(){try{await saveGlossary();currentConfig.useGlossary=true;generateJrxml();}catch(e){showToast(e.message,"error");}}
-    async function saveParamsDictionary(){try{const dictionary={};dictionaryRows.forEach(r=>{if(r.name)dictionary[r.name]={labelEn:r.labelEn,labelAr:r.labelAr,class:r.class,default:r.default,description:r.description};});const d=await round5Fetch("/api/params-dict","POST",{dictionary,config:readConfigFromForm()});savedDictionaryRows=JSON.parse(JSON.stringify(dictionary));dictionaryRows=Object.values(dictionary);document.getElementById("paramsDictEditor").value=JSON.stringify(dictionary);dictionaryUsedBy=(await round5Fetch("/api/params-dict/used-by")).usedBy||{};renderDictionaryTable();if(d.config){currentConfig=d.config;loadConfigToForm(currentConfig);if(hasActiveReport)generateJrxml();}showToast("Dictionary saved and applied to the active report","success");}catch(e){showToast(e.message,"error");}}
+    async function saveParamsDictionary(){try{const dictionary={};dictionaryRows.forEach(r=>{if(r.name)dictionary[r.name]={labelEn:r.labelEn,labelAr:r.labelAr,class:r.class,default:r.default,description:r.description};});const d=await round5Fetch("/api/params-dict","POST",{dictionary,config:readConfigFromForm()});savedDictionaryRows=JSON.parse(JSON.stringify(dictionary));dictionaryRows=Object.entries(dictionary).map(([name,v])=>({name,...v}));document.getElementById("paramsDictEditor").value=JSON.stringify(dictionary);dictionaryUsedBy=(await round5Fetch("/api/params-dict/used-by")).usedBy||{};renderDictionaryTable();if(d.config){currentConfig=d.config;loadConfigToForm(currentConfig);if(hasActiveReport)generateJrxml();}showToast("Dictionary saved and applied to the active report","success");}catch(e){showToast(e.message,"error");}}
     async function loadVersionHistory(){try{const reportId=currentConfig.reportName||"active";const d=await round5Fetch("/api/project/history","POST",{reportId});const items=d.versions||[];const panel=document.getElementById("versionHistoryPanel");panel.innerHTML=items.map((x,i)=>`<div>${escHtml(x.timestamp)} — ${escHtml(x.note)} <button onclick="restoreVersion(${i})">Restore</button><button onclick="compareVersion(${i})">Compare</button></div>`).join("")||"No generated versions.";}catch(e){showToast(e.message,"error");}}
     async function restoreVersion(index){try{const reportId=currentConfig.reportName||"active";await round5Fetch("/api/project/push-undo","POST",{reportId,config:readConfigFromForm()});round5Snapshot();const r=await round5Fetch("/api/project/restore-version","POST",{reportId,index});latestJrxml=r.jrxml;document.getElementById("xmlOutput").textContent=latestJrxml;if(r.config){currentConfig=r.config;loadConfigToForm(currentConfig);if(r.audit)renderAudit(r.audit);}showToast(r.legacy?"JRXML restored; this legacy version has no saved config or audit":"Version restored with config and audit","success");}catch(e){showToast(e.message,"error");}}
     async function compareVersion(index){try{const reportId=currentConfig.reportName||"active";const diff=await round5Fetch("/api/project/compare-version","POST",{reportId,index,current:latestJrxml});renderDiff(diff);switchTab("diff");}catch(e){showToast(e.message,"error");}}
     async function logoutStudio(){try{await round5Fetch("/api/logout","POST",{});location.href="/";}catch(e){showToast(e.message,"error");}}
     function exportGlossary(){window.open("/api/glossary/export","_blank","noopener");}
-    async function applySelectedArchetype(){try{const id=document.getElementById("archetypeSelect").value;if(!id)return;const d=await round5Fetch("/api/archetype/apply","POST",{id,fields:currentConfig.fields||[],config:readConfigFromForm()});alert("Matched: "+JSON.stringify(d.matched)+"\nUnmatched: "+(d.unmatched||[]).join(", "));if(confirm("Apply matched archetype configuration?")){currentConfig=d.config;loadConfigToForm(currentConfig);generateJrxml();}}catch(e){showToast(e.message,"error");}}
+    async function applySelectedArchetype(){try{const id=document.getElementById("archetypeSelect").value;if(!id)return;const d=await round5Fetch("/api/archetype/apply","POST",{id,fields:currentConfig.fields||[],config:readConfigFromForm()});archetypeCandidate=d.config;const panel=document.getElementById("archetypeReview");panel.style.display="block";panel.innerHTML=`<strong>Review archetype matches</strong><div class="muted" style="margin:6px 0;">Matched: ${escHtml(JSON.stringify(d.matched||{}))}<br>Unmatched: ${escHtml((d.unmatched||[]).join(", ")||"None")}</div><button type="button" class="primary-btn" onclick="acceptArchetypeCandidate()">Apply matched configuration</button> <button type="button" onclick="dismissArchetypeCandidate()">Cancel</button>`;}catch(e){showToast(e.message,"error");}}
+    function acceptArchetypeCandidate(){if(!archetypeCandidate)return;currentConfig=archetypeCandidate;archetypeCandidate=null;loadConfigToForm(currentConfig);document.getElementById("archetypeReview").style.display="none";generateJrxml();}
+    function dismissArchetypeCandidate(){archetypeCandidate=null;document.getElementById("archetypeReview").style.display="none";}
     async function draftSqlFromDescription(){try{const d=await round5Fetch("/api/sql-draft","POST",{request:document.getElementById("ragRequest").value,groups:currentConfig.groups||[],fields:currentConfig.fields||[],parameters:currentConfig.parameters||[],schemaRows});document.getElementById("sqlDraftOutput").value=d.sql||"";document.getElementById("sqlAliases").textContent="Aliases: "+JSON.stringify(d.aliases||{});document.getElementById("sqlStatus").textContent=d.confidence+" "+(d.joinNotes||[]).join("; ")+" "+(d.findings||[]).map(x=>x.message).join(" ");}catch(e){showToast(e.message,"error");}}
     async function openPdfPreviewTab(){const lang=document.getElementById("pdfOpenLang").value;let el=document.getElementById("pdfPreview"+lang);if(!el.src){await generatePdfPreview();el=document.getElementById("pdfPreview"+lang);}if(el&&el.src){const bytes=Uint8Array.from(atob(el.src.split(",")[1]),c=>c.charCodeAt(0));window.open(URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),"_blank","noopener");}}
-    async function loadRound5Metadata(){try{const [a,p,g,rt,dict,used,fr]=await Promise.all([round5Fetch("/api/archetypes"),round5Fetch("/api/project/list"),round5Fetch("/api/glossary"),round5Fetch("/api/runtime"),round5Fetch("/api/params-dict"),round5Fetch("/api/params-dict/used-by"),round5Fetch("/api/fragments")]);round5HistoryLimit=Number(rt.historyLimit)||100;document.getElementById("archetypeSelect").innerHTML='<option value="">New from archetype…</option>'+(a.archetypes||[]).map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");glossaryRows=g.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));dictionaryRows=Object.entries(dict.dictionary||{}).map(([name,v])=>({name,...v}));savedDictionaryRows=JSON.parse(JSON.stringify(dict.dictionary||{}));dictionaryUsedBy=used.usedBy||{};document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows,null,2);document.getElementById("paramsDictEditor").value=JSON.stringify(dict.dictionary||{},null,2);document.getElementById("paramsUsedBy").textContent="Used by: "+JSON.stringify(dictionaryUsedBy);renderGlossaryTable();renderDictionaryTable();document.getElementById("fragmentStatus").innerHTML='<div>Folder: '+escHtml(fr.folder||"")+'</div>'+Object.entries(fr.raw||{}).map(([n,raw])=>`<details><summary>${escHtml(n)} — ${(fr.rejected||[]).some(x=>x.name===n)?"rejected":"loaded / inactive unless enabled"}</summary><pre>${escHtml(raw)}</pre></details>`).join("")+(fr.rejected||[]).map(x=>`<div class="audit-item">Rejected ${escHtml(x.name||"")}: ${escHtml(x.ruleId||x.reason||"")}</div>`).join("");const banner=document.getElementById("round5Banner");round5ReadOnly=Boolean(rt.readOnly);document.getElementById("logoutButton").style.display=rt.authRequired?"inline-block":"none";document.getElementById("runtimeStatus").textContent=`Queue: ${JSON.stringify(rt.queue||{})} · autosave ${rt.autosaveKey?"available":"not available"}`;if(rt.authRequired||rt.https||rt.readOnly){banner.textContent=rt.readOnly?"READ-ONLY MODE — writes are disabled.":(rt.https?"HTTPS enabled.":"Authenticated session.");banner.style.display="block";}const presets=[];for(const s of ["A4","A3"])for(const o of ["portrait","landscape"])for(const m of ["narrow","normal","wide"])presets.push(`${s}-${o}-${m}`);document.getElementById("pagePresetSelect").innerHTML='<option value="">Page preset (unchanged)</option>'+presets.map(x=>`<option value="${x}">${x}</option>`).join("");}catch(e){}}
+    async function loadRound5Metadata(){try{const [a,p,g,rt,dict,used,fr]=await Promise.all([round5Fetch("/api/archetypes"),round5Fetch("/api/project/list"),round5Fetch("/api/glossary"),round5Fetch("/api/runtime"),round5Fetch("/api/params-dict"),round5Fetch("/api/params-dict/used-by"),round5Fetch("/api/fragments")]);round5HistoryLimit=Number(rt.historyLimit)||100;document.getElementById("archetypeSelect").innerHTML='<option value="">New from archetype…</option>'+(a.archetypes||[]).map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");glossaryRows=g.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));dictionaryRows=Object.entries(dict.dictionary||{}).map(([name,v])=>({name,...v}));savedDictionaryRows=JSON.parse(JSON.stringify(dict.dictionary||{}));dictionaryUsedBy=used.usedBy||{};document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows,null,2);document.getElementById("paramsDictEditor").value=JSON.stringify(dict.dictionary||{},null,2);document.getElementById("paramsUsedBy").textContent="Used by: "+JSON.stringify(dictionaryUsedBy);renderGlossaryTable();renderDictionaryTable();updateDictionarySaveState();document.getElementById("fragmentStatus").innerHTML='<div>Folder: '+escHtml(fr.folder||"")+'</div>'+Object.entries(fr.raw||{}).map(([n,raw])=>`<details><summary>${escHtml(n)} — ${(fr.rejected||[]).some(x=>x.name===n)?"rejected":"loaded / inactive unless enabled"}</summary><pre>${escHtml(raw)}</pre></details>`).join("")+(fr.rejected||[]).map(x=>`<div class="audit-item">Rejected ${escHtml(x.name||"")}: ${escHtml(x.ruleId||x.reason||"")}</div>`).join("");const banner=document.getElementById("round5Banner");round5ReadOnly=Boolean(rt.readOnly);applyReadOnlyMode();document.getElementById("logoutButton").style.display=rt.authRequired?"inline-block":"none";document.getElementById("runtimeStatus").textContent=`Queue: ${JSON.stringify(rt.queue||{})} · autosave ${rt.autosaveKey?"available":"not available"}`;if(rt.authRequired||rt.https||rt.readOnly){banner.textContent=rt.readOnly?"READ-ONLY MODE — writes are disabled.":(rt.https?"HTTPS enabled.":"Authenticated session.");banner.style.display="block";}const presets=[];for(const s of ["A4","A3"])for(const o of ["portrait","landscape"])for(const m of ["narrow","normal","wide"])presets.push(`${s}-${o}-${m}`);document.getElementById("pagePresetSelect").innerHTML='<option value="">Page preset (unchanged)</option>'+presets.map(x=>`<option value="${x}">${x}</option>`).join("");}catch(e){}}
     document.getElementById("pagePresetSelect").addEventListener("change",e=>{if(e.target.value){currentConfig.pagePreset=e.target.value;markActiveAndSchedule();}});
     document.getElementById("excelFriendlyToggle").addEventListener("change",e=>{currentConfig.excelFriendly=e.target.checked;markActiveAndSchedule();});
     document.getElementById("kpiLayoutSelect").addEventListener("change",e=>{currentConfig.kpiLayout=e.target.value;markActiveAndSchedule();});
@@ -1828,9 +2112,13 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     document.getElementById("pdfPageSize").addEventListener("change",e=>{currentConfig.previewPageSize=e.target.value;markActiveAndSchedule();});
     setInterval(()=>{if(hasActiveReport&&!round5ReadOnly)round5Fetch("/api/project/autosave","POST",{workspace:{reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||"",generatedJrxml:r.jrxml||"",lastAudit:r.audit||null})),activeReportIndex}}).catch(()=>{});},30000);
     loadRound5Metadata();refreshQueue();
-    round5Fetch("/api/project/autosave/recover").then(d=>{if(d.autosave&&confirm("Recover unsaved workspace from "+d.autosave.updatedAt+"?")){loadedReports=((d.autosave.workspace||{}).reports||[]);activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);}}).catch(()=>{});
-    document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();round5Undo();}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){e.preventDefault();round5Redo();}});
+    round5Fetch("/api/project/autosave/recover").then(d=>{if(d.autosave){const banner=document.getElementById("recoveryBanner");banner.style.display="block";banner.innerHTML=`Unsaved workspace from ${escHtml(d.autosave.updatedAt||"a previous session")} ${round5ReadOnly?"":"<button type=\"button\" class=\"primary-btn\" onclick=\"recoverAutosave()\">Recover</button>"} <button type="button" onclick="dismissAutosave()">Dismiss</button>`;window.round5Autosave=d.autosave;}}).catch(()=>{});
+    function recoverAutosave(){if(round5ReadOnly){showToast("Recovery is disabled in read-only mode","warning");return;}const a=window.round5Autosave;if(!a)return;loadedReports=(a.workspace||{}).reports||[];activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);renderChosenReportsList();dismissAutosave();}
+    function dismissAutosave(){document.getElementById("recoveryBanner").style.display="none";window.round5Autosave=null;}
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(document.getElementById("workflowDrawer").classList.contains("open")){closeWorkflowDrawer();return;}document.getElementById("runtimePopover").style.display="none";}if((e.ctrlKey||e.metaKey)&&!e.altKey){const target=e.target;const editable=target&&(target.isContentEditable||/^(INPUT|TEXTAREA)$/.test(target.tagName));if(editable)return;const key=e.key.toLowerCase();if(key==="z"){e.preventDefault();e.shiftKey?round5Redo():round5Undo();}else if(key==="y"){e.preventDefault();round5Redo();}}});
+    window.addEventListener("resize",()=>{document.getElementById("mobileHeaderToggle").style.display=window.innerWidth<1024?"inline-flex":"none";if(window.innerWidth>=1024){document.body.classList.remove("mobile-menu-open");document.getElementById("mobileHeaderToggle").setAttribute("aria-expanded","false");}});
     document.addEventListener("keydown", e => {
+      if(e.key==="Escape"&&document.body.classList.contains("mobile-menu-open")){toggleMobileHeaderMenu();return;}
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && hasActiveReport) { e.preventDefault(); generateJrxml(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && latestJrxml) { e.preventDefault(); downloadJrxml(); }
     });
