@@ -96,8 +96,12 @@ class Phase2PreviewDbTests(unittest.TestCase):
         lines = kwargs["input"].splitlines()
         self.assertEqual(lines[0], "sample-rows")
         self.assertEqual(base64.b64decode(lines[4]).decode("utf-8"), "SELECT *\nFROM T WHERE ID=? AND D=?")
-        ordered = json.loads(lines[7])
-        self.assertEqual([x["value"] for x in ordered], ["7", "2026-01-01"])
+        ordered = [
+            (base64.b64decode(pair.split(":", 1)[0]).decode("utf-8"),
+             base64.b64decode(pair.split(":", 1)[1]).decode("utf-8"))
+            for pair in lines[7].split(",")
+        ]
+        self.assertEqual(ordered, [("java.lang.Long", "7"), ("java.util.Date", "2026-01-01")])
 
     def test_query_validation_rejects_direct_substitution_writes_and_non_oracle_urls(self):
         for sql in ("UPDATE T SET A=1", "DELETE FROM T", "SELECT $P!{raw} FROM T"):

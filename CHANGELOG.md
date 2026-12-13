@@ -1,20 +1,63 @@
 # HMIS JRXML Studio Changelog
 
-## Current plan — Section 1 fix engine
+## Bootstrap baseline — restored `hmis_jrxml_studio_5.py` tree
+
+- Added reconstructed bootstrap golden fixtures (`DEFAULT_CONFIG` output and a minimal parsed report) because the original `golden/` directory was unavailable. These fixtures are **NOT the user's original goldens** and cannot establish parity with the missing `hmis_jrxml_studio_5_1.py` tree.
+- Bootstrap golden status is reported separately from the user's original goldens; the original goldens were not run because they were not present.
+
+## Fix round 4 — Section 1: QueryHelper bind transport
+
+- Replaced the JSON eighth stdin line with ordered, comma-separated UTF-8 standard-Base64 `type:value` pairs; retained all eight protocol positions and the empty-line representation. Added a 64 KB guard and value-free Java conversion diagnostics with parameter position/class reporting, including `java.sql.Date` conversion.
+- Added the requested inert PreviewHelper compatibility note and regression coverage for eight-line ordering, quotes-brace/backslash/newline/comma/colon/Arabic round-trip, empty binds, oversized binds, and password exclusion from argv, env, logs, temporary files, and response.
+- Section 1 gates: focused Round 4 + Round 3 tests passed (22); `py_compile` passed; `pyflakes` passed; bootstrap goldens: pass. Full discovery ran 59 tests but remains blocked by the pre-existing `tests/test_studio.py` import of absent `hmis_jrxml_studio_4.py`. User's original goldens: NOT RUN. Java helper execution/compilation was not tested, per the Round 4 test-environment constraint.
+
+## Fix round 4 — Section 2: runtime detection and target warnings
+
+- Combined `find_ireport_home` results with existing search roots, selected the highest JasperReports engine JAR, reported discarded JARs, and exposed `jasperVersion`, `jasperJar`, and parsed `javaMajor` (including legacy `1.8.0_xxx` versions). Runtime detection now returns a new shallow mapping for cached results.
+- Added advisory target/runtime family warnings to compile, preview, `/api/runtime`, and audit target compatibility. Added `--java-home`; validated precedence is explicit CLI JDK, valid `JAVA_HOME`, then existing auto-detection. Runtime GET/POST handlers now copy runtime mappings and independently calculate `dbAllowed`/`jdbcJars`.
+- Section 2 tests include temporary fake JDKs/Jasper JARs, version parsing, two-server runtime response isolation, and audit/compile/preview warning propagation. Focused Section 1/2 + Round 3 + legacy target/preview suites passed (50 tests); full discovery ran 66 tests with one pre-existing import error (`hmis_jrxml_studio_4.py` absent); `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN. Windows registry discovery, live Jasper compilation, and actual JDBC/runtime compatibility were not exercised in this Linux sandbox.
+
+## Fix round 4 — Section 3: clean-report fixer no-op
+
+- `_fix_dejavu` now parses quoted XML attributes and compares their values to required font settings, preserving already-compliant tags exactly and rewriting only explicit font settings that differ. Tags with no explicit font declaration remain unchanged (inheritance); self-closing repair remains well-formed.
+- Added Round 4 tests for default-report byte-identical no-op, Arial repair, well-formed self-closing tags, and idempotence of the other fix IDs. Updated the prior self-closing regression input to contain an explicit incorrect font value.
+- Section 3 focused tests passed. Full discovery ran 69 tests with the same single pre-existing import error from absent `hmis_jrxml_studio_4.py`; `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN.
+
+## Fix round 4 — Section 4: small robustness items
+
+- Added a lazily built catalog consensus index keyed by uppercase column names, preserving the old result when classes conflict or any matching table omits a class. Reset/replacement is detected with the catalog object, and `guess_java_type` no longer rescans all columns on every lookup.
+- IPv4-mapped IPv6 addresses are normalized before `is_loopback_bind`; unknown and empty host values remain fail-closed. Runtime UI still requires both a detected driver and `dbAllowed`, with the existing muted blocked-state note. POST `/api/runtime` now returns the same database eligibility fields as GET.
+- Tests cover matching/conflicting/missing/absent catalog values and 100 lookups over a synthetic 120,000-column catalog in under 0.5 seconds, mapped IPv6, UI gates, and POST response eligibility.
+- Section 4 focused Round 3/4 tests passed (15). Full discovery ran 73 tests with only the inherited missing `hmis_jrxml_studio_4.py` import error; `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN.
+
+## Fix round 4 — Section 5: defaults and sample data
+
+- The restored defaults already use `System User` in `printedByExpr` and `make_as`; no personal-name output change was necessary. Re-ran `--golden-update` for the reconstructed bootstrap fixtures and then checked them successfully. They remain NOT the user's original goldens.
+- Moved the em-space note to `constants.py`, the conservative target-facts block to `jasper_compat.py`, and replaced the entry-point constants banner with a pointer. Documented why `ROW_NUM` remains a reserved built-in exemption: the generated default report audits successfully but declares no `$F{ROW_NUM}` field; inspection found no such field reference in the generator (it uses `V_GRP_ROW_NUM` or `REPORT_COUNT` expressions). This is current behavior, not a proven runtime defect.
+- Section 5 tests passed (3); `py_compile`, `pyflakes`, and bootstrap golden check passed. Full discovery remains blocked only by the inherited import error for absent `hmis_jrxml_studio_4.py`. User's original goldens: NOT RUN.
+
+## Round 3 — Sections 1–3 (restored `hmis_jrxml_studio_5.py` tree only)
+
+- Verified the existing shared-token type inference, catalog consensus, SQL code-span placeholder handling/bind-count check, and localhost/LAN database endpoint protections against `tests/test_studio_fix_round3.py`.
+- Completed the missing UI protection: Oracle/JDBC tools now require both an available driver and `dbAllowed`; a muted explanation appears when a driver exists but the current bind does not allow database tools.
+- Added a Round 3 regression test for the UI gate. All 17 tests in `test_studio_fix_round3.py` pass; `py_compile` and `pyflakes` pass. Full test discovery reports 54 tests run with one unrelated import error because `hmis_jrxml_studio_4.py` is absent.
+- Bootstrap goldens: pass. User's original goldens: NOT RUN (absent). This entry does not represent or modify the missing 5_1 tree.
+
+## Fix round 2 — Section 1 fix engine
 
 - Fixed `force_dejavu` rewriting for both `<font>` and `<style>` tags, preserving valid self-closing forms and using double-quoted attributes in repaired tags.
 - Made `declare_references` scan expression content and query parameters instead of the entire document, reuse shared built-in reference exclusions, insert parameters/fields in JRXML order, and skip fields absent from a parseable SELECT list with `skippedReasons`.
 - Added per-fix XML/audit verification with rollback support through `apply_fixes(..., verify=True)` and exposed verification reasons through `/api/fix`.
 - Corrected `add_nodata` to replace an existing non-`NoDataSection` mode and added Section 1 regression coverage. Section 1 gate: 30 tests passed; Java helpers remain runtime-dependent and untested here.
 
-## Current plan — Section 2 SQL parser
+## Fix round 2 — Section 2 SQL parser
 
 - Made top-level keyword matching tolerate arbitrary whitespace between keyword words.
 - Made ORDER BY parsing and synchronization use comment-stripped text with preserved offsets, including trailing line/block comments and semicolons.
 - Added positional ORDER BY mapping to parsed select-list fields and separated parameter type inference from numeric field-name inference (`candidate_id` remains a String parameter; `from_date` remains a Date).
 - Added Section 2 regression coverage. Section 2 gate: 32 tests passed.
 
-## Current plan — Section 3 audit, rules, and goldens
+## Fix round 2 — Section 3 audit, rules, and goldens
 
 - Implemented data-driven `regex_absent`, `regex_present`, and `attr_equals` evaluators with invalid-parameter failures reported as checks rather than exceptions.
 - Applied a consistent severity policy: only failed `error` checks flip `passed`; failed `warning` and `info` checks remain visible and contribute to audit totals.
@@ -22,7 +65,7 @@
 - Made missing or empty golden directories fail non-zero and made `--golden-update` create missing directories.
 - Added the `Arial` regex rule and a second committed golden case. Section 3 gate: 34 tests passed; both golden cases passed.
 
-## Current plan — Section 4 preview and database helpers
+## Fix round 2 — Section 4 preview and database helpers
 
 - Updated embedded and standalone PreviewHelper sources with JSON date/number parsing, CSV headers/delimiters, Jasper context font properties, declared-parameter coercion, optional HTML export, and neutral `missingGlyphs: null` metadata.
 - Added Python-side JDBC validation for SELECT/WITH-only Oracle URLs, rejected `$P!{...}` substitution, canonical ordered binds, base64 UTF-8 SQL protocol lines, and 400-style validation responses.
@@ -30,30 +73,37 @@
 - Added mocked subprocess tests for protocol ordering, bind behavior, validation, credential non-leakage, and helper source contracts. Section 4 gate: 37 tests passed.
 - Java helper compilation, JasperReports datasource behavior, and Oracle connectivity were not run in this environment, as required by the plan.
 
-## Current plan — Section 5 compatibility and small items
+## Fix round 2 — Section 5 compatibility and small items
 
 - Updated module usage text to describe the current Version 5 Phase 2.2+ application and generic `<this-file>` invocation.
 - Added resolved-path containment tests for Jasper home allowlists.
 - Changed HTTP runtime configuration to read/write only `server.jasper_home_override`; the module global remains a default for non-server callers.
 - Section 5 gate: 39 tests passed.
 
-## Current plan — Section 6 unused-local cleanup
+## Fix round 2 — Section 6 unused-local cleanup
 
 - Removed four unused local assignments from SQL linting, SQL parsing, request validation, and request error handling; behavior is unchanged.
 - Removed one unused test import. Section 6 gate: `py_compile`, all 39 unit tests, `pyflakes`, and both golden cases passed.
 
-## Current plan — Section 7 JDK and iReport auto-detection
+## Fix round 2 — Section 7 JDK and iReport auto-detection
 
 - Added standard-library discovery for a usable JDK and iReport/JasperReports JARs, including Windows registry entries and common installation locations.
 - Made `--jasper-home` optional and run environment configuration before CLI compilation/batch work or web-server startup. The full JDK requirement (`java` and `javac`) and runtime detection limits are documented in the README.
 - Added tests for JDK validation, nested iReport JAR discovery, environment configuration, and startup ordering. Actual Windows/iReport runtime detection remains unverified without a Windows machine and installation.
 - Section 7 gate: `py_compile`, all 43 unit tests, `pyflakes`, and both golden cases passed.
 
-## Current plan — Section 8 source modularization
+## Fix round 2 — Section 8 source modularization
 
 - Kept `hmis_jrxml_studio_5.py` as the executable and compatibility façade while extracting constants, defaults, built-in rules, JDK/iReport discovery, Jasper target profiles, Java helper sources, and the web UI template into the `hmis_jrxml_studio/` package.
 - Documented the new source layout and deployment requirement to keep the package next to the entry-point script. Existing CLI commands, import-level API, and tests remain compatible.
 - Section 8 gate: Python compilation, Python 3.8 grammar checks for all 9 application files, all 43 unit tests, `pyflakes`, and both golden cases passed.
+
+## Fix round 2 — Section 9 Windows Jasper classpath length
+
+- Added compact Java directory-wildcard classpaths for oversized Windows iReport installations, while preserving explicit paths in directories containing filtered JasperReports versions.
+- Applied the compact classpath to report compilation, preview helper compilation/execution, and database helper execution. Process-launch `OSError`s now return a clean runtime error instead of an uncaught server exception.
+- Added regression coverage for large classpath compaction and ensuring excluded Jasper JARs are not reintroduced.
+- Section 9 gate: Python compilation, Python 3.8 grammar checks, all 44 unit tests, `pyflakes`, and both golden cases passed. Live Windows/iReport preview should be retried on the target machine.
 
 ## Version 5 — Phase 1 quality gates
 
@@ -85,13 +135,26 @@ The compatibility evidence used was the [JasperReports 7.0.0 official change log
 - Restricted JDBC driver discovery to driver-looking JARs in the already allowlisted Jasper/JDBC runtime roots. The database UI is hidden unless a driver is detected, and missing Java/Jasper/JDBC prerequisites return a clean `runtime unavailable` result.
 - Added `tests/test_studio_v5_phase2_preview_db.py` covering runtime-unavailable behavior, declared Java classes, size/path limits, and credential non-leakage.
 
-## Known limitations / unverified assumptions
+## Known limitations
 
 - `build_jrxml` generates random UUIDs on each run. The golden checker canonicalizes only UUID attribute values before comparison; all other output remains compared and reported through a unified diff. This is necessary for deterministic regression checking without changing normal Spec v9 output.
-- Preview and database operations remain optional and cannot be compile/runtime-verified in this sandbox without JasperReports and an Oracle/JDBC driver JAR. The endpoints fail closed with `runtime unavailable` when those prerequisites are absent.
+- Java QueryHelper/PreviewHelper behavior (including Base64 bind decoding, date conversion, Jasper context behavior, helper compilation, and actual report filling) was not executed or compiled here. Python-side protocol construction and response handling are covered with mocked subprocess tests. Real JasperReports compilation/preview and Oracle connectivity were not verified because no JasperReports runtime or Oracle/JDBC driver was available.
 - HSCD multi-tenancy lint uses the bundled catalog when a table has an explicit `HSCD` column; if a deployment catalog does not expose that column, the lint cannot infer the tenant requirement and will not invent one.
 - The catalog-backed HSCD rule and SQL lint operate on the existing catalog structure; database-specific semantic validation remains outside the stdlib-only application.
+- `ROW_NUM` remains in `BUILTIN_FIELD_NAMES`, so audits exempt it, but the current generated default report declares no `<field name="ROW_NUM">` and generator inspection found no `$F{ROW_NUM}` expression. Whether legacy sample templates require that exemption is unresolved; no output behavior was changed.
+
+## Not started
+
+- Phase 3: projects, queue, glossary, and parameter editor.
+- Phase 4.
+- Phase 5: token, HTTPS, read-only mode, and audit log.
 
 ## Phase status
 
-Phase 1, Phase 2.1, and Phase 2.2 are complete and passing. Later phases were not started in this run.
+Round 3 Sections 1–3 and Round 4 Sections 1–6 are complete for the restored `hmis_jrxml_studio_5.py` tree; focused gates pass. Full discovery retains one inherited import error because `hmis_jrxml_studio_4.py` is absent. The missing `hmis_jrxml_studio_5_1.py` and original golden fixtures were not available; bootstrap-golden passes do not establish parity with them.
+
+## Fix round 4 — Section 6: documentation
+
+- Consolidated README verification guidance; documented `--java-home`, `--allow-db-over-lan`, runtime `dbAllowed`, the Base64 `type:value` bind line, `targetWarnings`, and Jasper/JDK runtime version metadata. Removed references to standalone `java/` source files absent from this delivered tree.
+- Renamed the inherited “Current plan” headings to “Fix round 2”, retained the Round 3 completion record, and added Round 4 Section 5/6 and Not started status notes. Added a regression test that every CLI option from `--help` appears in the README.
+- Section 6 regression passed, and the README now mentions every CLI flag from `--help`. Across all available tests, 76 tests passed; full discovery reports one inherited import error because `tests/test_studio.py` imports absent `hmis_jrxml_studio_4.py`. `py_compile`, `pyflakes`, and bootstrap golden check passed. User's original goldens: NOT RUN.

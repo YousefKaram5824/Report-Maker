@@ -13,6 +13,7 @@ import net.sf.jasperreports.engine.export.HtmlExporter;
 import net.sf.jasperreports.export.*;
 
 public class PreviewHelper {
+  // The net.sf.jasperreports.default.* entries in params are inert and retained for compatibility; context properties set before compile are effective.
   // Metadata uses "missingGlyphs":null when no real glyph check is available.
   private static Object coerce(String value, String className) throws Exception {
     if (className.equals("java.lang.String")) return value;
@@ -94,7 +95,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
-import java.util.regex.*;
 
 public class QueryHelper {
   private static String esc(String s) {
@@ -110,32 +110,52 @@ public class QueryHelper {
       default: return "java.lang.String";
     }
   }
-  private static List<String[]> parseBinds(String json) {
+  private static List<String[]> parseBinds(String line) {
     List<String[]> out=new ArrayList<String[]>();
-    if (json == null) return out;
-    Matcher m=Pattern.compile("\\{\\\"type\\\":\\\"(.*?)\\\",\\\"value\\\":\\\"(.*?)\\\"\\}").matcher(json);
-    while(m.find()) out.add(new String[]{m.group(1), m.group(2).replace("\\\\\"", "\\\"")});
+    if (line == null || line.isEmpty()) return out;
+    for (String pair : line.split(",", -1)) {
+      String[] parts=pair.split(":", 2);
+      if (parts.length != 2) throw new IllegalArgumentException("Malformed bind pair");
+      String type=new String(Base64.getDecoder().decode(parts[0]), StandardCharsets.UTF_8);
+      String value=new String(Base64.getDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+      out.add(new String[]{type, value});
+    }
     return out;
   }
   private static Object bindValue(String type, String value) throws Exception {
     if (type.equals("java.lang.Long")) return Long.valueOf(value);
     if (type.equals("java.lang.Integer")) return Integer.valueOf(value);
     if (type.equals("java.math.BigDecimal")) return new BigDecimal(value);
+    if (type.equals("java.sql.Date")) return java.sql.Date.valueOf(value);
     if (type.equals("java.sql.Timestamp")) {
       String pattern=value.length()==10 ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss";
       return new Timestamp(new SimpleDateFormat(pattern, Locale.ROOT).parse(value).getTime());
     }
     return value;
   }
-  private static void bind(PreparedStatement st, List<String[]> binds) throws Exception {
-    for (int i=0;i<binds.size();i++) st.setObject(i+1, bindValue(binds.get(i)[0], binds.get(i)[1]));
+  private static void bind(PreparedStatement st, List<String[]> binds) throws SQLException {
+    for (int i=0;i<binds.size();i++) {
+      String type=binds.get(i)[0];
+      try { st.setObject(i+1, bindValue(type, binds.get(i)[1])); }
+      catch (Exception ex) {
+        System.err.println("Parameter " + (i+1) + " of class " + type + " could not be converted (" + ex.getClass().getName() + ")");
+        throw new SQLException("Database parameter conversion failed");
+      }
+    }
   }
-  public static void main(String[] args) throws Exception {
+  public static void main(String[] args) {
+    try { run(); }
+    catch (Exception ex) {
+      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ")");
+      System.exit(2);
+    }
+  }
+  private static void run() throws Exception {
     BufferedReader r=new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
     String mode=r.readLine(), url=r.readLine(), user=r.readLine(), password=r.readLine();
-    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), testBindJson=r.readLine();
+    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), bindLine=r.readLine();
     String query=new String(Base64.getDecoder().decode(query64), StandardCharsets.UTF_8);
-    List<String[]> binds=parseBinds(testBindJson);
+    List<String[]> binds=parseBinds(bindLine);
     int limit=Integer.parseInt(limitLine == null || limitLine.isEmpty() ? "50" : limitLine);
     if (driver != null && !driver.isEmpty()) Class.forName(driver);
     try (Connection c=DriverManager.getConnection(url, user, password)) {

@@ -66,14 +66,25 @@ except ImportError:
 
 # Modular implementation components; public names stay available from this script.
 from hmis_jrxml_studio.constants import (
-    AMOUNT_SUFFIX_TOKENS, AMOUNT_TOKENS, AR_EXPR, CODE_SUFFIX_TOKENS,
-    DATE_SUFFIX_TOKENS, DATE_TYPE_TOKENS, EN_EXPR, FONT_ATTRS,
-    INTEGER_SUFFIX_TOKENS, INTEGER_TOKENS, MAX_REQUEST_BYTES, PAIR_GAP,
-    PALETTE, STYLE_FONT_ATTRS,
+    AMOUNT_SUFFIX_TOKENS,
+    AMOUNT_TOKENS,
+    AR_EXPR,
+    CODE_SUFFIX_TOKENS,
+    DATE_SUFFIX_TOKENS,
+    DATE_TYPE_TOKENS,
+    EN_EXPR,
+    FONT_ATTRS,
+    INTEGER_SUFFIX_TOKENS,
+    INTEGER_TOKENS,
+    MAX_REQUEST_BYTES,
+    PAIR_GAP,
+    PALETTE,
+    STYLE_FONT_ATTRS,
 )
 from hmis_jrxml_studio.config_defaults import DEFAULT_CONFIG, EMPTY_CONFIG
 from hmis_jrxml_studio.jasper_compat import (
-    JASPER_TARGETS as JASPER_TARGETS, jasper_target_profile,
+    JASPER_TARGETS as JASPER_TARGETS,
+    jasper_target_profile,
     normalize_target_jasper_version as normalize_target_jasper_version,
     target_jasper_adjustments,
 )
@@ -83,10 +94,13 @@ from hmis_jrxml_studio.runtime_detection import (
     _collect_jasper_jars as _collect_jasper_jars,
     _jdk8_sort_key as _jdk8_sort_key,
     _verify_jdk_dir as _verify_jdk_dir,
-    find_ireport_home, find_jdk8,
+    find_ireport_home,
+    find_jdk8,
 )
 from hmis_jrxml_studio.spec_rules import (
-    BUILTIN_FIELD_NAMES, BUILTIN_PARAMETER_NAMES, DEFAULT_SPEC_RULES,
+    BUILTIN_FIELD_NAMES,
+    BUILTIN_PARAMETER_NAMES,
+    DEFAULT_SPEC_RULES,
 )
 from hmis_jrxml_studio.web_ui import WEB_UI_HTML
 
@@ -100,12 +114,7 @@ _LEGACY_PACKAGE_EXPORTS = (
     _verify_jdk_dir,
 )
 
-# ==============================================================================
-# 1. DMS LIGHT MODE SPEC v9 CONSTANTS
-# ==============================================================================
-
-
-# Two em-spaces (U+2003) + one en-space (U+2002) ≈ 20 pt at 8.5 pt
+# DMS Light Mode Spec v9 constants are defined in hmis_jrxml_studio/constants.py.
 
 
 _INITIAL_HTML_CACHE = None
@@ -113,13 +122,36 @@ JASPER_HOME_OVERRIDE = ""
 PARAMS_DIR_OVERRIDE = str(Path(__file__).with_name("params").resolve())
 LOGGER = logging.getLogger("hmis_jrxml_studio")
 _DATABASE_CATALOG_CACHE = None
+_DATABASE_COLUMN_TYPE_INDEX = None
+_DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
 DATABASE_CATALOG_FILENAME = "hmis_database_catalog.json.gz"
 _RUNTIME_CACHE = {}
 
 
-def auto_configure_jasper_environment(explicit_jasper_home=None):
-    """Detect a JDK and iReport runtime, configure environment variables, and return paths."""
-    jdk_info = find_jdk8()
+def auto_configure_jasper_environment(
+    explicit_jasper_home=None, explicit_java_home=None
+):
+    """Configure Jasper paths, preferring an explicit JDK then valid JAVA_HOME."""
+    jdk_info = None
+    jdk_source = ""
+    for candidate, source in (
+        (explicit_java_home, "--java-home"),
+        (os.environ.get("JAVA_HOME"), "JAVA_HOME"),
+    ):
+        if not candidate:
+            continue
+        verified = _verify_jdk_dir(Path(candidate))
+        if verified:
+            jdk_info = {
+                "jdk_home": str(Path(candidate).resolve()),
+                "java": verified[0],
+                "javac": verified[1],
+            }
+            jdk_source = source
+            break
+    if not jdk_info:
+        jdk_info = find_jdk8()
+        jdk_source = "auto-detection"
     if jdk_info:
         jdk_home = jdk_info["jdk_home"]
         jdk_bin = str(Path(jdk_home) / "bin")
@@ -127,42 +159,76 @@ def auto_configure_jasper_environment(explicit_jasper_home=None):
         normalized_jdk_bin = os.path.normcase(os.path.abspath(jdk_bin))
         path_entries = os.environ.get("PATH", "").split(os.pathsep)
         remaining = [
-            entry for entry in path_entries
-            if os.path.normcase(os.path.abspath(entry or os.curdir)) != normalized_jdk_bin
+            entry
+            for entry in path_entries
+            if os.path.normcase(os.path.abspath(entry or os.curdir))
+            != normalized_jdk_bin
         ]
         os.environ["PATH"] = os.pathsep.join([jdk_bin] + remaining)
-        print("[OK] JDK detected: %s" % jdk_home)
+        print("[OK] JDK selected from %s: %s" % (jdk_source, jdk_home))
     else:
-        print("[WARN] No JDK with javac found. Install a JDK to enable preview/compilation.")
+        print(
+            "[WARN] No JDK with javac found. Install a JDK to enable preview/compilation."
+        )
 
     ireport_info = find_ireport_home(explicit_jasper_home)
     if ireport_info:
         os.environ["JASPER_HOME"] = ireport_info["jasper_home"]
-        print("[OK] iReport/Jasper runtime detected: %s (%s JARs)" % (ireport_info["jasper_home"], len(ireport_info["jars"])))
+        print(
+            "[OK] iReport/Jasper runtime detected: %s (%s JARs)"
+            % (ireport_info["jasper_home"], len(ireport_info["jars"]))
+        )
     else:
-        print("[WARN] iReport/JasperReports installation with jasperreports-*.jar not found.")
+        print(
+            "[WARN] iReport/JasperReports installation with jasperreports-*.jar not found."
+        )
     return {"jdk": jdk_info, "ireport": ireport_info}
-
-# Version-target facts are deliberately conservative.  The 7.0.0 release notes
-# verify the 6.x/7.x JRXML format break; no JasperReports JAR is installed in
-# this sandbox, so exact minor-version element/attribute differences remain
-# explicitly marked as unverified rather than guessed.
 
 
 def load_builtin_catalog() -> dict:
-    global _DATABASE_CATALOG_CACHE
+    global _DATABASE_CATALOG_CACHE, _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
     if _DATABASE_CATALOG_CACHE is not None:
         return _DATABASE_CATALOG_CACHE
     path = Path(__file__).with_name(DATABASE_CATALOG_FILENAME)
     if not path.exists():
         _DATABASE_CATALOG_CACHE = {"source": "", "tableCount": 0, "tables": {}}
+        _DATABASE_COLUMN_TYPE_INDEX = None
+        _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
         return _DATABASE_CATALOG_CACHE
     try:
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             _DATABASE_CATALOG_CACHE = json.load(stream)
     except (OSError, ValueError, json.JSONDecodeError):
         _DATABASE_CATALOG_CACHE = {"source": str(path), "tableCount": 0, "tables": {}}
+    _DATABASE_COLUMN_TYPE_INDEX = None
+    _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
     return _DATABASE_CATALOG_CACHE
+
+
+def _database_column_type_index() -> dict:
+    """Build a catalog consensus index once, retaining missing-class evidence."""
+    global _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
+    catalog = load_builtin_catalog()
+    if (
+        _DATABASE_COLUMN_TYPE_INDEX is not None
+        and _DATABASE_COLUMN_TYPE_INDEX_SOURCE is catalog
+    ):
+        return _DATABASE_COLUMN_TYPE_INDEX
+    index = {}
+    for table in catalog.get("tables", {}).values():
+        for column in table.get("columns", []):
+            name = str(column.get("name", "")).upper()
+            if not name:
+                continue
+            entry = index.setdefault(name, {"classes": set(), "missingClass": False})
+            java_class = column.get("javaClass")
+            if not isinstance(java_class, str) or not java_class.strip():
+                entry["missingClass"] = True
+            else:
+                entry["classes"].add(java_class.strip())
+    _DATABASE_COLUMN_TYPE_INDEX = index
+    _DATABASE_COLUMN_TYPE_INDEX_SOURCE = catalog
+    return index
 
 
 def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
@@ -172,16 +238,25 @@ def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
     for table_name, table in catalog.get("tables", {}).items():
         for col in table.get("columns", []):
             row = {
-                "OWNER": table.get("owner", ""), "OBJECT_TYPE": table.get("objectType", "TABLE"),
-                "TABLE_NAME": table_name, "TABLE_COMMENTS": table.get("comment", ""),
-                "COLUMN_NAME": col.get("name", ""), "COLUMN_COMMENTS": col.get("comment", ""),
-                "DATA_TYPE": col.get("dataType", ""), "JAVA_CLASS": col.get("javaClass", ""),
-                "DATA_LENGTH": col.get("length", ""), "DATA_PRECISION": col.get("precision", ""),
-                "DATA_SCALE": col.get("scale", ""), "NULLABLE": col.get("nullable", "")
+                "OWNER": table.get("owner", ""),
+                "OBJECT_TYPE": table.get("objectType", "TABLE"),
+                "TABLE_NAME": table_name,
+                "TABLE_COMMENTS": table.get("comment", ""),
+                "COLUMN_NAME": col.get("name", ""),
+                "COLUMN_COMMENTS": col.get("comment", ""),
+                "DATA_TYPE": col.get("dataType", ""),
+                "JAVA_CLASS": col.get("javaClass", ""),
+                "DATA_LENGTH": col.get("length", ""),
+                "DATA_PRECISION": col.get("precision", ""),
+                "DATA_SCALE": col.get("scale", ""),
+                "NULLABLE": col.get("nullable", ""),
             }
-            if not q or q in json.dumps(row, ensure_ascii=False).lower(): rows.append(row)
-            if len(rows) >= max(1, min(int(limit or 300), 20000)): return rows
+            if not q or q in json.dumps(row, ensure_ascii=False).lower():
+                rows.append(row)
+            if len(rows) >= max(1, min(int(limit or 300), 20000)):
+                return rows
     return rows
+
 
 def new_uuid() -> str:
     return str(uuid.uuid4())
@@ -210,7 +285,11 @@ def styled_escape_expr(expr: str) -> str:
 def guess_parameter_java_type(name: str) -> str:
     normalized = str(name or "").upper()
     tokens = set(re.findall(r"[A-Z0-9]+", normalized))
-    return "java.util.Date" if tokens & DATE_TYPE_TOKENS or normalized.endswith(("_DT", "_DATE")) else "java.lang.String"
+    return (
+        "java.util.Date"
+        if tokens & DATE_TYPE_TOKENS or normalized.endswith(("_DT", "_DATE"))
+        else "java.lang.String"
+    )
 
 
 def guess_java_type(oracle_col: str, catalog_lookup=None) -> str:
@@ -221,25 +300,22 @@ def guess_java_type(oracle_col: str, catalog_lookup=None) -> str:
         if isinstance(lookup, dict):
             value = lookup.get(name) or lookup.get(oracle_col)
             if not value:
-                value = next((value for key, value in lookup.items() if str(key).upper() == name), None)
-            if value: return value
+                value = next(
+                    (
+                        value
+                        for key, value in lookup.items()
+                        if str(key).upper() == name
+                    ),
+                    None,
+                )
+            if value:
+                return value
         elif isinstance(lookup, str):
             return lookup
 
-    classes = []
-    found_column = False
-    complete_catalog_types = True
-    for table in load_builtin_catalog().get("tables", {}).values():
-        for column in table.get("columns", []):
-            if str(column.get("name", "")).upper() == name:
-                found_column = True
-                java_class = column.get("javaClass")
-                if not isinstance(java_class, str) or not java_class.strip():
-                    complete_catalog_types = False
-                else:
-                    classes.append(java_class.strip())
-    if found_column and complete_catalog_types and classes and len(set(classes)) == 1:
-        return classes[0]
+    entry = _database_column_type_index().get(name)
+    if entry and not entry["missingClass"] and len(entry["classes"]) == 1:
+        return next(iter(entry["classes"]))
 
     tokens = set(re.findall(r"[A-Z0-9]+", name))
     identifier_parts = [part for part in name.split("_") if part]
@@ -252,7 +328,11 @@ def guess_java_type(oracle_col: str, catalog_lookup=None) -> str:
         return "java.math.BigDecimal"
     if last_token in INTEGER_SUFFIX_TOKENS:
         return "java.lang.Long"
-    if last_token in {"VISIT", "VISITS"} and identifier_parts and identifier_parts[0] in {"TOTAL", "NUM", "NO"}:
+    if (
+        last_token in {"VISIT", "VISITS"}
+        and identifier_parts
+        and identifier_parts[0] in {"TOTAL", "NUM", "NO"}
+    ):
         return "java.lang.Long"
     if tokens & AMOUNT_TOKENS:
         return "java.math.BigDecimal"
@@ -408,10 +488,22 @@ PARAM_ALIASES = {
     "icn": "icn",
     "p_fin_cat": "fin_cat",
     "fin_cat": "fin_cat",
-    "p_make_as": "make_as", "make_as": "make_as", "user_id": "make_as", "p_user_id": "make_as",
-    "p_drcd": "drcd", "drcd": "drcd", "doctor_code": "drcd", "p_doctor_code": "drcd",
-    "p_thdpcd": "thdpcd", "thdpcd": "thdpcd", "service_code": "thdpcd", "p_service_code": "thdpcd",
-    "p_patient_type": "patient_type", "patient_type": "patient_type", "pat_type": "patient_type", "p_pat_type": "patient_type",
+    "p_make_as": "make_as",
+    "make_as": "make_as",
+    "user_id": "make_as",
+    "p_user_id": "make_as",
+    "p_drcd": "drcd",
+    "drcd": "drcd",
+    "doctor_code": "drcd",
+    "p_doctor_code": "drcd",
+    "p_thdpcd": "thdpcd",
+    "thdpcd": "thdpcd",
+    "service_code": "thdpcd",
+    "p_service_code": "thdpcd",
+    "p_patient_type": "patient_type",
+    "patient_type": "patient_type",
+    "pat_type": "patient_type",
+    "p_pat_type": "patient_type",
 }
 
 
@@ -644,66 +736,121 @@ def apply_parameter_dictionary(config: dict, dictionary: dict) -> dict:
             default = str(entry.get("default", "") or "").strip()
             if default and default.upper() != "NULL":
                 cls = p.get("class", "java.lang.String")
-                if cls in ("java.util.Date", "java.sql.Date") and re.fullmatch(r"\d{4}-\d{2}-\d{2}", default):
+                if cls in ("java.util.Date", "java.sql.Date") and re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}", default
+                ):
                     p["defaultValueExpression"] = f'java.sql.Date.valueOf("{default}")'
-                elif cls in ("java.lang.Long", "java.lang.Integer", "java.lang.Double", "java.math.BigDecimal"):
+                elif cls in (
+                    "java.lang.Long",
+                    "java.lang.Integer",
+                    "java.lang.Double",
+                    "java.math.BigDecimal",
+                ):
                     p["defaultValueExpression"] = default
                 else:
-                    p["defaultValueExpression"] = '"' + default.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                    p["defaultValueExpression"] = (
+                        '"' + default.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                    )
     for filt in config.get("filters", []):
         key = canonical_parameter_name(filt.get("parameter", ""))
         if key in dictionary:
-            filt.update({"labelEn": dictionary[key]["labelEn"], "labelAr": dictionary[key]["labelAr"]})
+            filt.update(
+                {
+                    "labelEn": dictionary[key]["labelEn"],
+                    "labelAr": dictionary[key]["labelAr"],
+                }
+            )
     config["parameterDictionary"] = dictionary
     return config
 
 
 def strip_sql_comments_and_literals(sql: str) -> str:
     """Blank comments and single-quoted strings while preserving offsets."""
-    out=list(sql); i=0; n=len(sql); state="code"
-    while i<n:
-        if state=="code" and sql.startswith("--",i):
-            state="line"; out[i]=out[i+1]=" "; i+=2; continue
-        if state=="code" and sql.startswith("/*",i):
-            state="block"; out[i]=out[i+1]=" "; i+=2; continue
-        if state=="code" and sql[i]=="'": state="string"; out[i]=" "; i+=1; continue
-        if state=="line":
-            if sql[i] in "\r\n": state="code"
-            else: out[i]=" "
-            i+=1; continue
-        if state=="block":
-            if sql.startswith("*/",i): out[i]=out[i+1]=" "; i+=2; state="code"; continue
-            out[i]=" "; i+=1; continue
-        if state=="string":
-            if sql[i]=="'":
-                out[i]=" "
-                if i+1<n and sql[i+1]=="'": out[i+1]=" "; i+=2; continue
-                state="code"; i+=1; continue
-            out[i]=" "; i+=1; continue
-        i+=1
+    out = list(sql)
+    i = 0
+    n = len(sql)
+    state = "code"
+    while i < n:
+        if state == "code" and sql.startswith("--", i):
+            state = "line"
+            out[i] = out[i + 1] = " "
+            i += 2
+            continue
+        if state == "code" and sql.startswith("/*", i):
+            state = "block"
+            out[i] = out[i + 1] = " "
+            i += 2
+            continue
+        if state == "code" and sql[i] == "'":
+            state = "string"
+            out[i] = " "
+            i += 1
+            continue
+        if state == "line":
+            if sql[i] in "\r\n":
+                state = "code"
+            else:
+                out[i] = " "
+            i += 1
+            continue
+        if state == "block":
+            if sql.startswith("*/", i):
+                out[i] = out[i + 1] = " "
+                i += 2
+                state = "code"
+                continue
+            out[i] = " "
+            i += 1
+            continue
+        if state == "string":
+            if sql[i] == "'":
+                out[i] = " "
+                if i + 1 < n and sql[i + 1] == "'":
+                    out[i + 1] = " "
+                    i += 2
+                    continue
+                state = "code"
+                i += 1
+                continue
+            out[i] = " "
+            i += 1
+            continue
+        i += 1
     return "".join(out)
 
 
 def find_top_level_keyword(sql: str, keyword: str, start: int = 0) -> int:
-    clean=strip_sql_comments_and_literals(sql); depth=0
-    words=[re.escape(word) for word in keyword.split()]
-    pattern=re.compile(r"\b"+r"\s+".join(words)+r"\b",re.I)
-    for m in pattern.finditer(clean,start):
-        depth=0
-        for ch in clean[start:m.start()]:
-            if ch=="(": depth+=1
-            elif ch==")": depth=max(0,depth-1)
-        if depth==0: return m.start()
+    clean = strip_sql_comments_and_literals(sql)
+    depth = 0
+    words = [re.escape(word) for word in keyword.split()]
+    pattern = re.compile(r"\b" + r"\s+".join(words) + r"\b", re.I)
+    for m in pattern.finditer(clean, start):
+        depth = 0
+        for ch in clean[start : m.start()]:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth = max(0, depth - 1)
+        if depth == 0:
+            return m.start()
     return -1
 
 
 def split_top_level(text: str, sep: str = ",") -> list:
-    clean=strip_sql_comments_and_literals(text); parts=[]; last=0; depth=0
-    for i,ch in enumerate(clean):
-        if ch=="(": depth+=1
-        elif ch==")": depth=max(0,depth-1)
-        elif ch==sep and depth==0: parts.append(text[last:i].strip()); last=i+1
-    parts.append(text[last:].strip()); return [x for x in parts if x]
+    clean = strip_sql_comments_and_literals(text)
+    parts = []
+    last = 0
+    depth = 0
+    for i, ch in enumerate(clean):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == sep and depth == 0:
+            parts.append(text[last:i].strip())
+            last = i + 1
+    parts.append(text[last:].strip())
+    return [x for x in parts if x]
 
 
 def sync_query_order_by(sql: str, groups: list) -> tuple:
@@ -737,7 +884,8 @@ def sync_query_order_by(sql: str, groups: list) -> tuple:
         boundaries = [len(tail)]
         for marker in ("--", "/*", ";"):
             found = tail.find(marker)
-            if found >= 0: boundaries.append(found)
+            if found >= 0:
+                boundaries.append(found)
         insert_at = body_start + min(boundaries)
         suffix = sql[insert_at:]
         base = sql[:insert_at].rstrip()
@@ -754,44 +902,126 @@ def sync_query_order_by(sql: str, groups: list) -> tuple:
 
 
 def lint_oracle_sql(sql: str, groups=None, fields=None, parameters=None) -> list:
-    findings=[]; clean=strip_sql_comments_and_literals(sql)
-    def add(code,message,severity="warning",line=None,field=None):
-        item={"severity":severity,"code":code,"message":message}
-        if line is not None: item["line"]=line
-        if field is not None: item["field"]=field
+    findings = []
+    clean = strip_sql_comments_and_literals(sql)
+
+    def add(code, message, severity="warning", line=None, field=None):
+        item = {"severity": severity, "code": code, "message": message}
+        if line is not None:
+            item["line"] = line
+        if field is not None:
+            item["field"] = field
         findings.append(item)
-    if re.search(r"\bSELECT\s+\*",clean,re.I): add("SELECT_STAR","SELECT * reduces explicit schema control; list required columns.")
-    if re.search(r"\bWHERE\b[^;]*(?:TRUNC|TO_CHAR|UPPER)\s*\(\s*[A-Za-z_][\w$.]*",clean,re.I|re.S): add("FUNCTION_ON_INDEXED_COLUMN","Function wrapping a WHERE column may prevent index use.")
-    if re.search(r"\b[A-Za-z_][\w$.]*(?:DATE|DT)\b\s*(?:=|<|>|<=|>=)\s*'",sql,re.I): add("IMPLICIT_DATE_CONVERSION","Date comparison uses a quoted string and may rely on implicit conversion.")
+
+    if re.search(r"\bSELECT\s+\*", clean, re.I):
+        add(
+            "SELECT_STAR",
+            "SELECT * reduces explicit schema control; list required columns.",
+        )
+    if re.search(
+        r"\bWHERE\b[^;]*(?:TRUNC|TO_CHAR|UPPER)\s*\(\s*[A-Za-z_][\w$.]*",
+        clean,
+        re.I | re.S,
+    ):
+        add(
+            "FUNCTION_ON_INDEXED_COLUMN",
+            "Function wrapping a WHERE column may prevent index use.",
+        )
+    if re.search(r"\b[A-Za-z_][\w$.]*(?:DATE|DT)\b\s*(?:=|<|>|<=|>=)\s*'", sql, re.I):
+        add(
+            "IMPLICIT_DATE_CONVERSION",
+            "Date comparison uses a quoted string and may rely on implicit conversion.",
+        )
     # Catalog-backed alias check. Only flag tables known to contain HSCD and only when a WHERE exists.
-    tables=load_builtin_catalog().get("tables",{}); aliases=[]
-    fm=find_top_level_keyword(clean,"FROM")
-    if fm>=0:
-        fragment=clean[fm:find_top_level_keyword(clean,"WHERE",fm) if find_top_level_keyword(clean,"WHERE",fm)>=0 else len(clean)]
-        for table,alias in re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?",fragment,re.I):
-            tn=table.split('.')[-1].upper(); al=(alias or tn).upper(); cols={str(c.get('name','')).upper() for c in tables.get(tn,{}).get('columns',[])}
-            if 'HSCD' in cols: aliases.append(al)
-    where=clean[find_top_level_keyword(clean,"WHERE"):] if find_top_level_keyword(clean,"WHERE")>=0 else ''
+    tables = load_builtin_catalog().get("tables", {})
+    aliases = []
+    fm = find_top_level_keyword(clean, "FROM")
+    if fm >= 0:
+        fragment = clean[
+            fm : (
+                find_top_level_keyword(clean, "WHERE", fm)
+                if find_top_level_keyword(clean, "WHERE", fm) >= 0
+                else len(clean)
+            )
+        ]
+        for table, alias in re.findall(
+            r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?",
+            fragment,
+            re.I,
+        ):
+            tn = table.split(".")[-1].upper()
+            al = (alias or tn).upper()
+            cols = {
+                str(c.get("name", "")).upper()
+                for c in tables.get(tn, {}).get("columns", [])
+            }
+            if "HSCD" in cols:
+                aliases.append(al)
+    where = (
+        clean[find_top_level_keyword(clean, "WHERE") :]
+        if find_top_level_keyword(clean, "WHERE") >= 0
+        else ""
+    )
     for al in aliases:
-        if not re.search(r'\b'+re.escape(al)+r'\s*\.\s*HSCD\s*=|\bHSCD\s*=|\$P\{hscd\}',where,re.I): add("MISSING_HSCD_FILTER",f"Table alias {al} has an HSCD column but no HSCD = $P{{hscd}} predicate.")
-    if re.search(r"\(\s*SELECT\b",clean,re.I): add("SCALAR_SUBQUERY","Scalar subquery detected; evaluate replacing it with a LEFT JOIN.")
-    parsed_order=parse_oracle_sql(sql).get("orderBy",[]); group_order=[g.get('codeField','') for g in (groups or []) if g.get('codeField')]
-    if group_order and [x.upper() for x in parsed_order[:len(group_order)]] != [x.upper() for x in group_order]: add("GROUP_ORDER_MISMATCH","Group order differs from ORDER BY order.")
+        if not re.search(
+            r"\b" + re.escape(al) + r"\s*\.\s*HSCD\s*=|\bHSCD\s*=|\$P\{hscd\}",
+            where,
+            re.I,
+        ):
+            add(
+                "MISSING_HSCD_FILTER",
+                f"Table alias {al} has an HSCD column but no HSCD = $P{{hscd}} predicate.",
+            )
+    if re.search(r"\(\s*SELECT\b", clean, re.I):
+        add(
+            "SCALAR_SUBQUERY",
+            "Scalar subquery detected; evaluate replacing it with a LEFT JOIN.",
+        )
+    parsed_order = parse_oracle_sql(sql).get("orderBy", [])
+    group_order = [g.get("codeField", "") for g in (groups or []) if g.get("codeField")]
+    if group_order and [x.upper() for x in parsed_order[: len(group_order)]] != [
+        x.upper() for x in group_order
+    ]:
+        add("GROUP_ORDER_MISMATCH", "Group order differs from ORDER BY order.")
     elif group_order:
         pass
     if groups:
         for g in groups:
-            field=g.get('codeField')
-            if field and field.upper() not in {x.upper() for x in parsed_order}: add("MISSING_ORDER_BY",f"Group field {field} is missing from ORDER BY.",field=field)
-    param_refs={canonical_parameter_name(x) for x in re.findall(r'\$P!?\{([^}]+)\}',sql)}
-    declared={canonical_parameter_name(x.get('name')) for x in (parameters or []) if isinstance(x,dict) and x.get('name')}
-    if isinstance(fields,dict): declared={canonical_parameter_name(x) for x in fields.get('parameters',[])}
-    unused=declared-param_refs
-    for p in sorted(unused): add("UNUSED_DECLARED_PARAM",f"Declared parameter {p} is not referenced.","info")
-    for p in sorted(param_refs-declared-{"lang","hscd"}): add("UNDECLARED_PARAM",f"Parameter {p} is referenced but not declared.")
-    declared_fields=_field_names(fields if isinstance(fields,list) else [])
+            field = g.get("codeField")
+            if field and field.upper() not in {x.upper() for x in parsed_order}:
+                add(
+                    "MISSING_ORDER_BY",
+                    f"Group field {field} is missing from ORDER BY.",
+                    field=field,
+                )
+    param_refs = {
+        canonical_parameter_name(x) for x in re.findall(r"\$P!?\{([^}]+)\}", sql)
+    }
+    declared = {
+        canonical_parameter_name(x.get("name"))
+        for x in (parameters or [])
+        if isinstance(x, dict) and x.get("name")
+    }
+    if isinstance(fields, dict):
+        declared = {canonical_parameter_name(x) for x in fields.get("parameters", [])}
+    unused = declared - param_refs
+    for p in sorted(unused):
+        add(
+            "UNUSED_DECLARED_PARAM",
+            f"Declared parameter {p} is not referenced.",
+            "info",
+        )
+    for p in sorted(param_refs - declared - {"lang", "hscd"}):
+        add("UNDECLARED_PARAM", f"Parameter {p} is referenced but not declared.")
+    declared_fields = _field_names(fields if isinstance(fields, list) else [])
     for field in sorted(declared_fields):
-        if field.endswith("_L") and field[:-2]+"_A" not in declared_fields: add("MISSING_ARABIC_TWIN",f"Displayed bilingual field {field} has no {field[:-2]}_A twin.","info",field)
+        if field.endswith("_L") and field[:-2] + "_A" not in declared_fields:
+            add(
+                "MISSING_ARABIC_TWIN",
+                f"Displayed bilingual field {field} has no {field[:-2]}_A twin.",
+                "info",
+                field,
+            )
     return findings
 
 
@@ -826,56 +1056,230 @@ def structural_diff(before: str, after: str) -> dict:
 
 
 def detect_jasper_runtime(jasper_home: str = "") -> dict:
-    roots = [jasper_home, os.environ.get("JASPER_HOME", ""), r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
+    detected_home = find_ireport_home(jasper_home or JASPER_HOME_OVERRIDE)
+    roots = [
+        jasper_home,
+        os.environ.get("JASPER_HOME", ""),
+        os.environ.get("IREPORT_HOME", ""),
+        r"C:\Program Files\Jaspersoft",
+        "/opt/jasperreports",
+    ]
+    if detected_home:
+        roots.append(detected_home.get("jasper_home", ""))
     roots += [str(Path(r) / "ireport" / "modules" / "ext") for r in list(roots) if r]
-    key_parts=[]
+    javac = shutil.which("javac")
+    java = shutil.which("java")
+    key_parts = []
     for root in roots:
         if root and os.path.isdir(root):
-            try: key_parts.append((root, int(Path(root).stat().st_mtime)))
-            except OSError: pass
-    key=(jasper_home, tuple(key_parts))
-    cached=_RUNTIME_CACHE.get(key)
-    if cached and time.time()-cached[0] < 60: return cached[1]
-    candidates=[]
+            try:
+                key_parts.append((root, int(Path(root).stat().st_mtime)))
+            except OSError:
+                pass
+    key = (
+        jasper_home,
+        os.environ.get("JASPER_HOME", ""),
+        os.environ.get("IREPORT_HOME", ""),
+        javac,
+        java,
+        tuple(key_parts),
+    )
+    cached = _RUNTIME_CACHE.get(key)
+    if cached and time.time() - cached[0] < 60:
+        return dict(cached[1])
+    candidates = list(detected_home.get("jars", [])) if detected_home else []
     for root in roots:
-        if root and os.path.isdir(root): candidates.extend(str(p) for p in Path(root).rglob("*.jar"))
-    jasper_jars=[x for x in candidates if Path(x).name.lower().startswith("jasperreports") and Path(x).suffix.lower()==".jar"]
-    warnings=[]
-    if len(jasper_jars)>1:
-        def ver(path): return tuple(int(x) if x.isdigit() else 0 for x in re.findall(r"\d+",Path(path).stem))
-        keep=max(jasper_jars,key=ver); warnings.append("Ignored JasperReports JARs: " + ", ".join(x for x in jasper_jars if x != keep)); candidates=[x for x in candidates if x not in jasper_jars or x == keep]
+        if root and os.path.isdir(root):
+            candidates.extend(str(p) for p in Path(root).rglob("*.jar"))
+    candidates = list(dict.fromkeys(candidates))
+    jasper_jars = [
+        x
+        for x in candidates
+        if Path(x).name.lower().startswith("jasperreports")
+        and Path(x).suffix.lower() == ".jar"
+    ]
+    warnings = []
+    jasper_jar = None
+    jasper_version = None
+    if len(jasper_jars) > 1:
+
+        def ver(path):
+            match = re.search(r"jasperreports-(\d+(?:\.\d+)*)", Path(path).name, re.I)
+            return tuple(int(x) for x in match.group(1).split(".")) if match else (0,)
+
+        jasper_jar = max(jasper_jars, key=ver)
+        warnings.append(
+            "Ignored JasperReports JARs: "
+            + ", ".join(x for x in jasper_jars if x != jasper_jar)
+        )
+        candidates = [x for x in candidates if x not in jasper_jars or x == jasper_jar]
+    elif jasper_jars:
+        jasper_jar = jasper_jars[0]
+    if jasper_jar:
+        match = re.search(r"jasperreports-(\d+(?:\.\d+)*)", Path(jasper_jar).name, re.I)
+        jasper_version = match.group(1) if match else None
     jars = sorted(set(candidates))
-    result={"javac":shutil.which("javac"),"java":shutil.which("java"),"jars":jars,"classpath":_build_jasper_classpath(jars),"warnings":warnings,"available":bool(shutil.which("javac") and shutil.which("java") and candidates)}
-    _RUNTIME_CACHE[key]=(time.time(),result); return result
+    java_major = None
+    if javac:
+        try:
+            version_result = subprocess.run(
+                [javac, "-version"], capture_output=True, text=True, timeout=5
+            )
+            version_text = (
+                (version_result.stderr or "") + " " + (version_result.stdout or "")
+            )
+            match = re.search(r"(?:javac\s+)?(?:1\.)?(\d+)", version_text)
+            if version_result.returncode == 0 and match:
+                java_major = int(match.group(1))
+        except (OSError, subprocess.SubprocessError):
+            pass
+    result = {
+        "javac": javac,
+        "java": java,
+        "jars": jars,
+        "classpath": _build_jasper_classpath(jars),
+        "warnings": warnings,
+        "available": bool(javac and java and candidates),
+        "jasperVersion": jasper_version,
+        "jasperJar": jasper_jar,
+        "javaMajor": java_major,
+    }
+    _RUNTIME_CACHE[key] = (time.time(), result)
+    return dict(result)
 
 
-def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "") -> dict:
+def check_target_against_runtime(target, runtime) -> list:
+    """Return advisory-only warnings for a target/runtime family mismatch."""
+    profile = jasper_target_profile(target)
+    version = (runtime or {}).get("jasperVersion")
+    java_major = (runtime or {}).get("javaMajor")
+    warnings = []
+    match = re.match(r"(\d+)", str(version or ""))
+    runtime_major = int(match.group(1)) if match else None
+    target_major = (
+        int(profile["family"].split(".", 1)[0])
+        if profile["family"] in ("6.x", "7.x")
+        else None
+    )
+    if (
+        runtime_major is not None
+        and target_major is not None
+        and runtime_major != target_major
+    ):
+        if runtime_major < target_major:
+            warnings.append(
+                "Detected JasperReports %s runtime is older than target %s; target-specific compilation may not be supported."
+                % (version, profile["target"])
+            )
+        elif runtime_major >= 7 and target_major <= 6:
+            warnings.append(
+                "Detected JasperReports %s runtime may not load legacy %s JRXML without Studio conversion."
+                % (version, profile["target"])
+            )
+    if profile["family"] == "7.x" and java_major is not None:
+        warnings.append(
+            "Verify the Java requirement of the detected JasperReports version."
+        )
+    return warnings
+
+
+def compile_jrxml_to_jasper(
+    xml_text: str, jasper_home: str = "", target_jasper_version="auto"
+) -> dict:
     """Compile JRXML through JasperReports when javac/java and local JARs are available."""
-    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
+    runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
+    target_warnings = check_target_against_runtime(target_jasper_version, runtime)
     if not runtime.get("available"):
-        return {"ok": False, "error": "JasperReports runtime unavailable: javac and JasperReports JARs are required.", "runtime": runtime}
+        return {
+            "ok": False,
+            "error": "JasperReports runtime unavailable: javac and JasperReports JARs are required.",
+            "runtime": runtime,
+            "targetWarnings": target_warnings,
+        }
     cp = runtime.get("classpath") or _build_jasper_classpath(runtime["jars"])
     helper = "import net.sf.jasperreports.engine.JasperCompileManager; public class CompileHelper { public static void main(String[] a) throws Exception { JasperCompileManager.compileReportToFile(a[0], a[1]); } }"
     with tempfile.TemporaryDirectory() as td:
-        src = Path(td) / "report.jrxml"; out = Path(td) / "report.jasper"; java = Path(td) / "CompileHelper.java"
-        src.write_text(xml_text, encoding="utf-8"); java.write_text(helper, encoding="utf-8")
+        src = Path(td) / "report.jrxml"
+        out = Path(td) / "report.jasper"
+        java = Path(td) / "CompileHelper.java"
+        src.write_text(xml_text, encoding="utf-8")
+        java.write_text(helper, encoding="utf-8")
         try:
-            javac = subprocess.run([runtime["javac"], "-cp", cp, str(java)], capture_output=True, text=True, timeout=120)
+            javac = subprocess.run(
+                [runtime["javac"], "-cp", cp, str(java)],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
         except subprocess.TimeoutExpired:
-            return {"ok": False, "stage": "javac", "error": "timed out", "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "javac",
+                "error": "timed out",
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         except OSError as exc:
-            return {"ok": False, "stage": "javac", "error": "unable to start javac: %s" % exc, "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "javac",
+                "error": "unable to start javac: %s" % exc,
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         if javac.returncode != 0:
-            return {"ok": False, "stage": "javac", "error": javac.stderr or javac.stdout, "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "javac",
+                "error": javac.stderr or javac.stdout,
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         try:
-            run = subprocess.run([runtime.get("java") or shutil.which("java") or "java", "-cp", os.pathsep.join([td, cp]), "CompileHelper", str(src), str(out)], capture_output=True, text=True, timeout=120)
+            run = subprocess.run(
+                [
+                    runtime.get("java") or shutil.which("java") or "java",
+                    "-cp",
+                    os.pathsep.join([td, cp]),
+                    "CompileHelper",
+                    str(src),
+                    str(out),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
         except subprocess.TimeoutExpired:
-            return {"ok": False, "stage": "jasper-compile", "error": "timed out", "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "jasper-compile",
+                "error": "timed out",
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         except OSError as exc:
-            return {"ok": False, "stage": "jasper-compile", "error": "unable to start Java: %s" % exc, "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "jasper-compile",
+                "error": "unable to start Java: %s" % exc,
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         if run.returncode != 0:
-            return {"ok": False, "stage": "jasper-compile", "error": run.stderr or run.stdout, "runtime": runtime}
-        return {"ok": True, "jasperBase64": base64.b64encode(out.read_bytes()).decode("ascii"), "size": out.stat().st_size, "runtime": runtime}
+            return {
+                "ok": False,
+                "stage": "jasper-compile",
+                "error": run.stderr or run.stdout,
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
+        return {
+            "ok": True,
+            "jasperBase64": base64.b64encode(out.read_bytes()).decode("ascii"),
+            "size": out.stat().st_size,
+            "runtime": runtime,
+            "targetWarnings": target_warnings,
+        }
 
 
 PREVIEW_MAX_BYTES = 2 * 1024 * 1024
@@ -900,7 +1304,14 @@ def _xml_root(xml_text: str):
 
 def _declared_field_specs(xml_text: str) -> list:
     root = _xml_root(xml_text)
-    return [{"name": f.attrib.get("name", ""), "class": f.attrib.get("class", "java.lang.String")} for f in root.findall("field") if f.attrib.get("name")]
+    return [
+        {
+            "name": f.attrib.get("name", ""),
+            "class": f.attrib.get("class", "java.lang.String"),
+        }
+        for f in root.findall("field")
+        if f.attrib.get("name")
+    ]
 
 
 def _sample_value(name: str, java_class: str, row: int, glossary=None):
@@ -914,88 +1325,235 @@ def _sample_value(name: str, java_class: str, row: int, glossary=None):
     if upper.endswith("_L"):
         return "%s %d" % (upper[:-2].replace("_", " ").title(), row)
     cls = (java_class or "").lower()
-    if "boolean" in cls: return row % 2 == 0
-    if any(x in cls for x in ("long", "integer", "short", "byte")): return row
-    if any(x in cls for x in ("bigdecimal", "double", "float")): return round(row * 10.5, 2)
-    if "date" in cls or "time" in cls: return "2026-01-%02dT10:00:00" % (((row - 1) % 28) + 1)
-    if upper.endswith(("_DT", "_DATE")): return "2026-01-%02dT10:00:00" % (((row - 1) % 28) + 1)
-    if upper.endswith(("_ID", "_NO", "_NUM", "_COUNT")): return row
+    if "boolean" in cls:
+        return row % 2 == 0
+    if any(x in cls for x in ("long", "integer", "short", "byte")):
+        return row
+    if any(x in cls for x in ("bigdecimal", "double", "float")):
+        return round(row * 10.5, 2)
+    if "date" in cls or "time" in cls:
+        return "2026-01-%02dT10:00:00" % (((row - 1) % 28) + 1)
+    if upper.endswith(("_DT", "_DATE")):
+        return "2026-01-%02dT10:00:00" % (((row - 1) % 28) + 1)
+    if upper.endswith(("_ID", "_NO", "_NUM", "_COUNT")):
+        return row
     return "%s %d" % (name.replace("_", " ").title(), row)
 
 
-def generate_sample_data(xml_text: str, rows=10, report_name="report", glossary=None, work_dir="") -> dict:
-    try: count = max(1, min(int(rows or 10), 1000))
-    except (TypeError, ValueError): count = 10
+def generate_sample_data(
+    xml_text: str, rows=10, report_name="report", glossary=None, work_dir=""
+) -> dict:
+    try:
+        count = max(1, min(int(rows or 10), 1000))
+    except (TypeError, ValueError):
+        count = 10
     fields = _declared_field_specs(xml_text)
-    data = [{f["name"]: _sample_value(f["name"], f["class"], i, glossary) for f in fields} for i in range(1, count + 1)]
+    data = [
+        {f["name"]: _sample_value(f["name"], f["class"], i, glossary) for f in fields}
+        for i in range(1, count + 1)
+    ]
     root = Path(work_dir or WORK_DIR_OVERRIDE).resolve()
-    sample_dir = root / "samples"; sample_dir.mkdir(parents=True, exist_ok=True)
+    sample_dir = root / "samples"
+    sample_dir.mkdir(parents=True, exist_ok=True)
     path = sample_dir / (_safe_report_name(report_name) + ".json")
     encoded = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
-    if len(encoded) > PREVIEW_MAX_BYTES: raise ValueError("Sample data exceeds preview size limit")
+    if len(encoded) > PREVIEW_MAX_BYTES:
+        raise ValueError("Sample data exceeds preview size limit")
     path.write_bytes(encoded)
-    return {"ok": True, "rows": data, "rowCount": len(data), "path": str(path), "reportName": _safe_report_name(report_name)}
+    return {
+        "ok": True,
+        "rows": data,
+        "rowCount": len(data),
+        "path": str(path),
+        "reportName": _safe_report_name(report_name),
+    }
 
 
 def _preview_sample_file(sample_data):
     if isinstance(sample_data, (list, dict)):
-        rows = sample_data if isinstance(sample_data, list) else sample_data.get("rows", [sample_data])
+        rows = (
+            sample_data
+            if isinstance(sample_data, list)
+            else sample_data.get("rows", [sample_data])
+        )
         return json.dumps(rows, ensure_ascii=False).encode("utf-8"), "json"
     text = str(sample_data or "")
     raw = text.encode("utf-8")
-    if text.lstrip().startswith("[") or text.lstrip().startswith("{"): return raw, "json"
+    if text.lstrip().startswith("[") or text.lstrip().startswith("{"):
+        return raw, "json"
     return raw, "csv"
 
 
 def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -> dict:
-    java_file = Path(td) / (class_name + ".java"); java_file.write_text(source, encoding="utf-8")
+    java_file = Path(td) / (class_name + ".java")
+    java_file.write_text(source, encoding="utf-8")
     cp = runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))
     try:
-        result = subprocess.run([runtime["javac"], "-cp", cp, str(java_file)], capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired: return {"ok": False, "error": "runtime unavailable: Java compilation timed out"}
-    except OSError as exc: return {"ok": False, "error": "runtime unavailable: unable to start javac (%s)" % exc}
-    if result.returncode != 0: return {"ok": False, "error": "JasperReports helper compilation failed"}
+        result = subprocess.run(
+            [runtime["javac"], "-cp", cp, str(java_file)],
+            capture_output=True,
+            text=True,
+            timeout=PREVIEW_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "runtime unavailable: Java compilation timed out"}
+    except OSError as exc:
+        return {
+            "ok": False,
+            "error": "runtime unavailable: unable to start javac (%s)" % exc,
+        }
+    if result.returncode != 0:
+        return {"ok": False, "error": "JasperReports helper compilation failed"}
     return {"ok": True, "classpath": os.pathsep.join([td, cp])}
 
 
-def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="") -> dict:
-    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
+def preview_report(
+    xml_text: str,
+    sample_data,
+    params=None,
+    lang="both",
+    jasper_home="",
+    target_jasper_version="auto",
+) -> dict:
+    runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
+    target_warnings = check_target_against_runtime(target_jasper_version, runtime)
     if not runtime.get("available"):
-        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
+        return {
+            "ok": False,
+            "error": "runtime unavailable: Java and a JasperReports runtime are required.",
+            "runtime": runtime,
+            "targetWarnings": target_warnings,
+        }
     raw, data_type = _preview_sample_file(sample_data)
-    if len(raw) > PREVIEW_MAX_BYTES: return {"ok": False, "error": "sample data exceeds 2 MB preview limit", "runtime": runtime}
+    if len(raw) > PREVIEW_MAX_BYTES:
+        return {
+            "ok": False,
+            "error": "sample data exceeds 2 MB preview limit",
+            "runtime": runtime,
+            "targetWarnings": target_warnings,
+        }
     languages = [lang] if lang in ("L", "A") else ["L", "A"]
     params = params if isinstance(params, dict) else {}
-    started = time.time(); outputs = {}
+    started = time.time()
+    outputs = {}
     with tempfile.TemporaryDirectory() as td:
-        jrxml = Path(td) / "report.jrxml"; data_file = Path(td) / ("sample.csv" if data_type == "csv" else "sample.json"); prop_file = Path(td) / "params.properties"
-        jrxml.write_text(xml_text, encoding="utf-8"); data_file.write_bytes(raw)
-        prop_file.write_text("\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in params.items() if k != "lang"), encoding="utf-8")
-        compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
-        if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime}
+        jrxml = Path(td) / "report.jrxml"
+        data_file = Path(td) / ("sample.csv" if data_type == "csv" else "sample.json")
+        prop_file = Path(td) / "params.properties"
+        jrxml.write_text(xml_text, encoding="utf-8")
+        data_file.write_bytes(raw)
+        prop_file.write_text(
+            "\n".join(
+                "%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " "))
+                for k, v in params.items()
+                if k != "lang"
+            ),
+            encoding="utf-8",
+        )
+        compiled = _compile_java_helper(
+            PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td
+        )
+        if not compiled.get("ok"):
+            return {
+                "ok": False,
+                "error": compiled.get("error", "runtime unavailable"),
+                "runtime": runtime,
+                "targetWarnings": target_warnings,
+            }
         for language in languages:
             pdf = Path(td) / (language + ".pdf")
             html = Path(td) / (language + ".html")
             want_html = bool(isinstance(params, dict) and params.get("html"))
-            args = [runtime["java"], "-cp", compiled["classpath"], "PreviewHelper", str(jrxml), str(data_file), data_type, language, str(prop_file), str(pdf)]
-            if want_html: args.append(str(html))
+            args = [
+                runtime["java"],
+                "-cp",
+                compiled["classpath"],
+                "PreviewHelper",
+                str(jrxml),
+                str(data_file),
+                data_type,
+                language,
+                str(prop_file),
+                str(pdf),
+            ]
+            if want_html:
+                args.append(str(html))
             try:
-                run = subprocess.run(args, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
-            except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime}
-            except OSError as exc: return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime}
-            if run.returncode != 0: return {"ok": False, "error": "preview generation failed", "runtime": runtime}
-            try: meta = json.loads(run.stdout or "{}")
-            except json.JSONDecodeError: meta = {"pages": 0, "warnings": ["Preview helper returned invalid metadata."]}
-            item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
-            if want_html and html.is_file(): item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
+                run = subprocess.run(
+                    args,
+                    capture_output=True,
+                    text=True,
+                    timeout=PREVIEW_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired:
+                return {
+                    "ok": False,
+                    "error": "preview timed out",
+                    "runtime": runtime,
+                    "targetWarnings": target_warnings,
+                }
+            except OSError as exc:
+                return {
+                    "ok": False,
+                    "error": "preview runtime could not start: %s" % exc,
+                    "runtime": runtime,
+                    "targetWarnings": target_warnings,
+                }
+            if run.returncode != 0:
+                return {
+                    "ok": False,
+                    "error": "preview generation failed",
+                    "runtime": runtime,
+                    "targetWarnings": target_warnings,
+                }
+            try:
+                meta = json.loads(run.stdout or "{}")
+            except json.JSONDecodeError:
+                meta = {
+                    "pages": 0,
+                    "warnings": ["Preview helper returned invalid metadata."],
+                }
+            item = {
+                "pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"),
+                "pageCount": meta.get("pages", 0),
+                "missingGlyphs": meta.get("missingGlyphs", None),
+                "warnings": meta.get("warnings", []),
+            }
+            if want_html and html.is_file():
+                item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
             outputs[language] = item
-    return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime}
+    return {
+        "ok": True,
+        "lang": lang,
+        "outputs": outputs,
+        "timings": {"totalMs": int((time.time() - started) * 1000)},
+        "warnings": [],
+        "runtime": runtime,
+        "targetWarnings": target_warnings,
+    }
 
 
 def _allowed_jdbc_jars(jasper_home="") -> list:
     runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
-    names = ("ojdbc", "oracle", "postgres", "mysql", "mariadb", "sqlserver", "jtds", "db2", "h2", "sqlite", "jdbc")
-    return [x for x in runtime.get("jars", []) if any(n in Path(x).name.lower() for n in names) and not Path(x).name.lower().startswith("jasperreports")]
+    names = (
+        "ojdbc",
+        "oracle",
+        "postgres",
+        "mysql",
+        "mariadb",
+        "sqlserver",
+        "jtds",
+        "db2",
+        "h2",
+        "sqlite",
+        "jdbc",
+    )
+    return [
+        x
+        for x in runtime.get("jars", [])
+        if any(n in Path(x).name.lower() for n in names)
+        and not Path(x).name.lower().startswith("jasperreports")
+    ]
 
 
 def _prepare_jdbc_query(query, test_bind):
@@ -1004,9 +1562,25 @@ def _prepare_jdbc_query(query, test_bind):
     clean_lstripped = clean.lstrip()
     first = re.match(r"([A-Za-z]+)", clean_lstripped)
     if not first or first.group(1).upper() not in {"SELECT", "WITH"}:
-        return None, None, {"ok": False, "status": 400, "error": "Only SELECT or WITH statements are allowed."}
+        return (
+            None,
+            None,
+            {
+                "ok": False,
+                "status": 400,
+                "error": "Only SELECT or WITH statements are allowed.",
+            },
+        )
     if re.search(r"\$P!\{[^}]+\}", clean):
-        return None, None, {"ok": False, "status": 400, "error": "Direct $P! parameter substitution is not allowed for database operations."}
+        return (
+            None,
+            None,
+            {
+                "ok": False,
+                "status": 400,
+                "error": "Direct $P! parameter substitution is not allowed for database operations.",
+            },
+        )
 
     last_code = len(clean.rstrip()) - 1
     if last_code >= 0 and clean[last_code] == ";":
@@ -1023,7 +1597,7 @@ def _prepare_jdbc_query(query, test_bind):
     ordered = []
     replacements = []
     for match in re.finditer(r"\$P\{([^}]+)\}", clean):
-        raw_match = query[match.start():match.end()]
+        raw_match = query[match.start() : match.end()]
         raw_name_match = re.fullmatch(r"\$P\{([^}]+)\}", raw_match)
         if not raw_name_match:
             continue
@@ -1031,14 +1605,24 @@ def _prepare_jdbc_query(query, test_bind):
         name = canonical_parameter_name(raw_name)
         found = binds.get(name, binds.get(raw_name))
         if found is None and name not in binds and raw_name not in binds:
-            return None, None, {"ok": False, "status": 400, "error": "Missing test value for parameter %s" % name}
+            return (
+                None,
+                None,
+                {
+                    "ok": False,
+                    "status": 400,
+                    "error": "Missing test value for parameter %s" % name,
+                },
+            )
         if isinstance(found, dict):
             java_class = str(found.get("class", found.get("type", "java.lang.String")))
             value = found.get("value", "")
         else:
             java_class = "java.lang.String"
             value = found
-        ordered.append({"type": java_class, "value": "" if value is None else str(value)})
+        ordered.append(
+            {"type": java_class, "value": "" if value is None else str(value)}
+        )
         replacements.append((match.start(), match.end(), "?"))
     prepared = query
     for start, end, replacement in reversed(replacements):
@@ -1046,42 +1630,133 @@ def _prepare_jdbc_query(query, test_bind):
     return prepared, ordered, None
 
 
-def query_database(mode: str, jdbc_url: str, user: str, password: str, query: str, row_limit=50, driver_jar="", driver_class="", jasper_home="", test_bind=None) -> dict:
-    if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
+def query_database(
+    mode: str,
+    jdbc_url: str,
+    user: str,
+    password: str,
+    query: str,
+    row_limit=50,
+    driver_jar="",
+    driver_class="",
+    jasper_home="",
+    test_bind=None,
+) -> dict:
+    if not any(
+        str(jdbc_url or "").lower().startswith(prefix.lower())
+        for prefix in ALLOWED_JDBC_PREFIXES
+    ):
         return {"ok": False, "status": 400, "error": "JDBC URL is not allowed."}
-    prepared_query, ordered_binds, validation_error = _prepare_jdbc_query(query, test_bind)
+    prepared_query, ordered_binds, validation_error = _prepare_jdbc_query(
+        query, test_bind
+    )
     if validation_error:
         return validation_error
     if strip_sql_comments_and_literals(prepared_query).count("?") != len(ordered_binds):
         return {"ok": False, "status": 400, "error": "Bind count mismatch"}
     runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
     if not runtime.get("available"):
-        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
+        return {
+            "ok": False,
+            "error": "runtime unavailable: Java and a JasperReports runtime are required.",
+            "runtime": runtime,
+        }
     jars = _allowed_jdbc_jars(jasper_home)
     if driver_jar:
         requested = Path(driver_jar).name
         jars = [x for x in jars if Path(x).name == requested]
     if not jars:
-        return {"ok": False, "error": "runtime unavailable: allowlisted JDBC driver JAR not found.", "runtime": runtime}
-    try: limit = max(1, min(int(row_limit or 50), 200))
-    except (TypeError, ValueError): limit = 50
+        return {
+            "ok": False,
+            "error": "runtime unavailable: allowlisted JDBC driver JAR not found.",
+            "runtime": runtime,
+        }
+    try:
+        limit = max(1, min(int(row_limit or 50), 200))
+    except (TypeError, ValueError):
+        limit = 50
     with tempfile.TemporaryDirectory() as td:
         compiled = _compile_java_helper(QUERY_HELPER_JAVA, "QueryHelper", runtime, td)
-        if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime}
+        if not compiled.get("ok"):
+            return {
+                "ok": False,
+                "error": compiled.get("error", "runtime unavailable"),
+                "runtime": runtime,
+            }
         helper_classpath = compiled.get("classpath") or os.pathsep.join(
-            [td, runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))]
+            [
+                td,
+                runtime.get("classpath")
+                or _build_jasper_classpath(runtime.get("jars", [])),
+            ]
         )
         cp = os.pathsep.join([helper_classpath] + jars)
+        bind_pairs = []
+        for bind_item in ordered_binds:
+            encoded_type = base64.b64encode(
+                str(bind_item.get("type", "java.lang.String")).encode("utf-8")
+            ).decode("ascii")
+            encoded_value = base64.b64encode(
+                str(bind_item.get("value", "")).encode("utf-8")
+            ).decode("ascii")
+            bind_pairs.append(encoded_type + ":" + encoded_value)
+        bind_line = ",".join(bind_pairs)
         bind_json = json.dumps(ordered_binds, ensure_ascii=False, separators=(",", ":"))
+        if (
+            len(bind_line.encode("ascii")) > 64 * 1024
+            or len(bind_json.encode("utf-8")) > 64 * 1024
+        ):
+            return {"ok": False, "status": 400, "error": "Bind values too large"}
         query_b64 = base64.b64encode(prepared_query.encode("utf-8")).decode("ascii")
-        stdin = "\n".join([mode, str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), bind_json]) + "\n"
+        stdin = (
+            "\n".join(
+                [
+                    mode,
+                    str(jdbc_url or ""),
+                    str(user or ""),
+                    str(password or ""),
+                    query_b64,
+                    str(limit),
+                    str(driver_class or ""),
+                    bind_line,
+                ]
+            )
+            + "\n"
+        )
         try:
-            run = subprocess.run([runtime["java"], "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired: return {"ok": False, "error": "database query timed out", "runtime": runtime}
-        except OSError as exc: return {"ok": False, "error": "database runtime could not start: %s" % exc, "runtime": runtime}
-        if run.returncode != 0: return {"ok": False, "error": "database operation failed", "runtime": runtime}
-        try: payload = json.loads(run.stdout or "{}")
-        except json.JSONDecodeError: return {"ok": False, "error": "database helper returned invalid metadata", "runtime": runtime}
+            run = subprocess.run(
+                [runtime["java"], "-cp", cp, "QueryHelper"],
+                input=stdin,
+                capture_output=True,
+                text=True,
+                timeout=PREVIEW_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "ok": False,
+                "error": "database query timed out",
+                "runtime": runtime,
+            }
+        except OSError as exc:
+            return {
+                "ok": False,
+                "error": "database runtime could not start: %s" % exc,
+                "runtime": runtime,
+            }
+        if run.returncode != 0:
+            return {
+                "ok": False,
+                "error": "database operation failed",
+                "runtime": runtime,
+            }
+        try:
+            payload = json.loads(run.stdout or "{}")
+        except json.JSONDecodeError:
+            return {
+                "ok": False,
+                "error": "database helper returned invalid metadata",
+                "runtime": runtime,
+            }
         payload.update({"ok": True, "runtime": runtime})
         return payload
 
@@ -1097,7 +1772,7 @@ def _rag_tokens(text: str) -> set:
         # Make ordinary English prompts tolerant of plurals and common forms.
         for suffix in ("ing", "ers", "ies", "es", "s"):
             if token.endswith(suffix) and len(token) - len(suffix) >= 3:
-                stem = token[:-len(suffix)]
+                stem = token[: -len(suffix)]
                 tokens.add(stem + "y" if suffix == "ies" else stem)
     return tokens
 
@@ -1106,17 +1781,93 @@ def _rag_normalize_identifier(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
 
 
-def retrieve_report_context(request_text: str, config: dict = None, schema_rows: list = None) -> list:
+def retrieve_report_context(
+    request_text: str, config: dict = None, schema_rows: list = None
+) -> list:
     """Retrieve relevant fields/columns with forgiving natural-language matching."""
     config = config or {}
     query_tokens = _rag_tokens(request_text)
     synonym_groups = {
-        "amount": {"amount", "amounts", "revenue", "revenues", "total", "totals", "net", "gross", "share", "cost", "fee", "fees", "price", "value", "values", "charge", "charges", "مبلغ", "إيراد", "اجمالي", "الإجمالي"},
-        "patient": {"patient", "patients", "person", "people", "medical", "mrn", "visit", "مريض", "المريض", "زيارة"},
-        "doctor": {"doctor", "doctors", "physician", "provider", "consultant", "clinician", "طبيب", "دكتور"},
-        "department": {"department", "departments", "dept", "clinic", "clinics", "unit", "section", "قسم", "عيادة"},
-        "date": {"date", "dates", "day", "month", "year", "time", "period", "daily", "monthly", "تاريخ", "يوم", "شهر", "سنة"},
-        "insurance": {"insurance", "insurer", "payer", "company", "policy", "تأمين", "شركة"},
+        "amount": {
+            "amount",
+            "amounts",
+            "revenue",
+            "revenues",
+            "total",
+            "totals",
+            "net",
+            "gross",
+            "share",
+            "cost",
+            "fee",
+            "fees",
+            "price",
+            "value",
+            "values",
+            "charge",
+            "charges",
+            "مبلغ",
+            "إيراد",
+            "اجمالي",
+            "الإجمالي",
+        },
+        "patient": {
+            "patient",
+            "patients",
+            "person",
+            "people",
+            "medical",
+            "mrn",
+            "visit",
+            "مريض",
+            "المريض",
+            "زيارة",
+        },
+        "doctor": {
+            "doctor",
+            "doctors",
+            "physician",
+            "provider",
+            "consultant",
+            "clinician",
+            "طبيب",
+            "دكتور",
+        },
+        "department": {
+            "department",
+            "departments",
+            "dept",
+            "clinic",
+            "clinics",
+            "unit",
+            "section",
+            "قسم",
+            "عيادة",
+        },
+        "date": {
+            "date",
+            "dates",
+            "day",
+            "month",
+            "year",
+            "time",
+            "period",
+            "daily",
+            "monthly",
+            "تاريخ",
+            "يوم",
+            "شهر",
+            "سنة",
+        },
+        "insurance": {
+            "insurance",
+            "insurer",
+            "payer",
+            "company",
+            "policy",
+            "تأمين",
+            "شركة",
+        },
         "name": {"name", "names", "title", "description", "label", "اسم", "وصف"},
         "code": {"code", "codes", "id", "number", "no", "رقم", "رمز"},
     }
@@ -1129,20 +1880,52 @@ def retrieve_report_context(request_text: str, config: dict = None, schema_rows:
     records = []
     seen = set()
     for field in config.get("fields", []) or []:
-        name = str(field.get("name", "")); key = name.upper()
-        if not name or key in seen: continue
+        name = str(field.get("name", ""))
+        key = name.upper()
+        if not name or key in seen:
+            continue
         seen.add(key)
-        records.append({"name": name, "class": field.get("class", "java.lang.String"), "text": " ".join(map(str, field.values())), "source": "current-report"})
+        records.append(
+            {
+                "name": name,
+                "class": field.get("class", "java.lang.String"),
+                "text": " ".join(map(str, field.values())),
+                "source": "current-report",
+            }
+        )
     for col in config.get("columns", []) or []:
-        name = str(col.get("field", col.get("name", ""))); key = name.upper()
-        if not name or key in seen: continue
+        name = str(col.get("field", col.get("name", "")))
+        key = name.upper()
+        if not name or key in seen:
+            continue
         seen.add(key)
-        records.append({"name": name, "class": col.get("class", "java.lang.String"), "column": col, "text": " ".join(map(str, col.values())), "source": "current-report"})
+        records.append(
+            {
+                "name": name,
+                "class": col.get("class", "java.lang.String"),
+                "column": col,
+                "text": " ".join(map(str, col.values())),
+                "source": "current-report",
+            }
+        )
     for row in schema_rows or []:
-        name = str(row.get("COLUMN_NAME", "")).strip(); key = name.upper()
-        if not name or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$#]*", name) or key in seen: continue
+        name = str(row.get("COLUMN_NAME", "")).strip()
+        key = name.upper()
+        if (
+            not name
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$#]*", name)
+            or key in seen
+        ):
+            continue
         seen.add(key)
-        records.append({"name": name, "class": row.get("JAVA_CLASS") or guess_java_type(name), "text": " ".join(map(str, row.values())), "source": "catalog"})
+        records.append(
+            {
+                "name": name,
+                "class": row.get("JAVA_CLASS") or guess_java_type(name),
+                "text": " ".join(map(str, row.values())),
+                "source": "catalog",
+            }
+        )
     ranked = []
     query_identifier = _rag_normalize_identifier(" ".join(query_tokens))
     for rec in records:
@@ -1151,30 +1934,84 @@ def retrieve_report_context(request_text: str, config: dict = None, schema_rows:
         name_norm = _rag_normalize_identifier(field_name)
         score = 0
         score += 3 * len(words & expanded)
-        if field_name in query_tokens or name_norm in {_rag_normalize_identifier(x) for x in query_tokens}:
+        if field_name in query_tokens or name_norm in {
+            _rag_normalize_identifier(x) for x in query_tokens
+        }:
             score += 8
-        if any(token in field_name for token in ("amt", "amount", "total", "revenue", "share", "cost", "fee", "price", "charge")) and "amount" in active_intents:
+        if (
+            any(
+                token in field_name
+                for token in (
+                    "amt",
+                    "amount",
+                    "total",
+                    "revenue",
+                    "share",
+                    "cost",
+                    "fee",
+                    "price",
+                    "charge",
+                )
+            )
+            and "amount" in active_intents
+        ):
             score += 6
-        if any(token in field_name for token in ("date", "dt", "time", "year", "month")) and "date" in active_intents:
+        if (
+            any(
+                token in field_name for token in ("date", "dt", "time", "year", "month")
+            )
+            and "date" in active_intents
+        ):
             score += 5
-        if any(token in field_name for token in ("name", "desc", "title")) and "name" in active_intents:
+        if (
+            any(token in field_name for token in ("name", "desc", "title"))
+            and "name" in active_intents
+        ):
             score += 4
-        if any(token in field_name for token in ("dpcd", "dept", "department")) and "department" in active_intents:
+        if (
+            any(token in field_name for token in ("dpcd", "dept", "department"))
+            and "department" in active_intents
+        ):
             score += 5
-        if any(token in field_name for token in ("drcd", "doctor", "physician")) and "doctor" in active_intents:
+        if (
+            any(token in field_name for token in ("drcd", "doctor", "physician"))
+            and "doctor" in active_intents
+        ):
             score += 5
-        if any(token in field_name for token in ("pat", "patient", "mrn", "visit")) and "patient" in active_intents:
+        if (
+            any(token in field_name for token in ("pat", "patient", "mrn", "visit"))
+            and "patient" in active_intents
+        ):
             score += 4
         # Whole-phrase matching handles prompts such as "patient name" and
         # identifiers written with spaces instead of underscores.
         if name_norm and name_norm == query_identifier:
             score += 10
-        elif name_norm and len(name_norm) >= 4 and (name_norm in query_identifier or query_identifier in name_norm):
+        elif (
+            name_norm
+            and len(name_norm) >= 4
+            and (name_norm in query_identifier or query_identifier in name_norm)
+        ):
             score += 6
-        if name_norm and len(name_norm) >= 4 and any(name_norm in _rag_normalize_identifier(t) or _rag_normalize_identifier(t) in name_norm for t in query_tokens if len(t) >= 4):
+        if (
+            name_norm
+            and len(name_norm) >= 4
+            and any(
+                name_norm in _rag_normalize_identifier(t)
+                or _rag_normalize_identifier(t) in name_norm
+                for t in query_tokens
+                if len(t) >= 4
+            )
+        ):
             score += 4
         ranked.append((score, rec))
-    ranked.sort(key=lambda item: (-item[0], item[1]["source"] != "current-report", item[1]["name"].lower()))
+    ranked.sort(
+        key=lambda item: (
+            -item[0],
+            item[1]["source"] != "current-report",
+            item[1]["name"].lower(),
+        )
+    )
     matches = [{**rec, "score": score} for score, rec in ranked if score > 0][:24]
     # A vague prompt should still produce a report. Prefer fields already present
     # in the active report, then fall back to the catalog instead of failing.
@@ -1188,11 +2025,24 @@ def _is_doctor_income_by_department_request(request_text: str) -> bool:
     tokens = _rag_tokens(request_text)
     doctor_terms = {"doctor", "physician", "provider"}
     department_terms = {"department", "dept", "clinic", "unit"}
-    income_terms = {"income", "incomes", "revenue", "revenues", "earning", "earnings", "amount", "amounts"}
-    return bool(tokens & doctor_terms and tokens & department_terms and tokens & income_terms)
+    income_terms = {
+        "income",
+        "incomes",
+        "revenue",
+        "revenues",
+        "earning",
+        "earnings",
+        "amount",
+        "amounts",
+    }
+    return bool(
+        tokens & doctor_terms and tokens & department_terms and tokens & income_terms
+    )
 
 
-def rag_generate_report(request_text: str, config: dict = None, schema_rows: list = None) -> dict:
+def rag_generate_report(
+    request_text: str, config: dict = None, schema_rows: list = None
+) -> dict:
     """Create a new report config from a natural-language request and retrieved context."""
     if not (request_text or "").strip():
         raise ValueError("request is required")
@@ -1222,11 +2072,15 @@ def rag_generate_report(request_text: str, config: dict = None, schema_rows: lis
                     "Verify its HMIS table/column names and income definitions against your database."
                 ),
             }
-        raise ValueError("No matching fields were found. Load a JRXML report, SQL query, or schema export first.")
+        raise ValueError(
+            "No matching fields were found. Load a JRXML report, SQL query, or schema export first."
+        )
     selected_names = {x["name"].upper() for x in context[:12]}
     for item in context:
         item["selected"] = item["name"].upper() in selected_names
-    existing_cols = {str(c.get("field", "")).upper(): c for c in base.get("columns", []) or []}
+    existing_cols = {
+        str(c.get("field", "")).upper(): c for c in base.get("columns", []) or []
+    }
     columns = []
     seen_columns = set()
     for item in context[:12]:
@@ -1240,12 +2094,37 @@ def rag_generate_report(request_text: str, config: dict = None, schema_rows: lis
         col.setdefault("headerAr", humanize_label(name))
         col.setdefault("width", 95)
         cls = str(item.get("class", ""))
-        numeric = bool(col.get("isNumeric")) or cls.lower() in ("java.lang.integer", "java.lang.long", "java.lang.double", "java.math.bigdecimal")
-        if any(x in name.lower() for x in ("amt", "amount", "total", "revenue", "share", "cost", "fee")): numeric = True
+        numeric = bool(col.get("isNumeric")) or cls.lower() in (
+            "java.lang.integer",
+            "java.lang.long",
+            "java.lang.double",
+            "java.math.bigdecimal",
+        )
+        if any(
+            x in name.lower()
+            for x in ("amt", "amount", "total", "revenue", "share", "cost", "fee")
+        ):
+            numeric = True
         col["isNumeric"] = numeric
-        if numeric and not col.get("format"): col["format"] = "money" if any(x in name.lower() for x in ("amt", "amount", "revenue", "cost", "fee")) else "number"
+        if numeric and not col.get("format"):
+            col["format"] = (
+                "money"
+                if any(
+                    x in name.lower()
+                    for x in ("amt", "amount", "revenue", "cost", "fee")
+                )
+                else "number"
+            )
         columns.append(col)
-    requested_groups = [x for x in columns if x.get("field", "").upper() in selected_names and any(t in x.get("field", "").lower() for t in ("dpcd", "department", "dr_cd", "drcd", "doctor", "date"))]
+    requested_groups = [
+        x
+        for x in columns
+        if x.get("field", "").upper() in selected_names
+        and any(
+            t in x.get("field", "").lower()
+            for t in ("dpcd", "department", "dr_cd", "drcd", "doctor", "date")
+        )
+    ]
     base["filters"] = []
     base["columns"] = columns
     declared_names = {x["field"].upper() for x in columns}
@@ -1253,21 +2132,60 @@ def rag_generate_report(request_text: str, config: dict = None, schema_rows: lis
         for key in ("field", "codeField", "labelField"):
             value = group.get(key)
             if value and value.upper() not in declared_names:
-                columns.append({"field": value, "headerEn": humanize_label(value), "headerAr": humanize_label(value), "width": 95, "format": "text", "isNumeric": False})
+                columns.append(
+                    {
+                        "field": value,
+                        "headerEn": humanize_label(value),
+                        "headerAr": humanize_label(value),
+                        "width": 95,
+                        "format": "text",
+                        "isNumeric": False,
+                    }
+                )
                 declared_names.add(value.upper())
     base["columns"] = columns
-    source_field_classes = {str(f.get("name", "")).upper(): f.get("class", "java.lang.String") for f in (config or {}).get("fields", []) or []}
+    source_field_classes = {
+        str(f.get("name", "")).upper(): f.get("class", "java.lang.String")
+        for f in (config or {}).get("fields", []) or []
+    }
     field_names = []
-    existing_field_names = {str(f.get("name", "")).upper() for f in (config or {}).get("fields", []) or []}
+    existing_field_names = {
+        str(f.get("name", "")).upper() for f in (config or {}).get("fields", []) or []
+    }
     for x in columns:
         name = x["field"]
         candidates = [name]
-        if name.upper().endswith("_L"): candidates.append(name[:-2] + "_A")
-        elif name.upper().endswith("_A"): candidates.append(name[:-2] + "_L")
+        if name.upper().endswith("_L"):
+            candidates.append(name[:-2] + "_A")
+        elif name.upper().endswith("_A"):
+            candidates.append(name[:-2] + "_L")
         for candidate in candidates:
-            if candidate and (candidate.upper() == name.upper() or candidate.upper() in selected_names or candidate.upper() in existing_field_names) and candidate.upper() not in {n.upper() for n in field_names}: field_names.append(candidate)
-    base["fields"] = [{"name": name, "class": source_field_classes.get(name.upper(), "java.lang.String")} for name in field_names]
-    base["groups"] = [{"name": x["field"], "codeField": x["field"], "labelField": x["field"], "showCode": True} for x in requested_groups[:2]]
+            if (
+                candidate
+                and (
+                    candidate.upper() == name.upper()
+                    or candidate.upper() in selected_names
+                    or candidate.upper() in existing_field_names
+                )
+                and candidate.upper() not in {n.upper() for n in field_names}
+            ):
+                field_names.append(candidate)
+    base["fields"] = [
+        {
+            "name": name,
+            "class": source_field_classes.get(name.upper(), "java.lang.String"),
+        }
+        for name in field_names
+    ]
+    base["groups"] = [
+        {
+            "name": x["field"],
+            "codeField": x["field"],
+            "labelField": x["field"],
+            "showCode": True,
+        }
+        for x in requested_groups[:2]
+    ]
     base["reportName"] = "hmis_rag_report_j"
     base["titleEn"] = request_text.strip().splitlines()[0][:100]
     base["titleAr"] = base["titleEn"]
@@ -1275,9 +2193,17 @@ def rag_generate_report(request_text: str, config: dict = None, schema_rows: lis
     base["sortedByAr"] = base["sortedByEn"]
     base["isEmpty"] = False
     jrxml = build_jrxml(base)
-    return {"config": base, "retrieved": context, "jrxml": jrxml, "audit": audit_jrxml(jrxml)}
+    return {
+        "config": base,
+        "retrieved": context,
+        "jrxml": jrxml,
+        "audit": audit_jrxml(jrxml),
+    }
 
-def batch_migrate(input_dir: str, output_dir: str, params_sheet: str = "", lint_sql: bool = False) -> dict:
+
+def batch_migrate(
+    input_dir: str, output_dir: str, params_sheet: str = "", lint_sql: bool = False
+) -> dict:
     os.makedirs(output_dir, exist_ok=True)
     dictionary = read_parameter_dictionary(params_sheet) if params_sheet else {}
     results = []
@@ -1302,7 +2228,16 @@ def batch_migrate(input_dir: str, output_dir: str, params_sheet: str = "", lint_
                     "status": "ok",
                     "audit": audit_jrxml(output),
                     "diff": structural_diff(raw, output),
-                    "lintFindings": lint_oracle_sql(config.get("queryString", ""), config.get("groups"), config.get("fields"), config.get("parameters")) if lint_sql else [],
+                    "lintFindings": (
+                        lint_oracle_sql(
+                            config.get("queryString", ""),
+                            config.get("groups"),
+                            config.get("fields"),
+                            config.get("parameters"),
+                        )
+                        if lint_sql
+                        else []
+                    ),
                 }
             )
         except Exception as exc:
@@ -1323,38 +2258,96 @@ def parse_oracle_sql(sql_text: str) -> dict:
     """Parse top-level SQL clauses without being confused by comments, strings, or subqueries."""
     original = sql_text
     clean = strip_sql_comments_and_literals(original)
-    notes=[]; params=[]; seen=set()
+    notes = []
+    params = []
+    seen = set()
     for raw in re.findall(r"\$P!?\{([A-Za-z0-9_]+)\}", original):
-        norm=canonical_parameter_name(raw)
-        if norm != raw: notes.append(f"Renamed parameter {raw} to {norm}.")
-        if norm in seen: continue
-        seen.add(norm); cls=guess_parameter_java_type(norm)
-        default='new java.util.Date()' if cls=="java.util.Date" else ('"L"' if norm=="lang" else ('"01"' if norm=="hscd" else '"%"'))
-        params.append({"name":norm,"class":cls,"defaultValueExpression":default})
-    for req,default in (("hscd",'"01"'),("lang",'"L"')):
-        if req not in seen: params.insert(0,{"name":req,"class":"java.lang.String","defaultValueExpression":default}); seen.add(req)
-    sel=find_top_level_keyword(clean,"SELECT"); frm=find_top_level_keyword(clean,"FROM",sel+6) if sel>=0 else -1
-    fields=[]; order=[]
-    if sel>=0 and frm>sel:
-        body=original[sel+6:frm]
-        for idx,expr in enumerate(split_top_level(body),1):
-            alias=re.search(r"\bAS\s+[\"]?([A-Za-z_][A-Za-z0-9_$#]*)[\"]?\s*$",expr,re.I)
-            if not alias: alias=re.search(r"\)\s+[\"]?([A-Za-z_][A-Za-z0-9_$#]*)[\"]?\s*$",expr,re.I)
-            plain=re.fullmatch(r"\s*[\"]?[A-Za-z_][A-Za-z0-9_$#]*[\"]?(?:\s*\.\s*[\"]?[A-Za-z_][A-Za-z0-9_$#]*[\"]?)*\s*",expr)
-            name=alias.group(1) if alias else (re.sub(r"[\"]","",expr.strip().split(".")[-1]) if plain else f"COL_{idx}")
-            fields.append({"name":name,"class":guess_java_type(name)})
-    opos=find_top_level_keyword(clean,"ORDER BY")
-    if opos>=0:
-        end=len(original);
-        order_match=re.search(r"ORDER\s+BY",clean[opos:],re.I)
-        order_clean_body=clean[opos+len(order_match.group(0)):end] if order_match else ""
+        norm = canonical_parameter_name(raw)
+        if norm != raw:
+            notes.append(f"Renamed parameter {raw} to {norm}.")
+        if norm in seen:
+            continue
+        seen.add(norm)
+        cls = guess_parameter_java_type(norm)
+        default = (
+            "new java.util.Date()"
+            if cls == "java.util.Date"
+            else ('"L"' if norm == "lang" else ('"01"' if norm == "hscd" else '"%"'))
+        )
+        params.append({"name": norm, "class": cls, "defaultValueExpression": default})
+    for req, default in (("hscd", '"01"'), ("lang", '"L"')):
+        if req not in seen:
+            params.insert(
+                0,
+                {
+                    "name": req,
+                    "class": "java.lang.String",
+                    "defaultValueExpression": default,
+                },
+            )
+            seen.add(req)
+    sel = find_top_level_keyword(clean, "SELECT")
+    frm = find_top_level_keyword(clean, "FROM", sel + 6) if sel >= 0 else -1
+    fields = []
+    order = []
+    if sel >= 0 and frm > sel:
+        body = original[sel + 6 : frm]
+        for idx, expr in enumerate(split_top_level(body), 1):
+            alias = re.search(
+                r"\bAS\s+[\"]?([A-Za-z_][A-Za-z0-9_$#]*)[\"]?\s*$", expr, re.I
+            )
+            if not alias:
+                alias = re.search(
+                    r"\)\s+[\"]?([A-Za-z_][A-Za-z0-9_$#]*)[\"]?\s*$", expr, re.I
+                )
+            plain = re.fullmatch(
+                r"\s*[\"]?[A-Za-z_][A-Za-z0-9_$#]*[\"]?(?:\s*\.\s*[\"]?[A-Za-z_][A-Za-z0-9_$#]*[\"]?)*\s*",
+                expr,
+            )
+            name = (
+                alias.group(1)
+                if alias
+                else (
+                    re.sub(r"[\"]", "", expr.strip().split(".")[-1])
+                    if plain
+                    else f"COL_{idx}"
+                )
+            )
+            fields.append({"name": name, "class": guess_java_type(name)})
+    opos = find_top_level_keyword(clean, "ORDER BY")
+    if opos >= 0:
+        end = len(original)
+        order_match = re.search(r"ORDER\s+BY", clean[opos:], re.I)
+        order_clean_body = (
+            clean[opos + len(order_match.group(0)) : end] if order_match else ""
+        )
         for item in split_top_level(order_clean_body):
-            tok=re.sub(r"\b(ASC|DESC|NULLS\s+FIRST|NULLS\s+LAST)\b","",item,flags=re.I).strip().rstrip(";").strip()
-            if re.fullmatch(r"\d+",tok):
-                position=int(tok)
-                if 1 <= position <= len(fields): order.append(fields[position-1]["name"])
-            elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$#]*(?:\.[A-Za-z_][A-Za-z0-9_$#]*)?",tok): order.append(tok.split(".")[-1])
-    return {"queryString":original,"parameters":params,"fields":fields,"orderBy":order,"filters":filters_from_parameters(params,fields),"columns":columns_from_fields(fields),"groups":groups_from_order(order,fields),"changeNotes":notes}
+            tok = (
+                re.sub(
+                    r"\b(ASC|DESC|NULLS\s+FIRST|NULLS\s+LAST)\b", "", item, flags=re.I
+                )
+                .strip()
+                .rstrip(";")
+                .strip()
+            )
+            if re.fullmatch(r"\d+", tok):
+                position = int(tok)
+                if 1 <= position <= len(fields):
+                    order.append(fields[position - 1]["name"])
+            elif re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_$#]*(?:\.[A-Za-z_][A-Za-z0-9_$#]*)?", tok
+            ):
+                order.append(tok.split(".")[-1])
+    return {
+        "queryString": original,
+        "parameters": params,
+        "fields": fields,
+        "orderBy": order,
+        "filters": filters_from_parameters(params, fields),
+        "columns": columns_from_fields(fields),
+        "groups": groups_from_order(order, fields),
+        "changeNotes": notes,
+    }
 
 
 def parse_existing_jrxml(xml_text: str) -> dict:
@@ -1561,22 +2554,32 @@ def parse_existing_jrxml(xml_text: str) -> dict:
                 rendered_sections.append(section.tag)
     header_nodes = []
     column_header = root.find("columnHeader")
-    if column_header is not None: header_nodes.extend(column_header.findall(".//staticText"))
+    if column_header is not None:
+        header_nodes.extend(column_header.findall(".//staticText"))
     if groups:
         inner = root.findall("group")[-1].find("groupHeader")
-        if inner is not None: header_nodes.extend(inner.findall(".//staticText"))
+        if inner is not None:
+            header_nodes.extend(inner.findall(".//staticText"))
     for st in header_nodes:
-        txt_el = st.find("text"); rep = st.find("reportElement")
-        if txt_el is None or not txt_el.text or rep is None: continue
-        txt = txt_el.text.strip(); sx = int(rep.attrib.get("x", 0)); sw = int(rep.attrib.get("width", 0))
-        pwe = rep.find("printWhenExpression"); ptxt = pwe.text if pwe is not None and pwe.text else ""
-        is_ar = '!?"L".equalsIgnoreCase($P{lang})' in ptxt or bool(re.search(r"[\u0600-\u06FF]", txt))
+        txt_el = st.find("text")
+        rep = st.find("reportElement")
+        if txt_el is None or not txt_el.text or rep is None:
+            continue
+        txt = txt_el.text.strip()
+        sx = int(rep.attrib.get("x", 0))
+        sw = int(rep.attrib.get("width", 0))
+        pwe = rep.find("printWhenExpression")
+        ptxt = pwe.text if pwe is not None and pwe.text else ""
+        is_ar = '!?"L".equalsIgnoreCase($P{lang})' in ptxt or bool(
+            re.search(r"[\u0600-\u06FF]", txt)
+        )
         for col in rendered.values():
             cx, cw = col.get("_x", 0), col.get("width", 80)
             if max(sx, cx) < min(sx + sw, cx + cw):
                 col["headerAr" if is_ar else "headerEn"] = txt
                 break
-    for col in rendered.values(): col.pop("_x", None)
+    for col in rendered.values():
+        col.pop("_x", None)
     source_columns = list(rendered.values()) or columns_from_fields(fields)
     row_mode = (
         "innermost_group_footer"
@@ -1785,8 +2788,16 @@ def build_jrxml(config: dict) -> str:
     parameters = list(config.get("parameters", []))
     fields = list(config.get("fields", []))
     declared_field_names = {str(f.get("name", "")).upper() for f in fields}
-    hosp_en_ref = f"$F{{{hosp_en_field}}}" if hosp_en_field.upper() in declared_field_names else "$P{hscd}"
-    hosp_ar_ref = f"$F{{{hosp_ar_field}}}" if hosp_ar_field.upper() in declared_field_names else "$P{hscd}"
+    hosp_en_ref = (
+        f"$F{{{hosp_en_field}}}"
+        if hosp_en_field.upper() in declared_field_names
+        else "$P{hscd}"
+    )
+    hosp_ar_ref = (
+        f"$F{{{hosp_ar_field}}}"
+        if hosp_ar_field.upper() in declared_field_names
+        else "$P{hscd}"
+    )
     orig_variables = list(config.get("variables", []))
     groups = list(config.get("groups", []))[:3]
     query_string, _ = sync_query_order_by(query_string, groups)
@@ -1926,8 +2937,14 @@ def build_jrxml(config: dict) -> str:
 
     w('<?xml version="1.0" encoding="UTF-8"?>')
     if target_plan["target"] != "auto":
-        note = " ".join(target_plan["warnings"]) if target_plan["warnings"] else "Legacy JRXML constructs retained for the selected target."
-        w(f'<!-- JasperReports target {xml_escape(target_plan["target"])}: {xml_escape(note)} -->')
+        note = (
+            " ".join(target_plan["warnings"])
+            if target_plan["warnings"]
+            else "Legacy JRXML constructs retained for the selected target."
+        )
+        w(
+            f'<!-- JasperReports target {xml_escape(target_plan["target"])}: {xml_escape(note)} -->'
+        )
     w(
         f'<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" '
         f'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -2007,7 +3024,11 @@ def build_jrxml(config: dict) -> str:
         seen_vars.add("V_GRP_ROW_NUM")
         if footer_row_mode:
             reset_type = "Group" if num_groups >= 2 else "Report"
-            reset_group_attr = f' resetGroup="{xml_escape(groups[-2]["name"])}"' if num_groups >= 2 else ""
+            reset_group_attr = (
+                f' resetGroup="{xml_escape(groups[-2]["name"])}"'
+                if num_groups >= 2
+                else ""
+            )
             increment_attrs = f' incrementType="Group" incrementGroup="{xml_escape(innermost_group_name)}"'
         else:
             reset_type = "Group"
@@ -2137,7 +3158,7 @@ def build_jrxml(config: dict) -> str:
                 f'($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}})'
             )
         else:
-            en_grp_expr = f'"{xml_escape(lbl_en)}: " + ($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}})' 
+            en_grp_expr = f'"{xml_escape(lbl_en)}: " + ($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}})'
         w('        <textField isBlankWhenNull="true">')
         w(
             f'          <reportElement x="{bar_x + 10}" y="0" width="{bar_w - 140}" height="{bar_h}" forecolor="{st["txt_color"]}" uuid="{new_uuid()}">'
@@ -2178,7 +3199,7 @@ def build_jrxml(config: dict) -> str:
                 f'($F{{{name_ar_f}}} != null ? $F{{{name_ar_f}}} : ($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}}))'
             )
         else:
-            ar_grp_expr = f'"{xml_escape(lbl_ar)}: " + ($F{{{name_ar_f}}} != null ? $F{{{name_ar_f}}} : ($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}}))' 
+            ar_grp_expr = f'"{xml_escape(lbl_ar)}: " + ($F{{{name_ar_f}}} != null ? $F{{{name_ar_f}}} : ($F{{{name_en_f}}} == null ? "" : $F{{{name_en_f}}}))'
         w('        <textField isBlankWhenNull="true">')
         w(
             f'          <reportElement x="{bar_x + 10}" y="0" width="{bar_w - 140}" height="{bar_h}" forecolor="{st["txt_color"]}" uuid="{new_uuid()}">'
@@ -2883,14 +3904,28 @@ def build_jrxml(config: dict) -> str:
         f'backcolor="{PALETTE["TEAL"]}" mode="Opaque" uuid="{new_uuid()}"/>'
         f'<graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>'
     )
-    first_numeric = next((i for i, c in enumerate(columns) if c.get("isNumeric") or c.get("format") in ("money", "number")), len(columns))
+    first_numeric = next(
+        (
+            i
+            for i, c in enumerate(columns)
+            if c.get("isNumeric") or c.get("format") in ("money", "number")
+        ),
+        len(columns),
+    )
     label_width = sum(scaled_widths[:first_numeric]) if first_numeric else 0
-    for branch, align, label in ((EN_EXPR, "Left", "Grand Total"), (AR_EXPR, "Right", "الإجمالي العام")):
+    for branch, align, label in (
+        (EN_EXPR, "Left", "Grand Total"),
+        (AR_EXPR, "Right", "الإجمالي العام"),
+    ):
         w("      <staticText>")
-        w(f'        <reportElement x="{table_indent}" y="10" width="{label_width}" height="26" forecolor="{PALETTE["WHITE"]}" uuid="{new_uuid()}">')
+        w(
+            f'        <reportElement x="{table_indent}" y="10" width="{label_width}" height="26" forecolor="{PALETTE["WHITE"]}" uuid="{new_uuid()}">'
+        )
         w(f"          <printWhenExpression><![CDATA[{branch}]]></printWhenExpression>")
         w("        </reportElement>")
-        w(f'        <textElement textAlignment="{align}" verticalAlignment="Middle"><font {FONT_ATTRS} size="11.5" isBold="true"/></textElement>')
+        w(
+            f'        <textElement textAlignment="{align}" verticalAlignment="Middle"><font {FONT_ATTRS} size="11.5" isBold="true"/></textElement>'
+        )
         w(f"        <text><![CDATA[{label}]]></text>")
         w("      </staticText>")
     cur_x = table_indent
@@ -2900,12 +3935,22 @@ def build_jrxml(config: dict) -> str:
             fmt = "#,##0.00" if col.get("format") == "money" else "#,##0"
             var_name = f'V_KPI_SUM_{col["field"]}'
             for branch, align in ((EN_EXPR, "Right"), (AR_EXPR, "Left")):
-                w(f'      <textField evaluationTime="Report" pattern="{fmt}" isBlankWhenNull="true">')
-                w(f'        <reportElement x="{cur_x}" y="10" width="{cw}" height="26" forecolor="{PALETTE["WHITE"]}" uuid="{new_uuid()}">')
-                w(f"          <printWhenExpression><![CDATA[{branch}]]></printWhenExpression>")
+                w(
+                    f'      <textField evaluationTime="Report" pattern="{fmt}" isBlankWhenNull="true">'
+                )
+                w(
+                    f'        <reportElement x="{cur_x}" y="10" width="{cw}" height="26" forecolor="{PALETTE["WHITE"]}" uuid="{new_uuid()}">'
+                )
+                w(
+                    f"          <printWhenExpression><![CDATA[{branch}]]></printWhenExpression>"
+                )
                 w("        </reportElement>")
-                w(f'        <textElement textAlignment="{align}" verticalAlignment="Middle"><font {FONT_ATTRS} size="11.5" isBold="true"/></textElement>')
-                w(f"        <textFieldExpression><![CDATA[$V{{{var_name}}}]]></textFieldExpression>")
+                w(
+                    f'        <textElement textAlignment="{align}" verticalAlignment="Middle"><font {FONT_ATTRS} size="11.5" isBold="true"/></textElement>'
+                )
+                w(
+                    f"        <textFieldExpression><![CDATA[$V{{{var_name}}}]]></textFieldExpression>"
+                )
                 w("      </textField>")
         cur_x += cw
     w("    </band>")
@@ -2957,80 +4002,171 @@ def load_spec_rules(path=""):
     candidate = Path(path) if path else Path(__file__).with_name("spec_rules.json")
     try:
         data = json.loads(candidate.read_text(encoding="utf-8"))
-        if not isinstance(data, list): raise ValueError("rules must be a list")
-        allowed = {"regex_absent","regex_present","attr_equals","declared_references","font_all_dejavu","arabic_not_italic","nodata_present","xml_well_formed","uuid_unique","lowercase_params","declared_references_fields","declared_references_params"}
-        valid=[]
+        if not isinstance(data, list):
+            raise ValueError("rules must be a list")
+        allowed = {
+            "regex_absent",
+            "regex_present",
+            "attr_equals",
+            "declared_references",
+            "font_all_dejavu",
+            "arabic_not_italic",
+            "nodata_present",
+            "xml_well_formed",
+            "uuid_unique",
+            "lowercase_params",
+            "declared_references_fields",
+            "declared_references_params",
+        }
+        valid = []
         for rule in data:
-            if not isinstance(rule, dict) or not rule.get("id") or rule.get("check") not in allowed: continue
-            if rule.get("severity") not in {"error","warning","info"}: continue
-            valid.append({"id":rule["id"],"title":rule.get("title",rule["id"]),"severity":rule["severity"],"check":rule["check"],"params":rule.get("params",{}),"fix":rule.get("fix")})
-        if valid: return valid
+            if (
+                not isinstance(rule, dict)
+                or not rule.get("id")
+                or rule.get("check") not in allowed
+            ):
+                continue
+            if rule.get("severity") not in {"error", "warning", "info"}:
+                continue
+            valid.append(
+                {
+                    "id": rule["id"],
+                    "title": rule.get("title", rule["id"]),
+                    "severity": rule["severity"],
+                    "check": rule["check"],
+                    "params": rule.get("params", {}),
+                    "fix": rule.get("fix"),
+                }
+            )
+        if valid:
+            return valid
     except (OSError, ValueError, json.JSONDecodeError):
         pass
     return copy.deepcopy(DEFAULT_SPEC_RULES)
 
+
 SPEC_RULES = load_spec_rules()
 
+
 def _rule_by_title(rules, title):
-    return next((r for r in rules if r.get("title")==title or r.get("id")==title), {})
+    return next(
+        (r for r in rules if r.get("title") == title or r.get("id") == title), {}
+    )
+
 
 def _xml_rule_metadata(title, rules):
-    r=_rule_by_title(rules,title)
-    return {"ruleId":r.get("id"),"severity":r.get("severity","error"),"fixAvailable":r.get("fix") or False}
+    r = _rule_by_title(rules, title)
+    return {
+        "ruleId": r.get("id"),
+        "severity": r.get("severity", "error"),
+        "fixAvailable": r.get("fix") or False,
+    }
 
 
 def _audit_counts(checks):
-    errors=sum(1 for c in checks if not c.get("passed") and c.get("severity", "error") == "error")
-    warnings=sum(1 for c in checks if not c.get("passed") and c.get("severity", "error") == "warning")
+    errors = sum(
+        1
+        for c in checks
+        if not c.get("passed") and c.get("severity", "error") == "error"
+    )
+    warnings = sum(
+        1
+        for c in checks
+        if not c.get("passed") and c.get("severity", "error") == "warning"
+    )
     return errors, warnings
 
 
 def _evaluate_generic_rule(rule, xml_text, root):
-    params=rule.get("params")
-    check=rule.get("check")
+    params = rule.get("params")
+    check = rule.get("check")
     if not isinstance(params, dict):
         return False, "Invalid params: expected an object."
     try:
         if check in ("regex_absent", "regex_present"):
-            pattern=params.get("pattern", params.get("regex"))
+            pattern = params.get("pattern", params.get("regex"))
             if not isinstance(pattern, str) or not pattern:
                 return False, "Invalid params: pattern must be a non-empty string."
-            found=re.search(pattern, xml_text, re.S) is not None
-            passed=(not found) if check == "regex_absent" else found
+            found = re.search(pattern, xml_text, re.S) is not None
+            passed = (not found) if check == "regex_absent" else found
             return passed, ("Pattern found." if found else "Pattern not found.")
         if check == "attr_equals":
-            element=params.get("element", params.get("tag"))
-            attribute=params.get("attribute")
-            expected=params.get("expected", params.get("value"))
-            if not all(isinstance(x, str) and x for x in (element, attribute)) or expected is None:
-                return False, "Invalid params: element, attribute, and expected are required."
-            nodes=list(root.iter(element))
-            passed=bool(nodes) and all(node.attrib.get(attribute) == str(expected) for node in nodes)
-            return passed, ("All matching elements have the expected attribute." if passed else "Attribute value mismatch or element not found.")
+            element = params.get("element", params.get("tag"))
+            attribute = params.get("attribute")
+            expected = params.get("expected", params.get("value"))
+            if (
+                not all(isinstance(x, str) and x for x in (element, attribute))
+                or expected is None
+            ):
+                return (
+                    False,
+                    "Invalid params: element, attribute, and expected are required.",
+                )
+            nodes = list(root.iter(element))
+            passed = bool(nodes) and all(
+                node.attrib.get(attribute) == str(expected) for node in nodes
+            )
+            return passed, (
+                "All matching elements have the expected attribute."
+                if passed
+                else "Attribute value mismatch or element not found."
+            )
         return False, "Invalid or unsupported generic check type."
     except (re.error, TypeError, ValueError) as exc:
         return False, "Invalid params: %s." % type(exc).__name__
 
+
 def _replace_xml_attr_value(text, attr, value):
-    return re.sub(r'('+re.escape(attr)+r'=)(["\'])(.*?)(\2)', lambda m:m.group(1)+m.group(2)+value+m.group(2), text)
+    return re.sub(
+        r"(" + re.escape(attr) + r'=)(["\'])(.*?)(\2)',
+        lambda m: m.group(1) + m.group(2) + value + m.group(2),
+        text,
+    )
+
 
 def _minimal_nodata(column_width):
-    return ('  <noData>\n    <band height="44">\n'
-            f'      <staticText><reportElement x="10" y="8" width="{max(1,column_width-20)}" height="28" uuid="{new_uuid()}"/><textElement><font {FONT_ATTRS} size="9"/></textElement><text><![CDATA[No data found.]]></text></staticText>\n'
-            '    </band>\n  </noData>\n')
+    return (
+        '  <noData>\n    <band height="44">\n'
+        f'      <staticText><reportElement x="10" y="8" width="{max(1,column_width-20)}" height="28" uuid="{new_uuid()}"/><textElement><font {FONT_ATTRS} size="9"/></textElement><text><![CDATA[No data found.]]></text></staticText>\n'
+        "    </band>\n  </noData>\n"
+    )
+
 
 def _fix_dejavu(xml):
+    required = dict(re.findall(r'([A-Za-z][A-Za-z0-9]*)="([^"]*)"', FONT_ATTRS))
+
     def rewrite_tag(match, tag):
         attrs = match.group(1) or ""
+        actual = {
+            name: value
+            for name, _quote, value in re.findall(
+                r'([A-Za-z][A-Za-z0-9]*)\s*=\s*(["\'])(.*?)\2', attrs
+            )
+        }
+        if not any(name in actual for name in required):
+            return match.group(0)
+        if all(actual.get(name) == value for name, value in required.items()):
+            return match.group(0)
         self_closing = bool(re.search(r"/\s*$", attrs))
         attrs = re.sub(r"/\s*$", "", attrs)
-        attrs = re.sub(r'\s+(?:fontName|pdfFontName|pdfEncoding|isPdfEmbedded)\s*=\s*(?:"[^"]*"|\'[^\']*\')', "", attrs, flags=re.I)
+        attrs = re.sub(
+            r'\s+(?:fontName|pdfFontName|pdfEncoding|isPdfEmbedded)\s*=\s*(?:"[^"]*"|\'[^\']*\')',
+            "",
+            attrs,
+            flags=re.I,
+        )
         attrs = attrs.strip()
         suffix = " />" if self_closing else ">"
-        return "<%s%s%s" % (tag, (" " + attrs) if attrs else "", " " + FONT_ATTRS + suffix)
+        return "<%s%s%s" % (
+            tag,
+            (" " + attrs) if attrs else "",
+            " " + FONT_ATTRS + suffix,
+        )
 
     xml = re.sub(r"<font\b([^>]*)>", lambda m: rewrite_tag(m, "font"), xml, flags=re.I)
-    xml = re.sub(r"<style\b([^>]*)>", lambda m: rewrite_tag(m, "style"), xml, flags=re.I)
+    xml = re.sub(
+        r"<style\b([^>]*)>", lambda m: rewrite_tag(m, "style"), xml, flags=re.I
+    )
     return xml
 
 
@@ -3040,8 +4176,16 @@ def _parse_fix_xml(xml):
 
 def _collect_references(root):
     expression_text = "\n".join(
-        el.text or "" for el in root.iter()
-        if el.tag in {"textFieldExpression", "variableExpression", "initialValueExpression", "printWhenExpression", "groupExpression"}
+        el.text or ""
+        for el in root.iter()
+        if el.tag
+        in {
+            "textFieldExpression",
+            "variableExpression",
+            "initialValueExpression",
+            "printWhenExpression",
+            "groupExpression",
+        }
     )
     query_text = root.findtext("queryString", "") or ""
     parameter_source = expression_text + "\n" + query_text
@@ -3049,129 +4193,312 @@ def _collect_references(root):
     declared_fields = {f.attrib.get("name", "") for f in root.findall("field")}
     declared_vars = {v.attrib.get("name", "") for v in root.findall("variable")}
     return {
-        "parameters": sorted(set(re.findall(r"\$P!?\{([^}]+)\}", parameter_source)) - declared_params - BUILTIN_PARAMETER_NAMES),
-        "fields": sorted(set(re.findall(r"\$F\{([^}]+)\}", expression_text)) - declared_fields - BUILTIN_FIELD_NAMES),
-        "variables": sorted(set(re.findall(r"\$V\{([^}]+)\}", expression_text)) - declared_vars - BUILTIN_FIELD_NAMES),
+        "parameters": sorted(
+            set(re.findall(r"\$P!?\{([^}]+)\}", parameter_source))
+            - declared_params
+            - BUILTIN_PARAMETER_NAMES
+        ),
+        "fields": sorted(
+            set(re.findall(r"\$F\{([^}]+)\}", expression_text))
+            - declared_fields
+            - BUILTIN_FIELD_NAMES
+        ),
+        "variables": sorted(
+            set(re.findall(r"\$V\{([^}]+)\}", expression_text))
+            - declared_vars
+            - BUILTIN_FIELD_NAMES
+        ),
     }
 
+
 def apply_fixes(xml_text: str, fix_ids=None, verify=True) -> dict:
-    requested=set(fix_ids or ["add_nodata","force_dejavu","strip_arabic_italic","declare_references","order_by_groups","lowercase_lang_hscd"])
-    xml=xml_text; applied=[]; skipped=[]; skipped_reasons={}
+    requested = set(
+        fix_ids
+        or [
+            "add_nodata",
+            "force_dejavu",
+            "strip_arabic_italic",
+            "declare_references",
+            "order_by_groups",
+            "lowercase_lang_hscd",
+        ]
+    )
+    xml = xml_text
+    applied = []
+    skipped = []
+    skipped_reasons = {}
+
     def do(fid, fn):
         nonlocal xml
-        if fid not in requested: return
-        before=xml
-        try: candidate=fn(xml)
+        if fid not in requested:
+            return
+        before = xml
+        try:
+            candidate = fn(xml)
         except Exception as exc:
-            candidate=before; reason="fix raised %s" % type(exc).__name__
+            candidate = before
+            reason = "fix raised %s" % type(exc).__name__
         else:
-            reason="no change"
+            reason = "no change"
         if candidate != before and verify:
             try:
                 _parse_fix_xml(candidate)
-                before_passed=sum(bool(c.get("passed")) for c in audit_jrxml(before).get("checks", []))
-                after_passed=sum(bool(c.get("passed")) for c in audit_jrxml(candidate).get("checks", []))
+                before_passed = sum(
+                    bool(c.get("passed")) for c in audit_jrxml(before).get("checks", [])
+                )
+                after_passed = sum(
+                    bool(c.get("passed"))
+                    for c in audit_jrxml(candidate).get("checks", [])
+                )
                 if after_passed < before_passed:
-                    candidate=before; reason="verification reduced passing audit checks (%d to %d)" % (before_passed, after_passed)
+                    candidate = before
+                    reason = "verification reduced passing audit checks (%d to %d)" % (
+                        before_passed,
+                        after_passed,
+                    )
             except ET.ParseError as exc:
-                candidate=before; reason="XML ParseError: %s" % exc
+                candidate = before
+                reason = "XML ParseError: %s" % exc
             except Exception as exc:
-                candidate=before; reason="verification failed: %s" % type(exc).__name__
+                candidate = before
+                reason = "verification failed: %s" % type(exc).__name__
         if candidate != before:
-            xml=candidate; applied.append(fid)
+            xml = candidate
+            applied.append(fid)
             if getattr(fn, "_skip_reason", ""):
-                skipped_reasons[fid]=fn._skip_reason
+                skipped_reasons[fid] = fn._skip_reason
         else:
-            skipped.append(fid); skipped_reasons[fid]=getattr(fn, "_skip_reason", "") or reason
+            skipped.append(fid)
+            skipped_reasons[fid] = getattr(fn, "_skip_reason", "") or reason
+
     def add_nodata(x):
-        if re.search(r'<jasperReport\b[^>]*\bwhenNoDataType\s*=', x, re.I):
-            x=re.sub(r'(<jasperReport\b[^>]*\bwhenNoDataType\s*=\s*)(["\'])[^"\']*\2', r'\1"NoDataSection"', x, count=1, flags=re.I)
+        if re.search(r"<jasperReport\b[^>]*\bwhenNoDataType\s*=", x, re.I):
+            x = re.sub(
+                r'(<jasperReport\b[^>]*\bwhenNoDataType\s*=\s*)(["\'])[^"\']*\2',
+                r'\1"NoDataSection"',
+                x,
+                count=1,
+                flags=re.I,
+            )
         else:
-            x=re.sub(r'(<jasperReport\b[^>]*)(>)', lambda m: m.group(1)+' whenNoDataType="NoDataSection"'+m.group(2), x, count=1)
-        if '<noData' not in x:
-            width=(re.search(r'columnWidth="(\d+)"',x) or [None,'500'])[1]
-            x=x.replace('</jasperReport>',_minimal_nodata(int(width))+'</jasperReport>')
+            x = re.sub(
+                r"(<jasperReport\b[^>]*)(>)",
+                lambda m: m.group(1) + ' whenNoDataType="NoDataSection"' + m.group(2),
+                x,
+                count=1,
+            )
+        if "<noData" not in x:
+            width = (re.search(r'columnWidth="(\d+)"', x) or [None, "500"])[1]
+            x = x.replace(
+                "</jasperReport>", _minimal_nodata(int(width)) + "</jasperReport>"
+            )
         return x
+
     def strip_ar(x):
         # Restrict the change to elements whose reportElement print condition is Arabic.
         def clean_element(m):
-            block=m.group(0)
-            if re.search(r'!\s*"L"\.equalsIgnoreCase\(\$P\{(?:lang|LANG)\}\)', block, re.I):
-                return re.sub(r'\s+isItalic="true"', '', block, flags=re.I)
+            block = m.group(0)
+            if re.search(
+                r'!\s*"L"\.equalsIgnoreCase\(\$P\{(?:lang|LANG)\}\)', block, re.I
+            ):
+                return re.sub(r'\s+isItalic="true"', "", block, flags=re.I)
             return block
-        return re.sub(r'<(?:staticText|textField)\b.*?</(?:staticText|textField)>', clean_element, x, flags=re.S|re.I)
+
+        return re.sub(
+            r"<(?:staticText|textField)\b.*?</(?:staticText|textField)>",
+            clean_element,
+            x,
+            flags=re.S | re.I,
+        )
+
     def declare(x):
-        try: root=ET.fromstring(re.sub(r'\sxmlns="[^"]+"','',x,count=1))
-        except ET.ParseError: return x
-        refs=_collect_references(root); missing_p=refs["parameters"]; missing_f=refs["fields"]
-        if not missing_p and not missing_f: return x
-        query=root.findtext('queryString','') or ''
-        returned_fields=set()
+        try:
+            root = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", x, count=1))
+        except ET.ParseError:
+            return x
+        refs = _collect_references(root)
+        missing_p = refs["parameters"]
+        missing_f = refs["fields"]
+        if not missing_p and not missing_f:
+            return x
+        query = root.findtext("queryString", "") or ""
+        returned_fields = set()
         if query.strip():
-            try: returned_fields={str(f.get('name','')).upper() for f in parse_oracle_sql(query).get('fields', [])}
-            except Exception: returned_fields=set()
-        skipped_query=[]
-        missing_f=[n for n in missing_f if n.upper() in returned_fields or not returned_fields]
-        skipped_query=[n for n in refs["fields"] if n not in missing_f]
-        declare._skip_reason = "Skipped undeclared fields not present in the parseable SELECT list: %s" % ", ".join(skipped_query) if skipped_query else ""
-        ins=''
-        for n in missing_p: ins+=f'  <parameter name="{xml_escape(n)}" class="{guess_parameter_java_type(n)}"/>\n'
-        for n in missing_f: ins+=f'  <field name="{xml_escape(n)}" class="{guess_java_type(n)}"/>\n'
-        q_start=x.find('<queryString')
+            try:
+                returned_fields = {
+                    str(f.get("name", "")).upper()
+                    for f in parse_oracle_sql(query).get("fields", [])
+                }
+            except Exception:
+                returned_fields = set()
+        skipped_query = []
+        missing_f = [
+            n for n in missing_f if n.upper() in returned_fields or not returned_fields
+        ]
+        skipped_query = [n for n in refs["fields"] if n not in missing_f]
+        declare._skip_reason = (
+            "Skipped undeclared fields not present in the parseable SELECT list: %s"
+            % ", ".join(skipped_query)
+            if skipped_query
+            else ""
+        )
+        ins = ""
+        for n in missing_p:
+            ins += f'  <parameter name="{xml_escape(n)}" class="{guess_parameter_java_type(n)}"/>\n'
+        for n in missing_f:
+            ins += f'  <field name="{xml_escape(n)}" class="{guess_java_type(n)}"/>\n'
+        q_start = x.find("<queryString")
         if missing_p:
-            pos=q_start if q_start >= 0 else x.find('</jasperReport>')
-            x=x[:pos]+''.join(f'  <parameter name="{xml_escape(n)}" class="{guess_parameter_java_type(n)}"/>\n' for n in missing_p)+x[pos:]
+            pos = q_start if q_start >= 0 else x.find("</jasperReport>")
+            x = (
+                x[:pos]
+                + "".join(
+                    f'  <parameter name="{xml_escape(n)}" class="{guess_parameter_java_type(n)}"/>\n'
+                    for n in missing_p
+                )
+                + x[pos:]
+            )
         if missing_f:
-            q_end=x.find('</queryString>')
-            pos=q_end+len('</queryString>') if q_end >= 0 else x.find('</jasperReport>')
-            x=x[:pos]+'\n'+''.join(f'  <field name="{xml_escape(n)}" class="{guess_java_type(n)}"/>\n' for n in missing_f)+x[pos:]
+            q_end = x.find("</queryString>")
+            pos = (
+                q_end + len("</queryString>")
+                if q_end >= 0
+                else x.find("</jasperReport>")
+            )
+            x = (
+                x[:pos]
+                + "\n"
+                + "".join(
+                    f'  <field name="{xml_escape(n)}" class="{guess_java_type(n)}"/>\n'
+                    for n in missing_f
+                )
+                + x[pos:]
+            )
         return x
+
     def order_groups(x):
-        try: root=ET.fromstring(re.sub(r'\sxmlns="[^"]+"','',x,count=1))
-        except ET.ParseError: return x
-        groups=[]
-        for g in root.findall('group'):
-            m=re.search(r'\$F\{([^}]+)\}', ''.join(g.findtext('groupExpression','')))
-            if m: groups.append({'codeField':m.group(1)})
-        q=root.findtext('queryString','')
-        if not groups: return x
-        new,_=sync_query_order_by(q,groups)
-        if new==q: return x
-        return re.sub(r'(<queryString[^>]*>)(.*?)(</queryString>)', lambda m:m.group(1)+new+m.group(3),x,count=1,flags=re.S)
+        try:
+            root = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", x, count=1))
+        except ET.ParseError:
+            return x
+        groups = []
+        for g in root.findall("group"):
+            m = re.search(r"\$F\{([^}]+)\}", "".join(g.findtext("groupExpression", "")))
+            if m:
+                groups.append({"codeField": m.group(1)})
+        q = root.findtext("queryString", "")
+        if not groups:
+            return x
+        new, _ = sync_query_order_by(q, groups)
+        if new == q:
+            return x
+        return re.sub(
+            r"(<queryString[^>]*>)(.*?)(</queryString>)",
+            lambda m: m.group(1) + new + m.group(3),
+            x,
+            count=1,
+            flags=re.S,
+        )
+
     def lower(x):
-        x=re.sub(r'(<parameter\b[^>]*name=)(["\'])(?:LANG|HSCD)(\2)',lambda m:m.group(1)+m.group(2)+('lang' if m.group(0).upper().find('LANG')>=0 else 'hscd')+m.group(2),x,flags=re.I)
-        x=re.sub(r'\$P(!?)\{(?:LANG|HSCD)\}',lambda m:'$P'+m.group(1)+'{'+('lang' if m.group(0).upper().endswith('LANG}') else 'hscd')+'}',x,flags=re.I)
-        if not re.search(r'<parameter\b[^>]*name=["\']hscd["\']',x,re.I):
-            pos=x.find('<queryString'); pos=pos if pos>=0 else x.find('</jasperReport>')
-            x=x[:pos]+'  <parameter name="hscd" class="java.lang.String"/>\n'+x[pos:]
+        x = re.sub(
+            r'(<parameter\b[^>]*name=)(["\'])(?:LANG|HSCD)(\2)',
+            lambda m: m.group(1)
+            + m.group(2)
+            + ("lang" if m.group(0).upper().find("LANG") >= 0 else "hscd")
+            + m.group(2),
+            x,
+            flags=re.I,
+        )
+        x = re.sub(
+            r"\$P(!?)\{(?:LANG|HSCD)\}",
+            lambda m: "$P"
+            + m.group(1)
+            + "{"
+            + ("lang" if m.group(0).upper().endswith("LANG}") else "hscd")
+            + "}",
+            x,
+            flags=re.I,
+        )
+        if not re.search(r'<parameter\b[^>]*name=["\']hscd["\']', x, re.I):
+            pos = x.find("<queryString")
+            pos = pos if pos >= 0 else x.find("</jasperReport>")
+            x = (
+                x[:pos]
+                + '  <parameter name="hscd" class="java.lang.String"/>\n'
+                + x[pos:]
+            )
         return x
-    do('add_nodata',add_nodata); do('force_dejavu',_fix_dejavu); do('strip_arabic_italic',strip_ar); do('declare_references',declare); do('order_by_groups',order_groups); do('lowercase_lang_hscd',lower)
-    return {"xml":xml,"applied":applied,"skipped":skipped,"skippedReasons":skipped_reasons}
+
+    do("add_nodata", add_nodata)
+    do("force_dejavu", _fix_dejavu)
+    do("strip_arabic_italic", strip_ar)
+    do("declare_references", declare)
+    do("order_by_groups", order_groups)
+    do("lowercase_lang_hscd", lower)
+    return {
+        "xml": xml,
+        "applied": applied,
+        "skipped": skipped,
+        "skippedReasons": skipped_reasons,
+    }
+
 
 def _canonicalize_golden(text):
-    return re.sub(r'uuid="[^"]+"','uuid="UUID"',text).replace('\r\n','\n')
+    return re.sub(r'uuid="[^"]+"', 'uuid="UUID"', text).replace("\r\n", "\n")
+
 
 def check_goldens(directory):
-    root=Path(directory); results=[]
+    root = Path(directory)
+    results = []
     if not root.exists() or not root.is_dir():
         return [(root, False, "Golden directory does not exist: %s" % root)]
-    inputs=sorted(root.glob('*.input.jrxml'))
+    inputs = sorted(root.glob("*.input.jrxml"))
     if not inputs:
         return [(root, False, "No golden cases found in %s" % root)]
     for inp in inputs:
-        expected=inp.with_name(inp.name.replace('.input.jrxml','.expected.jrxml'))
-        if not expected.exists(): results.append((inp,False,'missing expected file')); continue
-        try: generated=build_jrxml({**copy.deepcopy(EMPTY_CONFIG),**parse_existing_jrxml(inp.read_text(encoding='utf-8'))})
-        except Exception as exc: results.append((inp,False,str(exc))); continue
-        if _canonicalize_golden(generated)!=_canonicalize_golden(expected.read_text(encoding='utf-8')):
-            results.append((inp,False,''.join(difflib.unified_diff(_canonicalize_golden(expected.read_text()).splitlines(True),_canonicalize_golden(generated).splitlines(True),fromfile=str(expected),tofile='generated'))))
-        else: results.append((inp,True,''))
+        expected = inp.with_name(inp.name.replace(".input.jrxml", ".expected.jrxml"))
+        if not expected.exists():
+            results.append((inp, False, "missing expected file"))
+            continue
+        try:
+            generated = build_jrxml(
+                {
+                    **copy.deepcopy(EMPTY_CONFIG),
+                    **parse_existing_jrxml(inp.read_text(encoding="utf-8")),
+                }
+            )
+        except Exception as exc:
+            results.append((inp, False, str(exc)))
+            continue
+        if _canonicalize_golden(generated) != _canonicalize_golden(
+            expected.read_text(encoding="utf-8")
+        ):
+            results.append(
+                (
+                    inp,
+                    False,
+                    "".join(
+                        difflib.unified_diff(
+                            _canonicalize_golden(expected.read_text()).splitlines(True),
+                            _canonicalize_golden(generated).splitlines(True),
+                            fromfile=str(expected),
+                            tofile="generated",
+                        )
+                    ),
+                )
+            )
+        else:
+            results.append((inp, True, ""))
     return results
+
 
 # ==============================================================================
 # 4. SPEC v9 XML & COMPLIANCE AUDITOR
 # ==============================================================================
-def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") -> dict:
+def audit_jrxml(
+    xml_text: str, spec_rules=None, target_jasper_version="auto", runtime=None
+) -> dict:
     """Runs automated Spec v9 checks against a generated JRXML string."""
     checks = []
     rules = spec_rules if spec_rules is not None else SPEC_RULES
@@ -3188,7 +4515,12 @@ def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") ->
     except ET.ParseError as exc:
         add_check("Well-Formed XML Schema", False, f"XML ParseError: {exc}")
         errors, warnings = _audit_counts(checks)
-        return {"passed": False, "checks": checks, "errors": errors, "warnings": warnings}
+        return {
+            "passed": False,
+            "checks": checks,
+            "errors": errors,
+            "warnings": warnings,
+        }
 
     uuids = [el.attrib["uuid"] for el in root.iter() if "uuid" in el.attrib]
     unique_ok = len(uuids) == len(set(uuids)) and len(uuids) > 0
@@ -3271,8 +4603,24 @@ def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") ->
         unresolved == 0,
         "No undeclared symbols." if unresolved == 0 else f"Unresolved symbols: {refs}",
     )
-    add_check("Declared Field References", not refs["fields"], "All $F references are declared." if not refs["fields"] else f"Undeclared fields: {refs['fields']}")
-    add_check("Declared Parameter References", not refs["parameters"], "All $P references are declared." if not refs["parameters"] else f"Undeclared parameters: {refs['parameters']}")
+    add_check(
+        "Declared Field References",
+        not refs["fields"],
+        (
+            "All $F references are declared."
+            if not refs["fields"]
+            else f"Undeclared fields: {refs['fields']}"
+        ),
+    )
+    add_check(
+        "Declared Parameter References",
+        not refs["parameters"],
+        (
+            "All $P references are declared."
+            if not refs["parameters"]
+            else f"Undeclared parameters: {refs['parameters']}"
+        ),
+    )
 
     en_rects = []
     ar_rects = []
@@ -3363,20 +4711,66 @@ def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") ->
 
     profile = jasper_target_profile(target_jasper_version)
     target_issues = []
-    legacy_format = bool(re.search(r"<queryString\b[^>]*>\s*<!\[CDATA\[", xml_text, re.S))
+    legacy_format = bool(
+        re.search(r"<queryString\b[^>]*>\s*<!\[CDATA\[", xml_text, re.S)
+    )
     if profile["family"] == "7.x" and legacy_format:
         target_issues.extend(profile.get("compatibility", []))
     if profile.get("minor_version_differences") == "unverified":
-        target_issues.append({"construct": "minor_version_differences", "status": "unverified", "severity": "warning", "message": "Exact minor-version element and attribute differences are unverified without the matching JasperReports JAR."})
+        target_issues.append(
+            {
+                "construct": "minor_version_differences",
+                "status": "unverified",
+                "severity": "warning",
+                "message": "Exact minor-version element and attribute differences are unverified without the matching JasperReports JAR.",
+            }
+        )
+    runtime_info = (
+        dict(runtime) if runtime is not None else dict(detect_jasper_runtime())
+    )
+    runtime_target_warnings = check_target_against_runtime(
+        target_jasper_version, runtime_info
+    )
+    target_issues.extend(
+        {
+            "construct": "detected_runtime",
+            "status": "warning",
+            "severity": "warning",
+            "message": warning,
+        }
+        for warning in runtime_target_warnings
+    )
     target_detail = "Target auto/current runtime: no target-specific changes applied."
     if profile["target"] != "auto":
-        target_detail = f"Target {profile['target']} ({profile['parser']}). " + ("; ".join(x["message"] for x in target_issues) if target_issues else "No known unsupported constructs detected.")
+        target_detail = f"Target {profile['target']} ({profile['parser']}). " + (
+            "; ".join(x["message"] for x in target_issues)
+            if target_issues
+            else "No known unsupported constructs detected."
+        )
+    elif runtime_target_warnings:
+        target_detail += " Detected runtime: " + "; ".join(runtime_target_warnings)
+    if runtime_info.get("jasperVersion"):
+        target_detail += (
+            " Detected JasperReports runtime %s." % runtime_info["jasperVersion"]
+        )
     add_check("target_compat", True, target_detail)
-    checks[-1].update({"ruleId": "target_compat", "severity": "warning" if target_issues else "info", "fixAvailable": False, "target": profile["target"], "issues": target_issues})
+    checks[-1].update(
+        {
+            "ruleId": "target_compat",
+            "severity": "warning" if target_issues else "info",
+            "fixAvailable": False,
+            "target": profile["target"],
+            "issues": target_issues,
+            "targetWarnings": runtime_target_warnings,
+        }
+    )
 
-    evaluated_ids={c.get("ruleId") for c in checks}
+    evaluated_ids = {c.get("ruleId") for c in checks}
     for rule in rules:
-        if rule.get("check") not in {"regex_absent", "regex_present", "attr_equals"} or rule.get("id") in evaluated_ids:
+        if (
+            rule.get("check") not in {"regex_absent", "regex_present", "attr_equals"}
+            or rule.get("id") in evaluated_ids
+        ):
             continue
         passed, detail = _evaluate_generic_rule(rule, xml_text, root)
         add_check(rule.get("title", rule.get("id", "Custom rule")), passed, detail)
@@ -3411,25 +4805,39 @@ def initial_html_bytes() -> bytes:
 
 
 def allowed_jasper_roots(extra_home: str = "") -> list:
-    roots = [extra_home, os.environ.get("JASPER_HOME", ""), r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
+    roots = [
+        extra_home,
+        os.environ.get("JASPER_HOME", ""),
+        r"C:\Program Files\Jaspersoft",
+        "/opt/jasperreports",
+    ]
     return [str(Path(x).resolve()) for x in roots if x]
 
 
 def is_allowed_jasper_home(value: str, allowlist=None) -> bool:
-    if not value: return True
+    if not value:
+        return True
     candidate = Path(value).resolve()
     roots = allowlist or allowed_jasper_roots(JASPER_HOME_OVERRIDE)
-    return any(candidate == Path(root) or Path(root) in candidate.parents for root in roots)
+    return any(
+        candidate == Path(root) or Path(root) in candidate.parents for root in roots
+    )
 
 
 def resolve_params_path(value: str, params_dir: str) -> Path:
-    if not value or not params_dir: raise ValueError("Invalid parameter sheet path")
+    if not value or not params_dir:
+        raise ValueError("Invalid parameter sheet path")
     raw = Path(value)
-    if raw.is_absolute(): raise ValueError("Invalid parameter sheet path")
-    base = Path(params_dir).resolve(); candidate = (base / raw).resolve()
-    if base not in candidate.parents: raise ValueError("Invalid parameter sheet path")
-    if candidate.suffix.lower() not in (".csv", ".xlsx"): raise ValueError("Invalid parameter sheet path")
-    if not candidate.is_file() or candidate.stat().st_size > MAX_REQUEST_BYTES: raise ValueError("Invalid parameter sheet path")
+    if raw.is_absolute():
+        raise ValueError("Invalid parameter sheet path")
+    base = Path(params_dir).resolve()
+    candidate = (base / raw).resolve()
+    if base not in candidate.parents:
+        raise ValueError("Invalid parameter sheet path")
+    if candidate.suffix.lower() not in (".csv", ".xlsx"):
+        raise ValueError("Invalid parameter sheet path")
+    if not candidate.is_file() or candidate.stat().st_size > MAX_REQUEST_BYTES:
+        raise ValueError("Invalid parameter sheet path")
     return candidate
 
 
@@ -3438,27 +4846,43 @@ def request_allowed(handler) -> bool:
     port = server.server_port
     bound = str(server.server_address[0])
     allowed_hosts = {"localhost", "127.0.0.1", bound}
-    if bound in ("0.0.0.0", "::"): allowed_hosts.add(detect_lan_ip())
+    if bound in ("0.0.0.0", "::"):
+        allowed_hosts.add(detect_lan_ip())
     host_header = (handler.headers.get("Host") or "").split(":", 1)[0].lower()
-    if host_header not in {x.lower() for x in allowed_hosts}: return False
+    if host_header not in {x.lower() for x in allowed_hosts}:
+        return False
     origin = handler.headers.get("Origin")
     if origin:
-        try: origin_host = urlparse(origin).hostname
-        except ValueError: return False
-        if not origin_host or origin_host.lower() not in {x.lower() for x in allowed_hosts}: return False
+        try:
+            origin_host = urlparse(origin).hostname
+        except ValueError:
+            return False
+        if not origin_host or origin_host.lower() not in {
+            x.lower() for x in allowed_hosts
+        }:
+            return False
         origin_port = urlparse(origin).port
-        if origin_port and origin_port != port: return False
+        if origin_port and origin_port != port:
+            return False
     return True
 
 
 def is_loopback_bind(server) -> bool:
     """Return whether the server is bound only to a recognized loopback address."""
     address = getattr(server, "server_address", ())
-    host = str(address[0] if isinstance(address, (tuple, list)) and address else "").strip()
+    host = str(
+        address[0] if isinstance(address, (tuple, list)) and address else ""
+    ).strip()
     if host.lower().rstrip(".") == "localhost":
         return True
     try:
-        return ipaddress.ip_address(host).is_loopback
+        address = ipaddress.ip_address(host)
+        if (
+            isinstance(address, ipaddress.IPv6Address)
+            and address.ipv4_mapped is not None
+        ):
+            address = address.ipv4_mapped
+        return address.is_loopback
     except ValueError:
         return False
 
@@ -3476,7 +4900,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if not request_allowed(self): self.send_error(403, "Forbidden"); return
+        if not request_allowed(self):
+            self.send_error(403, "Forbidden")
+            return
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
             rendered_html = initial_html_bytes()
@@ -3488,28 +4914,55 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(rendered_html)
         elif path == "/api/catalog":
             query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
-            try: limit = int(parse_qs(urlparse(self.path).query).get("limit", [300])[0])
-            except ValueError: limit = 300
+            try:
+                limit = int(parse_qs(urlparse(self.path).query).get("limit", [300])[0])
+            except ValueError:
+                limit = 300
             catalog = load_builtin_catalog()
-            self._send_json({"available": bool(catalog.get("tableCount")), "tableCount": catalog.get("tableCount", 0), "rows": builtin_catalog_rows(query, limit)})
+            self._send_json(
+                {
+                    "available": bool(catalog.get("tableCount")),
+                    "tableCount": catalog.get("tableCount", 0),
+                    "rows": builtin_catalog_rows(query, limit),
+                }
+            )
         elif path == "/api/runtime":
-            runtime = detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
-            runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
-            runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "allow_db_over_lan", False))
+            runtime = dict(
+                detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
+            )
+            runtime["jdbcJars"] = (
+                _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", ""))
+                if runtime.get("available")
+                else []
+            )
+            runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(
+                getattr(self.server, "allow_db_over_lan", False)
+            )
+            runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
         else:
             self.send_error(404, "Not Found")
 
     def do_POST(self):
-        if not request_allowed(self): self.send_error(403, "Forbidden"); return
-        if not (self.headers.get("Content-Type", "").lower().split(";", 1)[0] == "application/json"):
-            self.send_error(415, "Unsupported Media Type"); return
+        if not request_allowed(self):
+            self.send_error(403, "Forbidden")
+            return
+        if not (
+            self.headers.get("Content-Type", "").lower().split(";", 1)[0]
+            == "application/json"
+        ):
+            self.send_error(415, "Unsupported Media Type")
+            return
         path = urlparse(self.path).path
         if path in ("/api/db/introspect", "/api/db/sample-rows") and not (
-            is_loopback_bind(self.server) or bool(getattr(self.server, "allow_db_over_lan", False))
+            is_loopback_bind(self.server)
+            or bool(getattr(self.server, "allow_db_over_lan", False))
         ):
             self._send_json(
-                {"ok": False, "error": "Database tools require the Studio to be bound to localhost."},
+                {
+                    "ok": False,
+                    "error": "Database tools require the Studio to be bound to localhost.",
+                },
                 403,
             )
             return
@@ -3536,26 +4989,89 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
         try:
             if path == "/api/rag-generate":
-                schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
-                self._send_json(rag_generate_report(data.get("request", ""), data.get("config", {}), schema_rows))
+                schema_rows = data.get("schemaRows") or builtin_catalog_rows(
+                    data.get("schemaQuery", ""), 20000
+                )
+                self._send_json(
+                    rag_generate_report(
+                        data.get("request", ""), data.get("config", {}), schema_rows
+                    )
+                )
             elif path == "/api/preview":
                 raw_sample = data.get("sampleData", [])
-                encoded_sample = json.dumps(raw_sample, ensure_ascii=False).encode("utf-8") if not isinstance(raw_sample, str) else raw_sample.encode("utf-8")
+                encoded_sample = (
+                    json.dumps(raw_sample, ensure_ascii=False).encode("utf-8")
+                    if not isinstance(raw_sample, str)
+                    else raw_sample.encode("utf-8")
+                )
                 if len(encoded_sample) > PREVIEW_MAX_BYTES:
-                    self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
+                    self._send_json(
+                        {
+                            "ok": False,
+                            "error": "sample data exceeds 2 MB preview limit",
+                        },
+                        413,
+                    )
                     return
-                result = preview_report(data.get("xml", ""), raw_sample, data.get("params", {}), data.get("lang", "both"), getattr(self.server, "jasper_home_override", ""))
-                self._send_json(result, 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
+                result = preview_report(
+                    data.get("xml", ""),
+                    raw_sample,
+                    data.get("params", {}),
+                    data.get("lang", "both"),
+                    getattr(self.server, "jasper_home_override", ""),
+                    data.get("targetJasperVersion", "auto"),
+                )
+                self._send_json(
+                    result,
+                    (
+                        503
+                        if not result.get("ok")
+                        and str(result.get("error", "")).startswith(
+                            "runtime unavailable"
+                        )
+                        else 200
+                    ),
+                )
             elif path == "/api/sample-data/generate":
-                result = generate_sample_data(data.get("xml", ""), data.get("rows", 10), data.get("reportName", "report"), data.get("glossary"), getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
+                result = generate_sample_data(
+                    data.get("xml", ""),
+                    data.get("rows", 10),
+                    data.get("reportName", "report"),
+                    data.get("glossary"),
+                    getattr(self.server, "work_dir", WORK_DIR_OVERRIDE),
+                )
                 self._send_json(result)
             elif path in ("/api/db/introspect", "/api/db/sample-rows"):
-                result = query_database("introspect" if path.endswith("introspect") else "sample-rows", data.get("jdbcUrl", ""), data.get("username", data.get("user", "")), data.get("password", ""), data.get("sql", data.get("query", "")), data.get("limit", 50), data.get("driverJar", ""), data.get("driverClass", ""), getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}))
-                status = result.get("status", 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
+                result = query_database(
+                    "introspect" if path.endswith("introspect") else "sample-rows",
+                    data.get("jdbcUrl", ""),
+                    data.get("username", data.get("user", "")),
+                    data.get("password", ""),
+                    data.get("sql", data.get("query", "")),
+                    data.get("limit", 50),
+                    data.get("driverJar", ""),
+                    data.get("driverClass", ""),
+                    getattr(self.server, "jasper_home_override", ""),
+                    data.get("testBind", {}),
+                )
+                status = result.get(
+                    "status",
+                    (
+                        503
+                        if not result.get("ok")
+                        and str(result.get("error", "")).startswith(
+                            "runtime unavailable"
+                        )
+                        else 200
+                    ),
+                )
                 self._send_json(result, status)
             elif path == "/api/generate":
                 jrxml_str = build_jrxml(data)
-                audit_res = audit_jrxml(jrxml_str, target_jasper_version=data.get("targetJasperVersion", "auto"))
+                audit_res = audit_jrxml(
+                    jrxml_str,
+                    target_jasper_version=data.get("targetJasperVersion", "auto"),
+                )
                 payload = {"jrxml": jrxml_str, "audit": audit_res}
                 if data.get("sourceJrxml"):
                     payload["diff"] = structural_diff(data["sourceJrxml"], jrxml_str)
@@ -3567,18 +5083,24 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(
                     {
                         "findings": lint_oracle_sql(
-                            data.get("sql", ""), data.get("groups"), data.get("fields"), data.get("parameters")
+                            data.get("sql", ""),
+                            data.get("groups"),
+                            data.get("fields"),
+                            data.get("parameters"),
                         )
                     }
                 )
             elif path == "/api/fix":
-                before=data.get("xml", "")
-                result=apply_fixes(before, data.get("fixIds"))
-                result["audit"]=audit_jrxml(result["xml"])
-                result["structuralDiff"]=structural_diff(before, result["xml"])
+                before = data.get("xml", "")
+                result = apply_fixes(before, data.get("fixIds"))
+                result["audit"] = audit_jrxml(result["xml"])
+                result["structuralDiff"] = structural_diff(before, result["xml"])
                 self._send_json(result)
             elif path == "/api/parse-params-sheet":
-                source = resolve_params_path(data.get("path", ""), getattr(self.server, "params_dir", PARAMS_DIR_OVERRIDE))
+                source = resolve_params_path(
+                    data.get("path", ""),
+                    getattr(self.server, "params_dir", PARAMS_DIR_OVERRIDE),
+                )
                 self._send_json({"dictionary": read_parameter_dictionary(source)})
             elif path == "/api/apply-params-sheet":
                 raw_bytes = base64.b64decode(data.get("content", ""))
@@ -3597,25 +5119,63 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 )
             elif path == "/api/runtime":
                 requested_home = data.get("jasperHome", "") or ""
-                allowlist = getattr(self.server, "jasper_allowlist", allowed_jasper_roots())
-                if not is_allowed_jasper_home(requested_home, allowlist): raise ValueError("Invalid JasperReports home")
-                if "jasperHome" in data: self.server.jasper_home_override = requested_home
-                runtime = detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
-                runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "allow_db_over_lan", False))
+                allowlist = getattr(
+                    self.server, "jasper_allowlist", allowed_jasper_roots()
+                )
+                if not is_allowed_jasper_home(requested_home, allowlist):
+                    raise ValueError("Invalid JasperReports home")
+                if "jasperHome" in data:
+                    self.server.jasper_home_override = requested_home
+                runtime = dict(
+                    detect_jasper_runtime(
+                        getattr(self.server, "jasper_home_override", "")
+                    )
+                )
+                runtime["jdbcJars"] = (
+                    _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", ""))
+                    if runtime.get("available")
+                    else []
+                )
+                runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(
+                    getattr(self.server, "allow_db_over_lan", False)
+                )
+                runtime["targetWarnings"] = check_target_against_runtime(
+                    "auto", runtime
+                )
                 self._send_json(runtime)
             elif path == "/api/compile-jasper":
                 requested_home = data.get("jasperHome", "") or ""
-                if not is_allowed_jasper_home(requested_home, getattr(self.server, "jasper_allowlist", allowed_jasper_roots())): raise ValueError("Invalid JasperReports home")
-                self._send_json(compile_jrxml_to_jasper(data.get("xml", ""), requested_home or getattr(self.server, "jasper_home_override", "")))
+                if not is_allowed_jasper_home(
+                    requested_home,
+                    getattr(self.server, "jasper_allowlist", allowed_jasper_roots()),
+                ):
+                    raise ValueError("Invalid JasperReports home")
+                self._send_json(
+                    compile_jrxml_to_jasper(
+                        data.get("xml", ""),
+                        requested_home
+                        or getattr(self.server, "jasper_home_override", ""),
+                        data.get("targetJasperVersion", "auto"),
+                    )
+                )
             elif path == "/api/validate-jasper":
                 file_name = Path(data.get("fileName", "report.jasper")).name
                 if Path(file_name).suffix.lower() != ".jasper":
                     raise ValueError("Only compiled .jasper files are accepted")
                 raw_bytes = base64.b64decode(data.get("content", ""), validate=True)
-                if not raw_bytes: raise ValueError(".jasper file is empty")
+                if not raw_bytes:
+                    raise ValueError(".jasper file is empty")
                 if len(raw_bytes) > MAX_REQUEST_BYTES:
                     raise ValueError(".jasper file is too large")
-                self._send_json({"ok": True, "size": len(raw_bytes), "sha256": hashlib.sha256(raw_bytes).hexdigest(), "fileName": file_name, "format": "jasper-binary"})
+                self._send_json(
+                    {
+                        "ok": True,
+                        "size": len(raw_bytes),
+                        "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+                        "fileName": file_name,
+                        "format": "jasper-binary",
+                    }
+                )
             elif path == "/api/parse-schema":
                 raw_bytes = base64.b64decode(data.get("content", ""))
                 self._send_json(parse_schema_export(io.BytesIO(raw_bytes)))
@@ -3633,7 +5193,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     for item in data.get("files", []):
                         fname = Path(item.get("filename", "report_j.jrxml")).name
                         if item.get("binary") or item.get("contentBase64"):
-                            zf.writestr(fname, base64.b64decode(item.get("contentBase64", "")))
+                            zf.writestr(
+                                fname, base64.b64decode(item.get("contentBase64", ""))
+                            )
                         else:
                             zf.writestr(fname, item.get("content", ""))
                 self._send_json(
@@ -3693,10 +5255,14 @@ def main():
         "--port", type=int, default=8765, help="HTTP server port (default: 8765)"
     )
     parser.add_argument(
-        "--host", default="127.0.0.1", help="HTTP bind address (use 0.0.0.0 to allow LAN access; default: 127.0.0.1)"
+        "--host",
+        default="127.0.0.1",
+        help="HTTP bind address (use 0.0.0.0 to allow LAN access; default: 127.0.0.1)",
     )
     parser.add_argument(
-        "--allow-db-over-lan", action="store_true", default=False,
+        "--allow-db-over-lan",
+        action="store_true",
+        default=False,
         help="Allow database endpoints on non-loopback binds (credentials travel over cleartext HTTP)",
     )
     parser.add_argument(
@@ -3705,8 +5271,14 @@ def main():
     parser.add_argument(
         "--params-sheet", help="REPORTPARAMETERS.xlsx or CSV dictionary"
     )
-    parser.add_argument("--params-dir", help="Sandbox directory for parameter sheets (default: ./params next to the script)")
-    parser.add_argument("--work-dir", help="Sandbox directory for generated sample data (default: ./studio_data next to the script)")
+    parser.add_argument(
+        "--params-dir",
+        help="Sandbox directory for parameter sheets (default: ./params next to the script)",
+    )
+    parser.add_argument(
+        "--work-dir",
+        help="Sandbox directory for generated sample data (default: ./studio_data next to the script)",
+    )
     parser.add_argument(
         "--batch-dir", help="Batch input directory containing JRXML files"
     )
@@ -3721,42 +5293,91 @@ def main():
         default=None,
         help="JasperReports/Jaspersoft installation directory (auto-detected when omitted)",
     )
-    parser.add_argument("--compile-jasper", action="store_true", help="Compile generated JRXML to .jasper when available")
+    parser.add_argument(
+        "--java-home",
+        default=None,
+        help="JDK installation directory (takes precedence over JAVA_HOME)",
+    )
+    parser.add_argument(
+        "--compile-jasper",
+        action="store_true",
+        help="Compile generated JRXML to .jasper when available",
+    )
     parser.add_argument("--spec-rules", help="Override data-driven Spec v9 rules JSON")
-    parser.add_argument("--check", nargs="?", const="golden", metavar="DIR", help="Check committed golden JRXML outputs")
-    parser.add_argument("--golden-update", metavar="DIR", help="Regenerate golden expected JRXML files")
-    parser.add_argument("--audit-only", metavar="FILE", help="Audit a JRXML file without generating output")
-    parser.add_argument("--target-jasper-version", default="auto", help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x")
+    parser.add_argument(
+        "--check",
+        nargs="?",
+        const="golden",
+        metavar="DIR",
+        help="Check committed golden JRXML outputs",
+    )
+    parser.add_argument(
+        "--golden-update", metavar="DIR", help="Regenerate golden expected JRXML files"
+    )
+    parser.add_argument(
+        "--audit-only",
+        metavar="FILE",
+        help="Audit a JRXML file without generating output",
+    )
+    parser.add_argument(
+        "--target-jasper-version",
+        default="auto",
+        help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x",
+    )
     args = parser.parse_args()
     global JASPER_HOME_OVERRIDE, PARAMS_DIR_OVERRIDE, WORK_DIR_OVERRIDE, SPEC_RULES
-    if args.spec_rules: SPEC_RULES=load_spec_rules(args.spec_rules)
+    if args.spec_rules:
+        SPEC_RULES = load_spec_rules(args.spec_rules)
     if args.audit_only:
-        result=audit_jrxml(Path(args.audit_only).read_text(encoding="utf-8"), target_jasper_version=args.target_jasper_version); print(json.dumps(result,ensure_ascii=False,indent=2)); sys.exit(0 if result["passed"] else 1)
+        result = audit_jrxml(
+            Path(args.audit_only).read_text(encoding="utf-8"),
+            target_jasper_version=args.target_jasper_version,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        sys.exit(0 if result["passed"] else 1)
     if args.golden_update:
         Path(args.golden_update).mkdir(parents=True, exist_ok=True)
         for inp in sorted(Path(args.golden_update).glob("*.input.jrxml")):
-            expected=inp.with_name(inp.name.replace(".input.jrxml",".expected.jrxml")); cfg={**copy.deepcopy(EMPTY_CONFIG),**parse_existing_jrxml(inp.read_text(encoding="utf-8"))}; expected.write_text(build_jrxml(cfg),encoding="utf-8")
-        print(f"[OK] Golden files updated in {args.golden_update}"); sys.exit(0)
+            expected = inp.with_name(
+                inp.name.replace(".input.jrxml", ".expected.jrxml")
+            )
+            cfg = {
+                **copy.deepcopy(EMPTY_CONFIG),
+                **parse_existing_jrxml(inp.read_text(encoding="utf-8")),
+            }
+            expected.write_text(build_jrxml(cfg), encoding="utf-8")
+        print(f"[OK] Golden files updated in {args.golden_update}")
+        sys.exit(0)
     if args.check:
-        results=check_goldens(args.check)
-        for p,ok,detail in results:
+        results = check_goldens(args.check)
+        for p, ok, detail in results:
             status = "PASS" if ok else "FAIL"
             print(f"[{status}] {p}: {detail}")
-        sys.exit(0 if results and all(ok for _,ok,_ in results) else 1)
-    runtime_setup = auto_configure_jasper_environment(args.jasper_home)
+        sys.exit(0 if results and all(ok for _, ok, _ in results) else 1)
+    runtime_setup = (
+        auto_configure_jasper_environment(args.jasper_home, args.java_home)
+        if args.java_home
+        else auto_configure_jasper_environment(args.jasper_home)
+    )
     detected_ireport = runtime_setup.get("ireport") or {}
     JASPER_HOME_OVERRIDE = (
         args.jasper_home
         or detected_ireport.get("jasper_home")
         or os.environ.get("JASPER_HOME", "")
     )
-    PARAMS_DIR_OVERRIDE = str(Path(args.params_dir or Path(__file__).with_name("params")).resolve())
-    WORK_DIR_OVERRIDE = str(Path(args.work_dir or Path(__file__).with_name("studio_data")).resolve())
+    PARAMS_DIR_OVERRIDE = str(
+        Path(args.params_dir or Path(__file__).with_name("params")).resolve()
+    )
+    WORK_DIR_OVERRIDE = str(
+        Path(args.work_dir or Path(__file__).with_name("studio_data")).resolve()
+    )
 
     if args.batch_dir:
         if not args.out_dir:
             parser.error("--out-dir is required with --batch-dir")
-        report = batch_migrate(args.batch_dir, args.out_dir, args.params_sheet or "", args.lint_sql)
+        report = batch_migrate(
+            args.batch_dir, args.out_dir, args.params_sheet or "", args.lint_sql
+        )
         print(json.dumps(report, ensure_ascii=False, indent=2))
         sys.exit(
             0 if all(item.get("status") == "ok" for item in report["files"]) else 1
@@ -3778,10 +5399,15 @@ def main():
             cfg["titleAr"] = args.title_ar
         if args.target_jasper_version != "auto":
             cfg["targetJasperVersion"] = args.target_jasper_version
-        cfg["printedByExpr"] = cfg.get("printedByExpr") or '$P{make_as} != null ? $P{make_as} : "System User"'
+        cfg["printedByExpr"] = (
+            cfg.get("printedByExpr")
+            or '$P{make_as} != null ? $P{make_as} : "System User"'
+        )
         declared = {f.get("name", "").upper() for f in cfg.get("fields", [])}
-        if (cfg.get("hospitalEnField") or "").upper() not in declared: cfg["hospitalEnField"] = "$P{hscd}"
-        if (cfg.get("hospitalArField") or "").upper() not in declared: cfg["hospitalArField"] = "$P{hscd}"
+        if (cfg.get("hospitalEnField") or "").upper() not in declared:
+            cfg["hospitalEnField"] = "$P{hscd}"
+        if (cfg.get("hospitalArField") or "").upper() not in declared:
+            cfg["hospitalArField"] = "$P{hscd}"
         if not cfg.get("columns"):
             cfg["columns"] = [
                 {
@@ -3798,13 +5424,21 @@ def main():
             print(
                 json.dumps(
                     lint_oracle_sql(
-                        cfg.get("queryString", ""), cfg.get("groups"), cfg.get("fields"), cfg.get("parameters")
+                        cfg.get("queryString", ""),
+                        cfg.get("groups"),
+                        cfg.get("fields"),
+                        cfg.get("parameters"),
                     ),
                     ensure_ascii=False,
                     indent=2,
                 )
             )
-        audit_res = audit_jrxml(out_xml, target_jasper_version=cfg.get("targetJasperVersion", args.target_jasper_version))
+        audit_res = audit_jrxml(
+            out_xml,
+            target_jasper_version=cfg.get(
+                "targetJasperVersion", args.target_jasper_version
+            ),
+        )
         out_path = args.output or f"{cfg['reportName']}.jrxml"
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(out_xml)
@@ -3812,10 +5446,14 @@ def main():
             compiled = compile_jrxml_to_jasper(out_xml, args.jasper_home or "")
             if compiled.get("ok"):
                 jasper_path = str(Path(out_path).with_suffix(".jasper"))
-                Path(jasper_path).write_bytes(base64.b64decode(compiled["jasperBase64"]))
+                Path(jasper_path).write_bytes(
+                    base64.b64decode(compiled["jasperBase64"])
+                )
                 print(f"[OK] Compiled Jasper binary -> {jasper_path}")
             else:
-                print(f"[WARN] Jasper compilation skipped/failed: {compiled.get('error')}")
+                print(
+                    f"[WARN] Jasper compilation skipped/failed: {compiled.get('error')}"
+                )
         print(f"[OK] Generated Spec v9 JRXML -> {out_path}")
         for chk in audit_res["checks"]:
             status = "PASS" if chk["passed"] else "FAIL"
@@ -3846,7 +5484,9 @@ def main():
         print("WARNING: LAN mode has no authentication; use only on a trusted network.")
         print("Share the LAN URL with users on the same network.")
     if server.allow_db_over_lan:
-        print("WARNING: Database tools are enabled over LAN; JDBC credentials travel in cleartext HTTP.")
+        print(
+            "WARNING: Database tools are enabled over LAN; JDBC credentials travel in cleartext HTTP."
+        )
     print("Press Ctrl+C to stop.")
     if not args.no_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

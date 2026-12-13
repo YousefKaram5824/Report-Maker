@@ -61,7 +61,7 @@ class StudioV5Phase1Tests(unittest.TestCase):
             self.assertTrue(APP.audit_jrxml(result["xml"])["passed"], fix_id)
 
     def test_force_dejavu_preserves_self_closing_tags(self):
-        xml = '<jasperReport name="x"><style mode="Opaque" backcolor="#F1F5F9"/><detail><band height="1"><textField><textElement><font isItalic="true"/></textElement></textField></band></detail></jasperReport>'
+        xml = '<jasperReport name="x"><style mode="Opaque" backcolor="#F1F5F9" fontName="Arial"/><detail><band height="1"><textField><textElement><font fontName="Arial" isItalic="true"/></textElement></textField></band></detail></jasperReport>'
         result = APP.apply_fixes(xml, ["force_dejavu"], verify=False)
         APP.ET.fromstring(result["xml"])
         self.assertIn('<style mode="Opaque" backcolor="#F1F5F9" fontName="DejaVu Sans"', result["xml"])

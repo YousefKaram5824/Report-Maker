@@ -195,7 +195,49 @@ class _FakeServer:
         self.jasper_home_override = ""
 
 
+class RagEmptyContextTests(unittest.TestCase):
+    def test_doctor_income_by_department_uses_bundled_starter_without_schema(self):
+        request = "Make a report that displays all doctors income filtered by department."
+        with mock.patch.object(APP, "builtin_catalog_rows", return_value=[]):
+            result = APP.rag_generate_report(request, {"isEmpty": True}, [])
+
+        config = result["config"]
+        self.assertEqual(config["reportName"], "doctor_income_by_department_j")
+        self.assertEqual(
+            [group["codeField"] for group in config["groups"]], ["DPCD", "DRCD"]
+        )
+        self.assertIn("$P{dpcd}", config["queryString"])
+        self.assertTrue({"GROSS_AMT", "NET_AMT"}.issubset(
+            {column["field"] for column in config["columns"]}
+        ))
+        self.assertNotIn("Yousef Karam", result["jrxml"])
+        self.assertIn("starter template", result["generationNote"].lower())
+
+    def test_empty_context_is_a_clean_client_error_not_a_server_traceback(self):
+        server = _FakeServer("127.0.0.1")
+        payload = {"request": "patient visits by clinic", "config": {}, "schemaRows": []}
+        with mock.patch.object(APP, "builtin_catalog_rows", return_value=[]), \
+             mock.patch.object(APP.LOGGER, "exception") as log_exception:
+            handler = _HandlerHarness("/api/rag-generate", server, payload)
+            handler.do_POST()
+
+        self.assertEqual(handler.status, 400)
+        self.assertEqual(
+            handler.response_json(),
+            {"error": "No matching fields were found. Load a JRXML report, SQL query, or schema export first."},
+        )
+        log_exception.assert_not_called()
+
+
 class FixRound3Section3Tests(unittest.TestCase):
+    def test_jdbc_panel_requires_driver_and_db_allowed_and_explains_denial(self):
+        html = APP.WEB_UI_HTML
+        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
+        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
+        self.assertIn('id="dbToolsBlockedNote"', html)
+        self.assertIn("localhost-bound Studio", html)
+        self.assertIn("--allow-db-over-lan", html)
+
     def test_loopback_detection_covers_localhost_and_ip_loopbacks(self):
         for host in ("localhost", "127.0.0.1", "127.0.0.2", "::1"):
             with self.subTest(host=host):

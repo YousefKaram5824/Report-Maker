@@ -1,0 +1,2297 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ec5b0ce..f2916df 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,21 +5,59 @@
+ - Added reconstructed bootstrap golden fixtures (`DEFAULT_CONFIG` output and a minimal parsed report) because the original `golden/` directory was unavailable. These fixtures are **NOT the user's original goldens** and cannot establish parity with the missing `hmis_jrxml_studio_5_1.py` tree.
+ - Bootstrap golden status is reported separately from the user's original goldens; the original goldens were not run because they were not present.
+ 
+-## Current plan — Section 1 fix engine
++## Fix round 4 — Section 1: QueryHelper bind transport
++
++- Replaced the JSON eighth stdin line with ordered, comma-separated UTF-8 standard-Base64 `type:value` pairs; retained all eight protocol positions and the empty-line representation. Added a 64 KB guard and value-free Java conversion diagnostics with parameter position/class reporting, including `java.sql.Date` conversion.
++- Added the requested inert PreviewHelper compatibility note and regression coverage for eight-line ordering, quotes-brace/backslash/newline/comma/colon/Arabic round-trip, empty binds, oversized binds, and password exclusion from argv, env, logs, temporary files, and response.
++- Section 1 gates: focused Round 4 + Round 3 tests passed (22); `py_compile` passed; `pyflakes` passed; bootstrap goldens: pass. Full discovery ran 59 tests but remains blocked by the pre-existing `tests/test_studio.py` import of absent `hmis_jrxml_studio_4.py`. User's original goldens: NOT RUN. Java helper execution/compilation was not tested, per the Round 4 test-environment constraint.
++
++## Fix round 4 — Section 2: runtime detection and target warnings
++
++- Combined `find_ireport_home` results with existing search roots, selected the highest JasperReports engine JAR, reported discarded JARs, and exposed `jasperVersion`, `jasperJar`, and parsed `javaMajor` (including legacy `1.8.0_xxx` versions). Runtime detection now returns a new shallow mapping for cached results.
++- Added advisory target/runtime family warnings to compile, preview, `/api/runtime`, and audit target compatibility. Added `--java-home`; validated precedence is explicit CLI JDK, valid `JAVA_HOME`, then existing auto-detection. Runtime GET/POST handlers now copy runtime mappings and independently calculate `dbAllowed`/`jdbcJars`.
++- Section 2 tests include temporary fake JDKs/Jasper JARs, version parsing, two-server runtime response isolation, and audit/compile/preview warning propagation. Focused Section 1/2 + Round 3 + legacy target/preview suites passed (50 tests); full discovery ran 66 tests with one pre-existing import error (`hmis_jrxml_studio_4.py` absent); `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN. Windows registry discovery, live Jasper compilation, and actual JDBC/runtime compatibility were not exercised in this Linux sandbox.
++
++## Fix round 4 — Section 3: clean-report fixer no-op
++
++- `_fix_dejavu` now parses quoted XML attributes and compares their values to required font settings, preserving already-compliant tags exactly and rewriting only explicit font settings that differ. Tags with no explicit font declaration remain unchanged (inheritance); self-closing repair remains well-formed.
++- Added Round 4 tests for default-report byte-identical no-op, Arial repair, well-formed self-closing tags, and idempotence of the other fix IDs. Updated the prior self-closing regression input to contain an explicit incorrect font value.
++- Section 3 focused tests passed. Full discovery ran 69 tests with the same single pre-existing import error from absent `hmis_jrxml_studio_4.py`; `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN.
++
++## Fix round 4 — Section 4: small robustness items
++
++- Added a lazily built catalog consensus index keyed by uppercase column names, preserving the old result when classes conflict or any matching table omits a class. Reset/replacement is detected with the catalog object, and `guess_java_type` no longer rescans all columns on every lookup.
++- IPv4-mapped IPv6 addresses are normalized before `is_loopback_bind`; unknown and empty host values remain fail-closed. Runtime UI still requires both a detected driver and `dbAllowed`, with the existing muted blocked-state note. POST `/api/runtime` now returns the same database eligibility fields as GET.
++- Tests cover matching/conflicting/missing/absent catalog values and 100 lookups over a synthetic 120,000-column catalog in under 0.5 seconds, mapped IPv6, UI gates, and POST response eligibility.
++- Section 4 focused Round 3/4 tests passed (15). Full discovery ran 73 tests with only the inherited missing `hmis_jrxml_studio_4.py` import error; `py_compile` and `pyflakes` passed; bootstrap goldens: pass. User's original goldens: NOT RUN.
++
++## Fix round 4 — Section 5: defaults and sample data
++
++- The restored defaults already use `System User` in `printedByExpr` and `make_as`; no personal-name output change was necessary. Re-ran `--golden-update` for the reconstructed bootstrap fixtures and then checked them successfully. They remain NOT the user's original goldens.
++- Moved the em-space note to `constants.py`, the conservative target-facts block to `jasper_compat.py`, and replaced the entry-point constants banner with a pointer. Documented why `ROW_NUM` remains a reserved built-in exemption: the generated default report audits successfully but declares no `$F{ROW_NUM}` field; inspection found no such field reference in the generator (it uses `V_GRP_ROW_NUM` or `REPORT_COUNT` expressions). This is current behavior, not a proven runtime defect.
++- Section 5 tests passed (3); `py_compile`, `pyflakes`, and bootstrap golden check passed. Full discovery remains blocked only by the inherited import error for absent `hmis_jrxml_studio_4.py`. User's original goldens: NOT RUN.
++
++## Round 3 — Sections 1–3 (restored `hmis_jrxml_studio_5.py` tree only)
++
++- Verified the existing shared-token type inference, catalog consensus, SQL code-span placeholder handling/bind-count check, and localhost/LAN database endpoint protections against `tests/test_studio_fix_round3.py`.
++- Completed the missing UI protection: Oracle/JDBC tools now require both an available driver and `dbAllowed`; a muted explanation appears when a driver exists but the current bind does not allow database tools.
++- Added a Round 3 regression test for the UI gate. All 17 tests in `test_studio_fix_round3.py` pass; `py_compile` and `pyflakes` pass. Full test discovery reports 54 tests run with one unrelated import error because `hmis_jrxml_studio_4.py` is absent.
++- Bootstrap goldens: pass. User's original goldens: NOT RUN (absent). This entry does not represent or modify the missing 5_1 tree.
++
++## Fix round 2 — Section 1 fix engine
+ 
+ - Fixed `force_dejavu` rewriting for both `<font>` and `<style>` tags, preserving valid self-closing forms and using double-quoted attributes in repaired tags.
+ - Made `declare_references` scan expression content and query parameters instead of the entire document, reuse shared built-in reference exclusions, insert parameters/fields in JRXML order, and skip fields absent from a parseable SELECT list with `skippedReasons`.
+ - Added per-fix XML/audit verification with rollback support through `apply_fixes(..., verify=True)` and exposed verification reasons through `/api/fix`.
+ - Corrected `add_nodata` to replace an existing non-`NoDataSection` mode and added Section 1 regression coverage. Section 1 gate: 30 tests passed; Java helpers remain runtime-dependent and untested here.
+ 
+-## Current plan — Section 2 SQL parser
++## Fix round 2 — Section 2 SQL parser
+ 
+ - Made top-level keyword matching tolerate arbitrary whitespace between keyword words.
+ - Made ORDER BY parsing and synchronization use comment-stripped text with preserved offsets, including trailing line/block comments and semicolons.
+ - Added positional ORDER BY mapping to parsed select-list fields and separated parameter type inference from numeric field-name inference (`candidate_id` remains a String parameter; `from_date` remains a Date).
+ - Added Section 2 regression coverage. Section 2 gate: 32 tests passed.
+ 
+-## Current plan — Section 3 audit, rules, and goldens
++## Fix round 2 — Section 3 audit, rules, and goldens
+ 
+ - Implemented data-driven `regex_absent`, `regex_present`, and `attr_equals` evaluators with invalid-parameter failures reported as checks rather than exceptions.
+ - Applied a consistent severity policy: only failed `error` checks flip `passed`; failed `warning` and `info` checks remain visible and contribute to audit totals.
+@@ -27,7 +65,7 @@
+ - Made missing or empty golden directories fail non-zero and made `--golden-update` create missing directories.
+ - Added the `Arial` regex rule and a second committed golden case. Section 3 gate: 34 tests passed; both golden cases passed.
+ 
+-## Current plan — Section 4 preview and database helpers
++## Fix round 2 — Section 4 preview and database helpers
+ 
+ - Updated embedded and standalone PreviewHelper sources with JSON date/number parsing, CSV headers/delimiters, Jasper context font properties, declared-parameter coercion, optional HTML export, and neutral `missingGlyphs: null` metadata.
+ - Added Python-side JDBC validation for SELECT/WITH-only Oracle URLs, rejected `$P!{...}` substitution, canonical ordered binds, base64 UTF-8 SQL protocol lines, and 400-style validation responses.
+@@ -35,32 +73,32 @@
+ - Added mocked subprocess tests for protocol ordering, bind behavior, validation, credential non-leakage, and helper source contracts. Section 4 gate: 37 tests passed.
+ - Java helper compilation, JasperReports datasource behavior, and Oracle connectivity were not run in this environment, as required by the plan.
+ 
+-## Current plan — Section 5 compatibility and small items
++## Fix round 2 — Section 5 compatibility and small items
+ 
+ - Updated module usage text to describe the current Version 5 Phase 2.2+ application and generic `<this-file>` invocation.
+ - Added resolved-path containment tests for Jasper home allowlists.
+ - Changed HTTP runtime configuration to read/write only `server.jasper_home_override`; the module global remains a default for non-server callers.
+ - Section 5 gate: 39 tests passed.
+ 
+-## Current plan — Section 6 unused-local cleanup
++## Fix round 2 — Section 6 unused-local cleanup
+ 
+ - Removed four unused local assignments from SQL linting, SQL parsing, request validation, and request error handling; behavior is unchanged.
+ - Removed one unused test import. Section 6 gate: `py_compile`, all 39 unit tests, `pyflakes`, and both golden cases passed.
+ 
+-## Current plan — Section 7 JDK and iReport auto-detection
++## Fix round 2 — Section 7 JDK and iReport auto-detection
+ 
+ - Added standard-library discovery for a usable JDK and iReport/JasperReports JARs, including Windows registry entries and common installation locations.
+ - Made `--jasper-home` optional and run environment configuration before CLI compilation/batch work or web-server startup. The full JDK requirement (`java` and `javac`) and runtime detection limits are documented in the README.
+ - Added tests for JDK validation, nested iReport JAR discovery, environment configuration, and startup ordering. Actual Windows/iReport runtime detection remains unverified without a Windows machine and installation.
+ - Section 7 gate: `py_compile`, all 43 unit tests, `pyflakes`, and both golden cases passed.
+ 
+-## Current plan — Section 8 source modularization
++## Fix round 2 — Section 8 source modularization
+ 
+ - Kept `hmis_jrxml_studio_5.py` as the executable and compatibility façade while extracting constants, defaults, built-in rules, JDK/iReport discovery, Jasper target profiles, Java helper sources, and the web UI template into the `hmis_jrxml_studio/` package.
+ - Documented the new source layout and deployment requirement to keep the package next to the entry-point script. Existing CLI commands, import-level API, and tests remain compatible.
+ - Section 8 gate: Python compilation, Python 3.8 grammar checks for all 9 application files, all 43 unit tests, `pyflakes`, and both golden cases passed.
+ 
+-## Current plan — Section 9 Windows Jasper classpath length
++## Fix round 2 — Section 9 Windows Jasper classpath length
+ 
+ - Added compact Java directory-wildcard classpaths for oversized Windows iReport installations, while preserving explicit paths in directories containing filtered JasperReports versions.
+ - Applied the compact classpath to report compilation, preview helper compilation/execution, and database helper execution. Process-launch `OSError`s now return a clean runtime error instead of an uncaught server exception.
+@@ -97,13 +135,26 @@ The compatibility evidence used was the [JasperReports 7.0.0 official change log
+ - Restricted JDBC driver discovery to driver-looking JARs in the already allowlisted Jasper/JDBC runtime roots. The database UI is hidden unless a driver is detected, and missing Java/Jasper/JDBC prerequisites return a clean `runtime unavailable` result.
+ - Added `tests/test_studio_v5_phase2_preview_db.py` covering runtime-unavailable behavior, declared Java classes, size/path limits, and credential non-leakage.
+ 
+-## Known limitations / unverified assumptions
++## Known limitations
+ 
+ - `build_jrxml` generates random UUIDs on each run. The golden checker canonicalizes only UUID attribute values before comparison; all other output remains compared and reported through a unified diff. This is necessary for deterministic regression checking without changing normal Spec v9 output.
+-- Preview and database operations remain optional and cannot be compile/runtime-verified in this sandbox without JasperReports and an Oracle/JDBC driver JAR. The endpoints fail closed with `runtime unavailable` when those prerequisites are absent.
++- Java QueryHelper/PreviewHelper behavior (including Base64 bind decoding, date conversion, Jasper context behavior, helper compilation, and actual report filling) was not executed or compiled here. Python-side protocol construction and response handling are covered with mocked subprocess tests. Real JasperReports compilation/preview and Oracle connectivity were not verified because no JasperReports runtime or Oracle/JDBC driver was available.
+ - HSCD multi-tenancy lint uses the bundled catalog when a table has an explicit `HSCD` column; if a deployment catalog does not expose that column, the lint cannot infer the tenant requirement and will not invent one.
+ - The catalog-backed HSCD rule and SQL lint operate on the existing catalog structure; database-specific semantic validation remains outside the stdlib-only application.
++- `ROW_NUM` remains in `BUILTIN_FIELD_NAMES`, so audits exempt it, but the current generated default report declares no `<field name="ROW_NUM">` and generator inspection found no `$F{ROW_NUM}` expression. Whether legacy sample templates require that exemption is unresolved; no output behavior was changed.
++
++## Not started
++
++- Phase 3: projects, queue, glossary, and parameter editor.
++- Phase 4.
++- Phase 5: token, HTTPS, read-only mode, and audit log.
+ 
+ ## Phase status
+ 
+-Phase 1, Phase 2.1, and Phase 2.2 are complete and passing. Later phases were not started in this run.
++Round 3 Sections 1–3 and Round 4 Sections 1–6 are complete for the restored `hmis_jrxml_studio_5.py` tree; focused gates pass. Full discovery retains one inherited import error because `hmis_jrxml_studio_4.py` is absent. The missing `hmis_jrxml_studio_5_1.py` and original golden fixtures were not available; bootstrap-golden passes do not establish parity with them.
++
++## Fix round 4 — Section 6: documentation
++
++- Consolidated README verification guidance; documented `--java-home`, `--allow-db-over-lan`, runtime `dbAllowed`, the Base64 `type:value` bind line, `targetWarnings`, and Jasper/JDK runtime version metadata. Removed references to standalone `java/` source files absent from this delivered tree.
++- Renamed the inherited “Current plan” headings to “Fix round 2”, retained the Round 3 completion record, and added Round 4 Section 5/6 and Not started status notes. Added a regression test that every CLI option from `--help` appears in the README.
++- Section 6 regression passed, and the README now mentions every CLI flag from `--help`. Across all available tests, 76 tests passed; full discovery reports one inherited import error because `tests/test_studio.py` imports absent `hmis_jrxml_studio_4.py`. `py_compile`, `pyflakes`, and bootstrap golden check passed. User's original goldens: NOT RUN.
+diff --git a/README.md b/README.md
+index 9a3b4b6..c855664 100644
+--- a/README.md
++++ b/README.md
+@@ -1,64 +1,40 @@
+-# HMIS JRXML Studio — Phase 2.2 Preview and Database Introspection
++# HMIS JRXML Studio
+ 
+-Version 5 preserves the version 4 application behavior and adds data-driven Spec v9 auditing, safe one-click repairs, SQL quality linting, and golden-file regression checks. The Python application remains standard-library-only; Java and JasperReports remain optional.
++Version 5 is a standard-library Python web app and CLI for generating, restyling, auditing, and repairing JRXML to the DMS Light Mode Spec v9. The optional Java/JasperReports runtime enables report compilation and preview; JDBC tools also require an allowlisted driver JAR.
+ 
+-## Phase 1 CLI flags
++## CLI
+ 
+-`--spec-rules PATH` loads a data-only rule file. Invalid or unsupported rule entries are ignored, and the built-in v9 rule set remains available as a fallback.
++Run `python3 hmis_jrxml_studio_5.py --help` for the complete command-line interface. The entry point accepts `input_jrxml`, `-h`/`--help`, `-o`/`--output`, `--title-en`, `--title-ar`, `--port`, `--host`, `--allow-db-over-lan`, `--no-browser`, `--params-sheet`, `--params-dir`, `--work-dir`, `--batch-dir`, `--out-dir`, `--lint-sql`, `--jasper-home`, `--java-home`, `--compile-jasper`, `--spec-rules`, `--check`, `--golden-update`, `--audit-only`, and `--target-jasper-version`.
+ 
+-`--audit-only FILE` audits an existing JRXML file and prints the JSON audit result without generating a replacement report.
++`--java-home PATH` selects a valid JDK before an existing valid `JAVA_HOME` or automatic detection. `--jasper-home PATH` selects a JasperReports/Jaspersoft installation. `--allow-db-over-lan` enables database endpoints on non-loopback binds; credentials and query data then travel over cleartext HTTP, so use this only on a trusted network. By default database endpoints are permitted only when Studio is bound to a loopback address. `/api/runtime` reports `dbAllowed`; the UI displays Oracle/JDBC tools only when `dbAllowed` is true and a JDBC driver is detected.
+ 
+-`--golden-update DIR` regenerates the expected output for each `*.input.jrxml` file in the directory. `--check DIR` regenerates those reports and compares them with the matching `*.expected.jrxml` files, printing unified diffs and returning a non-zero status on failure. UUID attributes are canonicalized for this comparison because normal generation intentionally creates fresh UUIDs.
+-
+-## Phase 1 endpoint
+-
+-`POST /api/fix` accepts `{ "xml": "...", "fixIds": [...] }`. Omitting `fixIds` applies all supported repairs. The response contains the repaired `xml`, `applied`, `skipped`, a re-audit result, and `structuralDiff`. Supported fix IDs are `add_nodata`, `force_dejavu`, `strip_arabic_italic`, `declare_references`, `order_by_groups`, and `lowercase_lang_hscd`.
++`--spec-rules PATH` loads data-only audit rules. `--audit-only FILE` audits JRXML without generating output. `--golden-update DIR` regenerates `*.expected.jrxml` files for `*.input.jrxml` fixtures; `--check DIR` compares generated reports with expected fixtures and returns a nonzero status on failure. UUID attributes are canonicalized for comparison. The current `golden/` fixtures are reconstructed bootstrap fixtures from this restored `hmis_jrxml_studio_5.py` tree, **not the user's original goldens** or evidence of parity with the missing `hmis_jrxml_studio_5_1.py`.
+ 
+ ## Verification
+ 
+-Run the complete suite with:
+-
+ ```bash
+ python3 -m py_compile hmis_jrxml_studio_5.py hmis_jrxml_studio/*.py
+-python3 -m unittest discover tests
++python3 -m pyflakes hmis_jrxml_studio_5.py hmis_jrxml_studio/*.py
++python3 -m unittest discover tests -v
+ python3 hmis_jrxml_studio_5.py --check golden
+ ```
+ 
+-## Automatic Java and iReport runtime discovery
+-
+-When starting CLI generation, batch processing, or the web UI, the application searches for a usable JDK and an iReport/JasperReports installation. It checks `JAVA_HOME`, `PATH`, Windows JDK registry entries, and common installation folders; it prefers JDK 8 when multiple JDKs are found. It checks `--jasper-home`, `JASPER_HOME`, `IREPORT_HOME`, Windows iReport registry entries, and common iReport folders, including nested `ireport/modules/ext` JARs. Detected JDK paths are added to `JAVA_HOME` and placed first on `PATH`; detected Jasper libraries are exposed through `JASPER_HOME`.
+-
+-Preview and Jasper compilation require both `java` and `javac` from a full JDK, plus JasperReports and its dependency JARs. A JRE alone is insufficient. If automatic detection selects the wrong installation, pass `--jasper-home PATH` or set `JASPER_HOME` before launching the application. The runtime remains optional for JRXML editing, auditing, and generation.
+-
+-For large Windows iReport installations, the Studio uses Java classpath directory wildcards when that safely shortens the command line. Direct JAR paths are retained in directories containing filtered JasperReports versions.
+-
+-## Source layout
+-
+-Run `hmis_jrxml_studio_5.py` as before; it remains the CLI entry point and exposes the existing import-level API. Its focused implementation package, `hmis_jrxml_studio/`, separates shared constants, default configurations, built-in rules, runtime detection, Jasper compatibility profiles, Java helper sources, and the embedded web UI template. Keep the package directory beside the entry-point script when copying or deploying the Studio.
++Full test discovery in this restored workspace encounters one inherited import error: `tests/test_studio.py` imports the absent `hmis_jrxml_studio_4.py`. The available focused regression suites can be run with `python3 -m unittest tests.test_studio_fix_round3 tests.test_studio_fix_round4 -v`.
+ 
+-## Phase 2.2 preview and optional Oracle/JDBC introspection
++## Java and JasperReports runtime
+ 
+-The optional Java runtime adds `POST /api/preview`, which accepts `xml`, `sampleData`, `params`, and `lang` (`L`, `A`, or `both`). Set `params.html` to request optional base64 HTML alongside the PDF. The response returns base64 PDF output per language, page counts, elapsed time, and helper warnings. Sample data is capped at 2 MB and the Java subprocess is capped at 120 seconds. The web UI provides row-count control and side-by-side English/Arabic embedded PDF viewers; it displays a warning when Arabic glyph extraction may produce squares.
++At startup the application searches for a usable JDK and an iReport/JasperReports installation, including `JAVA_HOME`, `PATH`, Windows JDK registry entries, common install folders, explicit `--jasper-home`, `JASPER_HOME`, `IREPORT_HOME`, and Windows iReport registry entries. A full JDK with both `java` and `javac` is needed; a JRE alone is insufficient. Valid explicit `--java-home` takes precedence over an already valid `JAVA_HOME`, which takes precedence over automatic detection. Automatic JDK discovery retains its JDK 8 preference.
+ 
+-`POST /api/sample-data/generate` synthesizes repeatable rows from declared JRXML fields and Java classes, including numeric, date/time, boolean, English/Arabic name-pair, and generic placeholder values. Files are stored below `studio_data/samples/` by default, or below the directory supplied by `--work-dir`.
++Runtime information includes `jasperVersion` (parsed version of the selected JasperReports engine JAR), `jasperJar` (selected JAR path), and `javaMajor` (parsed compiler major version), plus any detection warnings. Compatibility warnings are exposed as `targetWarnings` in runtime, compile, and preview results when applicable, and as part of audit target compatibility details. Warnings are advisory, not compile guarantees. The target selector accepts `auto`, `6.x`, `6.20.6`, `7.x`, and `7.0.x`; `auto` preserves the existing generated output. JasperReports 7 changed the JRXML/JRTX parsing format; legacy JRXML requires conversion in Jaspersoft Studio 7+ before library-only loading.
+ 
+-`POST /api/db/introspect` and `POST /api/db/sample-rows` accept JDBC connection information and a query. Java and JDBC credentials are sent to the helper over stdin only; they are not command-line arguments, written to disk, logged, returned, or stored in project files. JDBC JARs must be detected in the configured allowlisted Jasper/JDBC roots. When Java, JasperReports, or an allowlisted JDBC driver is unavailable, the endpoints return a clean `runtime unavailable` response and the database panel remains hidden.
++## Preview and optional Oracle/JDBC tools
+ 
+-The embedded sources are also available as [`java/PreviewHelper.java`](java/PreviewHelper.java) and [`java/QueryHelper.java`](java/QueryHelper.java). Use `--work-dir PATH` to control the sample-data sandbox.
++`POST /api/preview` accepts `xml`, `sampleData`, `params`, and `lang` (`L`, `A`, or `both`). Set `params.html` to request optional base64 HTML alongside the PDF. The response provides base64 PDF output per language, page counts, elapsed time, and helper warnings. Sample data is capped at 2 MB and Java subprocesses at 120 seconds. `POST /api/sample-data/generate` creates repeatable sample rows from declared JRXML fields and Java classes; output is sandboxed under `studio_data/samples/` or the directory passed with `--work-dir`.
+ 
+-## Phase 2.1 JasperReports version targeting
++`POST /api/db/introspect` and `POST /api/db/sample-rows` accept JDBC connection information and a query. The eighth QueryHelper stdin line contains ordered bind pairs encoded as standard Base64 UTF-8 `type:value` components, joined by commas; the line is empty if there are no binds. The protocol retains the eight-line ordering. JDBC credentials and bind values are supplied through stdin only, not command-line arguments, environment variables, temporary files, logs, or responses. An encoded bind line over 64 KB is rejected. JDBC JARs must be detected in configured allowlisted Jasper/JDBC roots. Without Java, JasperReports, or an allowlisted driver, endpoints return a clean runtime-unavailable result.
+ 
+-The `targetJasperVersion` configuration key defaults to `auto`, which preserves the existing generated output. Explicit choices are `6.x`, `6.20.6`, `7.x`, and `7.0.x`. The equivalent CLI option is `--target-jasper-version`. The web UI exposes the same selector under Report Metadata & Branding.
++The Java helper sources are embedded in `hmis_jrxml_studio/java_helpers.py`; this delivered tree does not contain a standalone `java/` directory.
+ 
+-The target matrix is intentionally conservative. JasperReports 7.0.0 officially changed JRXML/JRTX parsing from the Commons Digester format to Jackson XML; 6.x-or-earlier source templates cannot be loaded by the 7.x library alone and must be converted with Jaspersoft Studio 7 or later. For that reason, selecting a 7.x target emits a warning and preserves the source instead of silently rewriting or dropping content. Exact minor-version element and attribute differences are marked `unverified` unless the matching JasperReports JAR is available.
+-
+-Use `target_compat` in the audit result to inspect the selected target, detected compatibility issues, their verification status, and any warnings. The current sandbox has Java 21 but no JasperReports JAR, so no target was compile-validated against a local library.
+-
+-## Verification
++## Source layout
+ 
+-```bash
+-python3 -m py_compile hmis_jrxml_studio_5.py hmis_jrxml_studio/*.py
+-python3 -m unittest discover tests -v
+-python3 -m unittest discover . -p 'test_*.py'
+-python3 hmis_jrxml_studio_5.py --check golden
+-```
++Run `hmis_jrxml_studio_5.py` as the CLI entry point; it retains the import-level API. Its companion `hmis_jrxml_studio/` package contains shared constants, defaults, built-in rules, runtime discovery, Jasper compatibility profiles, Java helper source, and the web UI template. Keep this package beside the entry-point script when copying or deploying the Studio.
+diff --git a/golden/default_config.expected.jrxml b/golden/default_config.expected.jrxml
+index 5a25a9a..664edd7 100644
+--- a/golden/default_config.expected.jrxml
++++ b/golden/default_config.expected.jrxml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+-<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="hmis_dept_doctor_revenue_j" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="NoDataSection" columnWidth="523" leftMargin="36" rightMargin="36" topMargin="28" bottomMargin="28" uuid="3b92a4a1-684a-4d4e-9cb7-4af1a3fb7316">
++<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="hmis_dept_doctor_revenue_j" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="NoDataSection" columnWidth="523" leftMargin="36" rightMargin="36" topMargin="28" bottomMargin="28" uuid="804fea10-ef86-4769-a9e6-374dc6aae99c">
+   <property name="ireport.zoom" value="1.0"/>
+   <property name="ireport.x" value="0"/>
+   <property name="ireport.y" value="0"/>
+@@ -110,30 +110,30 @@
+     <groupExpression><![CDATA[$F{DPCD}]]></groupExpression>
+     <groupHeader>
+       <band height="28" splitType="Prevent">
+-        <rectangle><reportElement x="0" y="0" width="523" height="22" backcolor="#0F6E7A" mode="Opaque" uuid="8e1553a3-b5c6-4009-8204-e3884d525283"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++        <rectangle><reportElement x="0" y="0" width="523" height="22" backcolor="#0F6E7A" mode="Opaque" uuid="22a2fcaa-d66c-4e25-8d8d-11a6d2c1de02"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+         <textField isBlankWhenNull="true">
+-          <reportElement x="10" y="0" width="383" height="22" forecolor="#FFFFFF" uuid="d43b5df9-f648-4ea1-97c5-9bc67fc9b5af">
++          <reportElement x="10" y="0" width="383" height="22" forecolor="#FFFFFF" uuid="7d7be294-bcc5-4cb0-9a82-fb0c53b9f332">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA["Dpcd: [" + ($F{DPCD} == null ? "" : $F{DPCD}) + "] " + ($F{DPCD} == null ? "" : $F{DPCD})]]></textFieldExpression>
+         </textField>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DEPT" isBlankWhenNull="true">
+-          <reportElement x="393" y="0" width="120" height="22" forecolor="#FFFFFF" uuid="1e84b826-20b3-45b0-8ec2-ee0f03aa7f3e">
++          <reportElement x="393" y="0" width="120" height="22" forecolor="#FFFFFF" uuid="93d6e56d-ec4d-4ca2-903b-210699eff714">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA[$V{GRP_DEPT_COUNT} + " records"]]></textFieldExpression>
+         </textField>
+         <textField isBlankWhenNull="true">
+-          <reportElement x="10" y="0" width="383" height="22" forecolor="#FFFFFF" uuid="bc9e5236-330e-4bc0-9fac-fa31688c10d2">
++          <reportElement x="10" y="0" width="383" height="22" forecolor="#FFFFFF" uuid="afe2a73b-a0cc-490b-bcaa-62ef28d31c64">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA["المجموعة: [" + ($F{DPCD} == null ? "" : $F{DPCD}) + "] " + ($F{DPCD} != null ? $F{DPCD} : ($F{DPCD} == null ? "" : $F{DPCD}))]]></textFieldExpression>
+         </textField>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DEPT" isBlankWhenNull="true">
+-          <reportElement x="393" y="0" width="120" height="22" forecolor="#FFFFFF" uuid="f39cf234-28b5-4513-b2ca-c8b685865f31">
++          <reportElement x="393" y="0" width="120" height="22" forecolor="#FFFFFF" uuid="28623ead-c31c-4e58-b9f9-b950f25efcf3">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+@@ -149,38 +149,38 @@
+     <groupExpression><![CDATA[$F{DRCD}]]></groupExpression>
+     <groupHeader>
+       <band height="41" splitType="Prevent">
+-        <rectangle><reportElement x="14" y="0" width="3" height="41" backcolor="#0F6E7A" mode="Opaque" uuid="d78c5998-b16e-4e37-8266-6921e67c919c"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+-        <rectangle><reportElement x="17" y="0" width="506" height="20" backcolor="#CFE8EB" mode="Opaque" uuid="da8a5acf-a118-40cc-ae33-aec94bc60295"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++        <rectangle><reportElement x="14" y="0" width="3" height="41" backcolor="#0F6E7A" mode="Opaque" uuid="2ea10d06-1dfe-4ab6-8284-39273baf94e8"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++        <rectangle><reportElement x="17" y="0" width="506" height="20" backcolor="#CFE8EB" mode="Opaque" uuid="3c7ffbb9-8b53-4395-9788-1c0e15065bdf"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+         <textField isBlankWhenNull="true">
+-          <reportElement x="27" y="0" width="366" height="20" forecolor="#111827" uuid="1953bb35-a907-46e7-a96f-fe59307717dd">
++          <reportElement x="27" y="0" width="366" height="20" forecolor="#111827" uuid="7f89035e-3ec3-4bfa-9d97-16862a2290da">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA["Drcd: [" + ($F{DRCD} == null ? "" : $F{DRCD}) + "] " + ($F{DRCD} == null ? "" : $F{DRCD})]]></textFieldExpression>
+         </textField>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DOCTOR" isBlankWhenNull="true">
+-          <reportElement x="393" y="0" width="120" height="20" forecolor="#0F6E7A" uuid="f9089a97-aa09-4cbf-9dda-ac5544d9c8fb">
++          <reportElement x="393" y="0" width="120" height="20" forecolor="#0F6E7A" uuid="5efea735-9241-4ac1-88fd-2a5d052df37e">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA[$V{GRP_DOCTOR_COUNT} + " records"]]></textFieldExpression>
+         </textField>
+         <textField isBlankWhenNull="true">
+-          <reportElement x="27" y="0" width="366" height="20" forecolor="#111827" uuid="37ab94de-c193-4c6b-ab75-1e5e4b27d9e3">
++          <reportElement x="27" y="0" width="366" height="20" forecolor="#111827" uuid="22e02dce-980a-4a78-b677-e7a06606336d">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA["المجموعة: [" + ($F{DRCD} == null ? "" : $F{DRCD}) + "] " + ($F{DRCD} != null ? $F{DRCD} : ($F{DRCD} == null ? "" : $F{DRCD}))]]></textFieldExpression>
+         </textField>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DOCTOR" isBlankWhenNull="true">
+-          <reportElement x="393" y="0" width="120" height="20" forecolor="#0F6E7A" uuid="24d5f1c4-b0e8-4b44-8a5b-4f462fe99053">
++          <reportElement x="393" y="0" width="120" height="20" forecolor="#0F6E7A" uuid="75aaaa93-a9a4-432f-915b-6d745c75b5bc">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA[$V{GRP_DOCTOR_COUNT} + " سجل"]]></textFieldExpression>
+         </textField>
+         <staticText>
+-          <reportElement x="17" y="24" width="66" height="17" forecolor="#6B7280" uuid="e77b2a13-f4cd-4728-9f38-ea942015b46b">
++          <reportElement x="17" y="24" width="66" height="17" forecolor="#6B7280" uuid="e1321497-be8d-4d94-b409-a753e5f01831">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -188,7 +188,7 @@
+           <text><![CDATA[Visit No]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="17" y="24" width="66" height="17" forecolor="#6B7280" uuid="801c0b1a-d3a1-41f3-a674-0e5cdfc94031">
++          <reportElement x="17" y="24" width="66" height="17" forecolor="#6B7280" uuid="7e112b9b-c6df-4bee-ac34-d5940d47e0c1">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -196,7 +196,7 @@
+           <text><![CDATA[رقم الزيارة]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="83" y="24" width="68" height="17" forecolor="#6B7280" uuid="6dbd45c8-b3e8-4901-b956-94c0156554b9">
++          <reportElement x="83" y="24" width="68" height="17" forecolor="#6B7280" uuid="fd73020c-20bd-4b4b-a5c4-d2317cf4fdd6">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -204,7 +204,7 @@
+           <text><![CDATA[Date]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="83" y="24" width="68" height="17" forecolor="#6B7280" uuid="3e16a307-fe52-44a6-923c-4067103e7f06">
++          <reportElement x="83" y="24" width="68" height="17" forecolor="#6B7280" uuid="3bcf2d77-c012-4439-b7fa-8919dd54f167">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -212,7 +212,7 @@
+           <text><![CDATA[التاريخ]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="151" y="24" width="129" height="17" forecolor="#6B7280" uuid="09ecf560-6008-4279-b08d-0dddab28ac35">
++          <reportElement x="151" y="24" width="129" height="17" forecolor="#6B7280" uuid="762b6ce5-f110-48da-aacf-1c80948e7e6a">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -220,7 +220,7 @@
+           <text><![CDATA[Patient Name]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="151" y="24" width="129" height="17" forecolor="#6B7280" uuid="5753ccc3-79b6-421a-a565-657d544cfc52">
++          <reportElement x="151" y="24" width="129" height="17" forecolor="#6B7280" uuid="2eb4699d-90b3-4b0d-902b-f3eedb8fcbf2">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -228,7 +228,7 @@
+           <text><![CDATA[اسم المريض]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="280" y="24" width="100" height="17" forecolor="#6B7280" uuid="22f37688-96cc-4da2-b97b-1fe76929a2a4">
++          <reportElement x="280" y="24" width="100" height="17" forecolor="#6B7280" uuid="a0eb5142-71e0-4625-a227-4e41f53b669a">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -236,7 +236,7 @@
+           <text><![CDATA[Insurance]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="280" y="24" width="100" height="17" forecolor="#6B7280" uuid="144b7053-a57e-4861-a30f-bb35025a92d6">
++          <reportElement x="280" y="24" width="100" height="17" forecolor="#6B7280" uuid="d77a092d-9890-4d0a-a8ba-720a248acc7c">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -244,7 +244,7 @@
+           <text><![CDATA[شركة التأمين]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="380" y="24" width="70" height="17" forecolor="#6B7280" uuid="04560d21-ba20-453a-b260-3540713b87ca">
++          <reportElement x="380" y="24" width="70" height="17" forecolor="#6B7280" uuid="f6285bf3-e57d-4910-b4d7-faa06e20e966">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -252,7 +252,7 @@
+           <text><![CDATA[Gross]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="380" y="24" width="70" height="17" forecolor="#6B7280" uuid="7cadaa73-8712-4216-bb15-e0602d2f9196">
++          <reportElement x="380" y="24" width="70" height="17" forecolor="#6B7280" uuid="ce942cee-af96-4dda-9419-3d8a0b554554">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -260,7 +260,7 @@
+           <text><![CDATA[الإجمالي]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="450" y="24" width="73" height="17" forecolor="#6B7280" uuid="baf2f8cc-92a5-4f38-a5bf-d5815d115b8d">
++          <reportElement x="450" y="24" width="73" height="17" forecolor="#6B7280" uuid="2465ed18-0cce-48e3-918e-8505e1753f3e">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -268,7 +268,7 @@
+           <text><![CDATA[Net Amount]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="450" y="24" width="73" height="17" forecolor="#6B7280" uuid="15578fce-8d4a-40bc-b032-b56a9bbf8b07">
++          <reportElement x="450" y="24" width="73" height="17" forecolor="#6B7280" uuid="cf88eba8-d11d-4718-ac3c-a021fd053ddf">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -279,10 +279,10 @@
+     </groupHeader>
+     <groupFooter>
+       <band height="32" splitType="Prevent">
+-        <rectangle><reportElement x="14" y="0" width="3" height="18" backcolor="#0F6E7A" mode="Opaque" uuid="0836bf91-8906-4abf-8eb5-d1d7346ec8cf"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+-        <rectangle><reportElement x="17" y="0" width="506" height="18" backcolor="#E5E7EB" mode="Opaque" uuid="5deab3b4-1c19-4c4c-84f6-1386a2e5021b"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++        <rectangle><reportElement x="14" y="0" width="3" height="18" backcolor="#0F6E7A" mode="Opaque" uuid="1dcb2c01-10d3-4a76-b583-c2d38bfb5a86"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++        <rectangle><reportElement x="17" y="0" width="506" height="18" backcolor="#E5E7EB" mode="Opaque" uuid="4b8b43de-53dc-4fcd-815a-6b78eda378e1"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+         <staticText>
+-          <reportElement x="17" y="0" width="363" height="18" forecolor="#111827" uuid="5751085f-c32e-4944-80a8-2656f1168a6e">
++          <reportElement x="17" y="0" width="363" height="18" forecolor="#111827" uuid="e5f4dc8a-d885-4bae-95cc-4fd7eb323887">
+             <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="8" rightPadding="8"/>
+@@ -290,7 +290,7 @@
+           <text><![CDATA[Subtotal:]]></text>
+         </staticText>
+         <staticText>
+-          <reportElement x="17" y="0" width="363" height="18" forecolor="#111827" uuid="3a8960bc-2663-453b-9c5c-76c1af546288">
++          <reportElement x="17" y="0" width="363" height="18" forecolor="#111827" uuid="333cd740-92a2-46ea-b02a-b394468866b4">
+             <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+           </reportElement>
+           <box leftPadding="8" rightPadding="8"/>
+@@ -298,13 +298,13 @@
+           <text><![CDATA[الإجمالي الفرعي:]]></text>
+         </staticText>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DOCTOR" pattern="#,##0.00" isBlankWhenNull="true">
+-          <reportElement x="380" y="0" width="70" height="18" forecolor="#111827" uuid="617a689c-8245-45a0-ba9d-333b30f10603"/>
++          <reportElement x="380" y="0" width="70" height="18" forecolor="#111827" uuid="d105ec5d-c4b4-40ca-9c35-14db6de06c32"/>
+           <box leftPadding="4" rightPadding="4"/>
+           <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA[$V{V_SUB_G2_GROSS_AMT}]]></textFieldExpression>
+         </textField>
+         <textField evaluationTime="Group" evaluationGroup="GRP_DOCTOR" pattern="#,##0.00" isBlankWhenNull="true">
+-          <reportElement x="450" y="0" width="73" height="18" forecolor="#111827" uuid="783ea10e-d633-4656-842c-a031d5f18f3d"/>
++          <reportElement x="450" y="0" width="73" height="18" forecolor="#111827" uuid="916e1106-bd33-499f-9459-8a1b767df44e"/>
+           <box leftPadding="4" rightPadding="4"/>
+           <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+           <textFieldExpression><![CDATA[$V{V_SUB_G2_NET_AMT}]]></textFieldExpression>
+@@ -315,218 +315,218 @@
+   <title>
+     <band height="302" splitType="Stretch">
+       <image scaleImage="RetainShape" hAlign="Center" vAlign="Middle" onErrorType="Blank">
+-        <reportElement x="433" y="0" width="90" height="80" uuid="47ef8c47-a0ca-4eb6-9804-0434e4551bd4"/>
++        <reportElement x="433" y="0" width="90" height="80" uuid="81efac7b-1bb6-447f-bc0d-b177aa3a46b9"/>
+         <imageExpression><![CDATA["C:\HMIS_ORA\IMAGE\QRLOGO.png"]]></imageExpression>
+       </image>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="433" y="82" width="90" height="16" forecolor="#111827" uuid="0df8c2c7-350c-44e7-85f9-f16f298984af">
++        <reportElement x="433" y="82" width="90" height="16" forecolor="#111827" uuid="0473303e-b67a-4e42-a93e-431bd0d50a5d">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[($F{HSHSNL} == null ? "Main Hospital" : "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + ($F{HSHSNL}.length() <= 14 ? "9" : ($F{HSHSNL}.length() <= 20 ? "8" : "7")) + "'>" + ($F{HSHSNL} == null ? "" : String.valueOf($F{HSHSNL}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "</style>")]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="433" y="82" width="90" height="16" forecolor="#111827" uuid="e19c0ff2-465f-4f9b-ad68-0fbc2680c28b">
++        <reportElement x="433" y="82" width="90" height="16" forecolor="#111827" uuid="a7d6772c-8f14-49aa-ba71-f92953ea37e5">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[($F{HSHSNA} != null ? "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + ($F{HSHSNA}.length() <= 14 ? "9" : ($F{HSHSNA}.length() <= 20 ? "8" : "7")) + "'>" + ($F{HSHSNA} == null ? "" : String.valueOf($F{HSHSNA}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "</style>" : ($F{HSHSNL} != null ? ($F{HSHSNL} == null ? "" : String.valueOf($F{HSHSNL}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) : "المستشفى الرئيسي"))]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="0" y="0" width="423" height="28" forecolor="#0F6E7A" uuid="3d140872-b58a-4dce-8de0-fdf941cf0e3a">
++        <reportElement x="0" y="0" width="423" height="28" forecolor="#0F6E7A" uuid="83792476-cbf9-45d8-a23c-c165dc4ad780">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="16" isBold="true"/></textElement>
+         <text><![CDATA[Outpatient Clinic Revenue by Department &amp;amp; Doctor]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="0" width="423" height="28" forecolor="#0F6E7A" uuid="ad139cbd-02d6-48a0-b834-5d2ec8659b6b">
++        <reportElement x="0" y="0" width="423" height="28" forecolor="#0F6E7A" uuid="c5fd7dac-375a-4ff3-acf2-3703bd318dbb">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="16" isBold="true"/></textElement>
+         <text><![CDATA[إيرادات العيادات الخارجية حسب القسم والطبيب]]></text>
+       </staticText>
+       <textField pattern="dd/MM/yyyy HH:mm">
+-        <reportElement x="0" y="30" width="423" height="12" forecolor="#6B7280" uuid="e7bb60b1-ad3f-4321-9d01-c02419313cbf">
++        <reportElement x="0" y="30" width="423" height="12" forecolor="#6B7280" uuid="70e9a186-346d-495d-a730-dac9eaea7ab1">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Printed at: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+       </textField>
+       <textField>
+-        <reportElement x="0" y="30" width="423" height="12" forecolor="#6B7280" uuid="f46ae52b-1ba2-48c1-9207-7d80784f4951">
++        <reportElement x="0" y="30" width="423" height="12" forecolor="#6B7280" uuid="5a54bd74-c86b-4ea6-add9-01c3be82a9d2">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["تاريخ الطباعة: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="0" y="42" width="423" height="12" forecolor="#6B7280" uuid="e2cd7cfe-80a4-4cd6-9e96-dc537b7a3363">
++        <reportElement x="0" y="42" width="423" height="12" forecolor="#6B7280" uuid="a2b89591-c2dc-46dd-86b8-f19445cf9c48">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Printed by: " + ($P{make_as} != null ? $P{make_as} : "System User")]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="0" y="42" width="423" height="12" forecolor="#6B7280" uuid="299d5774-d154-45df-b050-7c51540ed8ca">
++        <reportElement x="0" y="42" width="423" height="12" forecolor="#6B7280" uuid="19983255-df8e-4285-abb6-fa62a160ae7b">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["طبع بواسطة: " + ($P{make_as} != null ? $P{make_as} : "System User")]]></textFieldExpression>
+       </textField>
+-      <line><reportElement x="0" y="100" width="523" height="1" forecolor="#0F6E7A" uuid="1a099abd-975c-4789-9401-81daba0b426d"/><graphicElement><pen lineWidth="2.5" lineColor="#0F6E7A"/></graphicElement></line>
++      <line><reportElement x="0" y="100" width="523" height="1" forecolor="#0F6E7A" uuid="15cf7c4f-ee33-4e24-8f71-a8762f9ab4d6"/><graphicElement><pen lineWidth="2.5" lineColor="#0F6E7A"/></graphicElement></line>
+       <staticText>
+-        <reportElement x="0" y="108" width="523" height="16" forecolor="#0F6E7A" uuid="72caea6b-e8b6-4a51-b538-ce32d0471f81">
++        <reportElement x="0" y="108" width="523" height="16" forecolor="#0F6E7A" uuid="eb7d115e-dc81-4967-81e9-fcc95b267634">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+         <text><![CDATA[Summary]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="108" width="523" height="16" forecolor="#0F6E7A" uuid="ced4fc94-7176-4777-916f-b8890d2eaa54">
++        <reportElement x="0" y="108" width="523" height="16" forecolor="#0F6E7A" uuid="321e90fe-6724-4b2d-8ebc-cb61db12d873">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+         <text><![CDATA[الملخص]]></text>
+       </staticText>
+-      <rectangle><reportElement x="0" y="128" width="523" height="56" backcolor="#E5E7EB" mode="Opaque" uuid="941be78a-8284-4d87-8602-9674f15185e8"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="128" width="523" height="56" backcolor="#E5E7EB" mode="Opaque" uuid="c98b5837-4dfd-4725-a1ec-2106cf35076f"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="132" width="503" height="15" forecolor="#111827" uuid="067d29c6-4ff0-4f05-8dfd-0970b5653c92">
++        <reportElement x="10" y="132" width="503" height="15" forecolor="#111827" uuid="7114c078-82f6-4593-a7be-39df424550e3">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Hospital:</style> " + ($F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd} == null ? "" : String.valueOf($F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Make As:</style> " + ("%".equals($P{make_as}) ? "All" : String.valueOf($P{make_as}) == null ? "" : String.valueOf("%".equals($P{make_as}) ? "All" : String.valueOf($P{make_as})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>From Date:</style> " + (new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date}) == null ? "" : String.valueOf(new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="132" width="503" height="15" forecolor="#111827" uuid="f3a2e088-49cf-4d4b-9efa-3e129db0605b">
++        <reportElement x="10" y="132" width="503" height="15" forecolor="#111827" uuid="8c7fbe9b-9f1e-4609-88bb-9333faafc526">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>المستشفى:</style> " + ($F{HSHSNA} != null ? $F{HSHSNA} : $P{hscd} == null ? "" : String.valueOf($F{HSHSNA} != null ? $F{HSHSNA} : $P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Make As:</style> " + ("%".equals($P{make_as}) ? "الكل" : String.valueOf($P{make_as}) == null ? "" : String.valueOf("%".equals($P{make_as}) ? "الكل" : String.valueOf($P{make_as})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>من تاريخ:</style> " + (new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date}) == null ? "" : String.valueOf(new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="148" width="503" height="15" forecolor="#111827" uuid="d65928cf-e8aa-4de5-8c02-2ce81704379f">
++        <reportElement x="10" y="148" width="503" height="15" forecolor="#111827" uuid="0d2094c9-e7ca-4e46-b5ca-dd3212809139">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>To Date:</style> " + (new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date}) == null ? "" : String.valueOf(new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Dpcd:</style> " + ("%".equals($P{dpcd}) ? "All" : String.valueOf($P{dpcd}) == null ? "" : String.valueOf("%".equals($P{dpcd}) ? "All" : String.valueOf($P{dpcd})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Make As:</style> " + ("%".equals($P{make_as}) ? "All" : String.valueOf($P{make_as}) == null ? "" : String.valueOf("%".equals($P{make_as}) ? "All" : String.valueOf($P{make_as})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="148" width="503" height="15" forecolor="#111827" uuid="33bc4d03-f4f7-4728-ba05-6b55cda185a0">
++        <reportElement x="10" y="148" width="503" height="15" forecolor="#111827" uuid="db99a1fb-3b36-41c9-8b81-6f0c56bbf2d2">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>إلى تاريخ:</style> " + (new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date}) == null ? "" : String.valueOf(new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Dpcd:</style> " + ("%".equals($P{dpcd}) ? "الكل" : String.valueOf($P{dpcd}) == null ? "" : String.valueOf("%".equals($P{dpcd}) ? "الكل" : String.valueOf($P{dpcd})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "   " + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Make As:</style> " + ("%".equals($P{make_as}) ? "الكل" : String.valueOf($P{make_as}) == null ? "" : String.valueOf("%".equals($P{make_as}) ? "الكل" : String.valueOf($P{make_as})).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="164" width="503" height="15" forecolor="#111827" uuid="0215741f-e914-4ae5-879f-47d1b45ad926">
++        <reportElement x="10" y="164" width="503" height="15" forecolor="#111827" uuid="08397470-6437-40f1-8c3b-31a0d62c71dd">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Sorted by:</style> Dpcd &gt; Drcd"]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="164" width="503" height="15" forecolor="#111827" uuid="023b7ca2-59ea-43b0-9f2a-0f32d9e8cea0">
++        <reportElement x="10" y="164" width="503" height="15" forecolor="#111827" uuid="1954027d-0d77-4b48-b8c8-7b4ace0b1bee">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الترتيب حسب:</style> Dpcd &gt; Drcd"]]></textFieldExpression>
+       </textField>
+-      <rectangle><reportElement x="0" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="508a8cb2-bf7c-44da-abf4-5aba6a53d7d2"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="528868c3-a93f-4c26-ab9a-45bda9a868b1"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="10" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="15c08fcd-0031-4d90-90e8-cd4231111d83"/>
++        <reportElement x="10" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="58a8e80b-8971-46d3-963b-bd8c1d51340e"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="15" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{V_KPI_GRP_1} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_1})).length() <= 8 ? "17" : (($V{V_KPI_GRP_1} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_1})).length() <= 11 ? "15" : (($V{V_KPI_GRP_1} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_1})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{V_KPI_GRP_1} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_1})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="10" y="224" width="108" height="12" forecolor="#6B7280" uuid="f51dacbc-d779-4e14-8ef1-e92a9b39ff44">
++        <reportElement x="10" y="224" width="108" height="12" forecolor="#6B7280" uuid="f7f1ea9b-6392-4b74-9f52-5982a7e12251">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Dpcd]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="10" y="224" width="108" height="12" forecolor="#6B7280" uuid="838b2622-f5aa-447e-baee-2fcb7e71d33b">
++        <reportElement x="10" y="224" width="108" height="12" forecolor="#6B7280" uuid="2e58e869-31ca-49e1-9f3f-ed0255e2f640">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[إجمالي المجموعة]]></text>
+       </staticText>
+-      <rectangle><reportElement x="132" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="df1f81d3-e1fa-4039-bf37-3f21dda8cc51"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="132" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="9c208ea8-ffc8-4842-9120-ba10e8f2cd45"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="142" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="9433f1b4-173f-44e8-b047-de7b2a722653"/>
++        <reportElement x="142" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="0404a44a-ff99-4992-999d-3e9c9c30149b"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="15" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{V_KPI_GRP_2} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_2})).length() <= 8 ? "17" : (($V{V_KPI_GRP_2} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_2})).length() <= 11 ? "15" : (($V{V_KPI_GRP_2} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_2})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{V_KPI_GRP_2} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{V_KPI_GRP_2})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="142" y="224" width="108" height="12" forecolor="#6B7280" uuid="1194d737-fd10-47f1-aafb-3930aa33c42e">
++        <reportElement x="142" y="224" width="108" height="12" forecolor="#6B7280" uuid="29c0be80-22de-4e3f-bf8c-ce227e0bcee8">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Drcd]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="142" y="224" width="108" height="12" forecolor="#6B7280" uuid="9dba0909-d745-42d7-a225-e3ae6ab72402">
++        <reportElement x="142" y="224" width="108" height="12" forecolor="#6B7280" uuid="0ed905cb-939b-4fd4-a08a-6265be0f9d5e">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[إجمالي المجموعة]]></text>
+       </staticText>
+-      <rectangle><reportElement x="264" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="95ed4679-b95f-4bd9-8ff8-a8eb1dd53156"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="264" y="200" width="124" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="d83ce7d9-fb51-494b-ad9d-0f9627e1d9cd"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="274" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="ff2d1c31-3a83-42fb-97c9-d55810cc24c0"/>
++        <reportElement x="274" y="204" width="108" height="20" forecolor="#0F6E7A" uuid="59dc85da-6a43-492d-a484-1458c38bcfee"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="15" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 8 ? "17" : (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 11 ? "15" : (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="274" y="224" width="108" height="12" forecolor="#6B7280" uuid="808b2e1f-03e6-40e3-9da5-f433ede6c9c2">
++        <reportElement x="274" y="224" width="108" height="12" forecolor="#6B7280" uuid="ea1643ad-cb56-43dc-8b96-15d840db7be6">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Records]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="274" y="224" width="108" height="12" forecolor="#6B7280" uuid="878d2d78-6efd-41b6-9152-92ea0a2bfb5b">
++        <reportElement x="274" y="224" width="108" height="12" forecolor="#6B7280" uuid="44cc6b0e-c75e-4d72-98d5-6cf20f9f55b3">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[إجمالي السجلات]]></text>
+       </staticText>
+-      <rectangle><reportElement x="396" y="200" width="127" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="83719487-b00e-4031-93bf-66d19be82e0c"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="396" y="200" width="127" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="53952414-9183-4179-abaa-13c322a3e088"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="406" y="204" width="111" height="20" forecolor="#0F6E7A" uuid="1fa9dbcd-acbe-4f9c-a43e-3c965814d514"/>
++        <reportElement x="406" y="204" width="111" height="20" forecolor="#0F6E7A" uuid="9b95d6a2-8e1a-45ba-8b6c-05e41e9e154d"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="15" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{V_KPI_SUM_GROSS_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_GROSS_AMT})).length() <= 8 ? "17" : (($V{V_KPI_SUM_GROSS_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_GROSS_AMT})).length() <= 11 ? "15" : (($V{V_KPI_SUM_GROSS_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_GROSS_AMT})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{V_KPI_SUM_GROSS_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_GROSS_AMT})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="406" y="224" width="111" height="12" forecolor="#6B7280" uuid="0d59307a-5c2d-48e9-a4bf-01c731a6555d">
++        <reportElement x="406" y="224" width="111" height="12" forecolor="#6B7280" uuid="664fd68d-2cbe-4c47-9da1-4f2c280a754e">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Gross]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="406" y="224" width="111" height="12" forecolor="#6B7280" uuid="5795a190-ba1a-47eb-8e62-ed6168919b92">
++        <reportElement x="406" y="224" width="111" height="12" forecolor="#6B7280" uuid="27b88d4a-0d19-4268-b317-959f5e41a930">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[إجمالي الإجمالي]]></text>
+       </staticText>
+-      <rectangle><reportElement x="0" y="248" width="523" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="23403495-c2b8-4412-9a7f-8d4eace45736"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="248" width="523" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="95e9ca68-a618-449c-86e4-cba19f50f253"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="10" y="252" width="507" height="20" forecolor="#0F6E7A" uuid="cee966a0-ec6b-4f3a-8167-27f6c4a34878"/>
++        <reportElement x="10" y="252" width="507" height="20" forecolor="#0F6E7A" uuid="01206d07-9946-4096-8be3-5d5c837befb3"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="15" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{V_KPI_SUM_NET_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_NET_AMT})).length() <= 8 ? "17" : (($V{V_KPI_SUM_NET_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_NET_AMT})).length() <= 11 ? "15" : (($V{V_KPI_SUM_NET_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_NET_AMT})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{V_KPI_SUM_NET_AMT} == null ? "0.00" : new java.text.DecimalFormat("#,##0.00").format($V{V_KPI_SUM_NET_AMT})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="10" y="272" width="507" height="12" forecolor="#6B7280" uuid="1a555175-478b-46b7-84de-9e51f328bcff">
++        <reportElement x="10" y="272" width="507" height="12" forecolor="#6B7280" uuid="e4808412-8c8a-4228-9f65-7bcc4f1e2ff8">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Net Amount]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="10" y="272" width="507" height="12" forecolor="#6B7280" uuid="718ec160-ce44-4d7e-a60f-ba5860b6855b">
++        <reportElement x="10" y="272" width="507" height="12" forecolor="#6B7280" uuid="59c7fba2-7641-4208-94e4-f9916de716ed">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+@@ -538,53 +538,53 @@
+     <band height="24" splitType="Stretch">
+       <printWhenExpression><![CDATA[$V{PAGE_NUMBER}.intValue() > 1]]></printWhenExpression>
+       <staticText>
+-        <reportElement x="0" y="2" width="373" height="18" forecolor="#0F6E7A" uuid="61bd849d-affb-484d-896d-93055ab9283d">
++        <reportElement x="0" y="2" width="373" height="18" forecolor="#0F6E7A" uuid="67facefc-44d7-4a85-acf2-e506bf7c5535">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11" isBold="true"/></textElement>
+         <text><![CDATA[Outpatient Clinic Revenue by Department &amp;amp; Doctor]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="2" width="373" height="18" forecolor="#0F6E7A" uuid="1c84b48b-f87d-47ed-b627-4585a2b44d50">
++        <reportElement x="0" y="2" width="373" height="18" forecolor="#0F6E7A" uuid="e0bc7014-94f1-489b-9ad4-542d137407bf">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11" isBold="true"/></textElement>
+         <text><![CDATA[إيرادات العيادات الخارجية حسب القسم والطبيب]]></text>
+       </staticText>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="378" y="2" width="145" height="18" forecolor="#6B7280" uuid="bb7c80f2-e8d5-440b-bcbd-efd3e68cea40">
++        <reportElement x="378" y="2" width="145" height="18" forecolor="#6B7280" uuid="fb24eca2-dbcb-47a1-ad34-7a6414288e2f">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$F{HSHSNL}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="378" y="2" width="145" height="18" forecolor="#6B7280" uuid="9c8d830c-cb59-405a-bde3-d9f380d67393">
++        <reportElement x="378" y="2" width="145" height="18" forecolor="#6B7280" uuid="136fc4a4-abb4-4e85-a3f6-b7450c4f9e2d">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$F{HSHSNA} != null ? $F{HSHSNA} : $F{HSHSNL}]]></textFieldExpression>
+       </textField>
+-      <line><reportElement x="0" y="22" width="523" height="1" forecolor="#CBD5E1" uuid="3958a9d6-68ef-4191-b868-c03359f5b720"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></line>
++      <line><reportElement x="0" y="22" width="523" height="1" forecolor="#CBD5E1" uuid="eec630f0-c601-4c0e-b706-e68ffbda6b1b"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></line>
+     </band>
+   </pageHeader>
+   <detail>
+     <band height="17" splitType="Prevent">
+-      <rectangle><reportElement x="14" y="0" width="3" height="17" backcolor="#0F6E7A" mode="Opaque" uuid="bbb15bea-9428-417a-bc70-c4f997fc2a6e"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++      <rectangle><reportElement x="14" y="0" width="3" height="17" backcolor="#0F6E7A" mode="Opaque" uuid="b0b46073-b149-4f2c-b121-6440109f49b5"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="17" y="0" width="66" height="17" forecolor="#111827" uuid="3e094429-10e3-45c9-96da-5970cf58b38c"/>
++        <reportElement style="ZebraRowStyle" x="17" y="0" width="66" height="17" forecolor="#111827" uuid="be834d76-c890-40bb-8a71-deaab4205888"/>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+         <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA[$F{VISIT_NO}]]></textFieldExpression>
+       </textField>
+       <textField pattern="dd/MM/yyyy" isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="83" y="0" width="68" height="17" forecolor="#111827" uuid="2f31e4bb-2218-4718-8c11-b846ef88683c"/>
++        <reportElement style="ZebraRowStyle" x="83" y="0" width="68" height="17" forecolor="#111827" uuid="8e568f1c-09e6-4dbf-8199-1a1f0998dcd7"/>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+         <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA[$F{VISIT_DT}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="151" y="0" width="129" height="17" forecolor="#111827" uuid="36e4096f-a5e3-4a65-9b73-9a378934728e">
++        <reportElement style="ZebraRowStyle" x="151" y="0" width="129" height="17" forecolor="#111827" uuid="5f7f2a75-a981-4307-85c8-ce073afdc30f">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+@@ -592,7 +592,7 @@
+         <textFieldExpression><![CDATA[$F{PAT_NAME_L}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="151" y="0" width="129" height="17" forecolor="#111827" uuid="972d4d04-0a58-4a20-a091-e2c4ff4c237a">
++        <reportElement style="ZebraRowStyle" x="151" y="0" width="129" height="17" forecolor="#111827" uuid="af9ce437-caec-4ff5-9f36-e5c72ed2a069">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+@@ -600,7 +600,7 @@
+         <textFieldExpression><![CDATA[$F{PAT_NAME_A} != null ? $F{PAT_NAME_A} : $F{PAT_NAME_L}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="280" y="0" width="100" height="17" forecolor="#111827" uuid="83a892fb-4792-48d3-9950-0b159bcd838d">
++        <reportElement style="ZebraRowStyle" x="280" y="0" width="100" height="17" forecolor="#111827" uuid="ad6ddf8e-9c5e-4b2a-88dc-da76d143f949">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+@@ -608,7 +608,7 @@
+         <textFieldExpression><![CDATA[$F{ICN_NAME_L}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="280" y="0" width="100" height="17" forecolor="#111827" uuid="740c3053-5834-4ab7-b92c-b5c53a9b9809">
++        <reportElement style="ZebraRowStyle" x="280" y="0" width="100" height="17" forecolor="#111827" uuid="33a4d0a8-d514-4341-93f7-9912c9c4fd9f">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+@@ -616,13 +616,13 @@
+         <textFieldExpression><![CDATA[$F{ICN_NAME_A} != null ? $F{ICN_NAME_A} : $F{ICN_NAME_L}]]></textFieldExpression>
+       </textField>
+       <textField pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="380" y="0" width="70" height="17" forecolor="#111827" uuid="bc7c06c5-8a0f-40fd-8bce-7681f001999a"/>
++        <reportElement style="ZebraRowStyle" x="380" y="0" width="70" height="17" forecolor="#111827" uuid="00953d5d-8371-4776-a214-eaa8b484ae28"/>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+         <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA[$F{GROSS_AMT}]]></textFieldExpression>
+       </textField>
+       <textField pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="450" y="0" width="73" height="17" forecolor="#111827" uuid="ab585628-798f-4d02-97c6-0986bbdbfa97"/>
++        <reportElement style="ZebraRowStyle" x="450" y="0" width="73" height="17" forecolor="#111827" uuid="cf662bc2-229e-4f15-8290-11b64c74844e"/>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+         <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA[$F{NET_AMT}]]></textFieldExpression>
+@@ -631,35 +631,35 @@
+   </detail>
+   <pageFooter>
+     <band height="20" splitType="Stretch">
+-      <line><reportElement x="0" y="2" width="523" height="1" forecolor="#CBD5E1" uuid="899719b8-9ca7-4b72-997f-4b74b3285ee9"/><graphicElement><pen lineWidth="0.6" lineColor="#CBD5E1"/></graphicElement></line>
++      <line><reportElement x="0" y="2" width="523" height="1" forecolor="#CBD5E1" uuid="ee5bbeb8-0165-4cb1-9789-e7a6ffaed858"/><graphicElement><pen lineWidth="0.6" lineColor="#CBD5E1"/></graphicElement></line>
+       <staticText>
+-        <reportElement x="0" y="5" width="180" height="14" forecolor="#6B7280" uuid="93f6d820-0e9a-4596-995e-29fcd16a9b53"/>
++        <reportElement x="0" y="5" width="180" height="14" forecolor="#6B7280" uuid="71d82ce5-4df9-425e-aebf-892b86fecadb"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8" isItalic="true"/></textElement>
+         <text><![CDATA[DMS - HMIS]]></text>
+       </staticText>
+       <textField>
+-        <reportElement x="343" y="5" width="135" height="14" forecolor="#6B7280" uuid="792649dd-63ed-4646-9149-6a09350941dc">
++        <reportElement x="343" y="5" width="135" height="14" forecolor="#6B7280" uuid="641dd8b7-31a9-4c14-b0b7-fb2bbecb8090">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of "]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report">
+-        <reportElement x="478" y="5" width="45" height="14" forecolor="#6B7280" uuid="888c34ba-30ab-4fbc-8759-3db8c20c8cd4">
++        <reportElement x="478" y="5" width="45" height="14" forecolor="#6B7280" uuid="ed6eed8c-dcd7-41c8-88c9-e2a6c02d1d34">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+       </textField>
+       <textField>
+-        <reportElement x="343" y="5" width="135" height="14" forecolor="#6B7280" uuid="00aaf653-c49d-49f4-b612-864c6a7cebb5">
++        <reportElement x="343" y="5" width="135" height="14" forecolor="#6B7280" uuid="a976e97c-0f9f-4273-bb26-c721506c86d6">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["صفحة " + $V{PAGE_NUMBER} + " من "]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report">
+-        <reportElement x="478" y="5" width="45" height="14" forecolor="#6B7280" uuid="b00e9ef2-dc9d-4bee-b1ae-512d9c53bb2d">
++        <reportElement x="478" y="5" width="45" height="14" forecolor="#6B7280" uuid="11dc1420-9c55-4f01-a428-f1569b44c1ee">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+@@ -669,44 +669,44 @@
+   </pageFooter>
+   <summary>
+     <band height="36" splitType="Prevent">
+-      <rectangle><reportElement x="0" y="10" width="523" height="26" backcolor="#0F6E7A" mode="Opaque" uuid="2a04d6cc-1531-463b-88f2-f7517c086429"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="10" width="523" height="26" backcolor="#0F6E7A" mode="Opaque" uuid="20b47eda-fdb9-47fd-8c42-1ce037e9a026"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+       <staticText>
+-        <reportElement x="17" y="10" width="363" height="26" forecolor="#FFFFFF" uuid="d3ca7170-2137-4afb-81c7-b92c643e8cd3">
++        <reportElement x="17" y="10" width="363" height="26" forecolor="#FFFFFF" uuid="b0b05269-c7f3-4f70-bb00-b35856bcf31b">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <text><![CDATA[Grand Total]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="17" y="10" width="363" height="26" forecolor="#FFFFFF" uuid="f4eab314-b061-4d52-91fb-bb469ba784c9">
++        <reportElement x="17" y="10" width="363" height="26" forecolor="#FFFFFF" uuid="6b57befb-2d62-4176-af22-82c49d310e80">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <text><![CDATA[الإجمالي العام]]></text>
+       </staticText>
+       <textField evaluationTime="Report" pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement x="380" y="10" width="70" height="26" forecolor="#FFFFFF" uuid="63e5ce5f-0402-4e66-92a5-e6d0590ba85d">
++        <reportElement x="380" y="10" width="70" height="26" forecolor="#FFFFFF" uuid="76163c7f-0857-4379-ae67-6df01adc3754">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$V{V_KPI_SUM_GROSS_AMT}]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report" pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement x="380" y="10" width="70" height="26" forecolor="#FFFFFF" uuid="c0ef410d-a87d-4536-b397-32cd5ba042b0">
++        <reportElement x="380" y="10" width="70" height="26" forecolor="#FFFFFF" uuid="04b570a7-9da3-45a9-a800-3aed58b15b0c">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$V{V_KPI_SUM_GROSS_AMT}]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report" pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement x="450" y="10" width="73" height="26" forecolor="#FFFFFF" uuid="1c14c406-644d-4006-bb78-71a07159e156">
++        <reportElement x="450" y="10" width="73" height="26" forecolor="#FFFFFF" uuid="101f4905-44ae-41ac-b33d-d98bdec0f977">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$V{V_KPI_SUM_NET_AMT}]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report" pattern="#,##0.00" isBlankWhenNull="true">
+-        <reportElement x="450" y="10" width="73" height="26" forecolor="#FFFFFF" uuid="5f7018fe-c064-4731-94d5-00854d796b28">
++        <reportElement x="450" y="10" width="73" height="26" forecolor="#FFFFFF" uuid="f1a4921e-d6d6-4ce8-8131-a4d3c5f3f68b">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+@@ -716,16 +716,16 @@
+   </summary>
+   <noData>
+     <band height="44" splitType="Prevent">
+-      <rectangle><reportElement x="0" y="8" width="523" height="28" backcolor="#FFFFFF" mode="Opaque" uuid="1777387e-6449-4f8d-88cd-89f43313e0df"/><graphicElement><pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="8" width="523" height="28" backcolor="#FFFFFF" mode="Opaque" uuid="49ed33a7-f729-4879-808a-02bb55a5c689"/><graphicElement><pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <staticText>
+-        <reportElement x="10" y="8" width="503" height="28" forecolor="#6B7280" uuid="f4e7d034-b626-492f-b58d-9f15a89505be">
++        <reportElement x="10" y="8" width="503" height="28" forecolor="#6B7280" uuid="26185374-a2a8-4828-8acd-b22b2b08520f">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9" isItalic="true"/></textElement>
+         <text><![CDATA[No data found matching your search criteria.]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="10" y="8" width="503" height="28" forecolor="#6B7280" uuid="f35d9e8a-e200-4288-9665-55b3a9050a0c">
++        <reportElement x="10" y="8" width="503" height="28" forecolor="#6B7280" uuid="988116dd-1ede-43af-a135-c259701069f3">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9"/></textElement>
+diff --git a/golden/minimal_parsed.expected.jrxml b/golden/minimal_parsed.expected.jrxml
+index 37efdaa..f0b9ba4 100644
+--- a/golden/minimal_parsed.expected.jrxml
++++ b/golden/minimal_parsed.expected.jrxml
+@@ -1,5 +1,5 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+-<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="bootstrap_minimal_j" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="NoDataSection" columnWidth="535" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" uuid="4c4ad788-a9e6-446d-a053-2e23bbb2766a">
++<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="bootstrap_minimal_j" language="java" pageWidth="595" pageHeight="842" orientation="Portrait" whenNoDataType="NoDataSection" columnWidth="535" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" uuid="47f0fc59-9c4a-43ed-b828-1aef78bda869">
+   <property name="ireport.zoom" value="1.0"/>
+   <property name="ireport.x" value="0"/>
+   <property name="ireport.y" value="0"/>
+@@ -20,124 +20,124 @@
+   <title>
+     <band height="238" splitType="Stretch">
+       <image scaleImage="RetainShape" hAlign="Center" vAlign="Middle" onErrorType="Blank">
+-        <reportElement x="445" y="0" width="90" height="80" uuid="8c878d61-a101-4f44-92ca-0c18a9b6d6c7"/>
++        <reportElement x="445" y="0" width="90" height="80" uuid="45f2c038-1dc0-43fb-9473-c203a4f6ab1f"/>
+         <imageExpression><![CDATA[""]]></imageExpression>
+       </image>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="445" y="82" width="90" height="16" forecolor="#111827" uuid="6798feda-4215-4655-a02b-d86db44be488">
++        <reportElement x="445" y="82" width="90" height="16" forecolor="#111827" uuid="04a6731e-094a-4a15-8071-99e2a79888f9">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[($F{HSHSNL} == null ? "Main Hospital" : "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + ($F{HSHSNL}.length() <= 14 ? "9" : ($F{HSHSNL}.length() <= 20 ? "8" : "7")) + "'>" + ($P{hscd} == null ? "" : String.valueOf($P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "</style>")]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="445" y="82" width="90" height="16" forecolor="#111827" uuid="ece9cfc7-55d4-47dc-97da-b8a8a518c837">
++        <reportElement x="445" y="82" width="90" height="16" forecolor="#111827" uuid="d3fae2f5-8643-4280-b68f-47caaf9198d5">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[($F{HSHSNA} != null ? "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + ($F{HSHSNA}.length() <= 14 ? "9" : ($F{HSHSNA}.length() <= 20 ? "8" : "7")) + "'>" + ($P{hscd} == null ? "" : String.valueOf($P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) + "</style>" : ($F{HSHSNL} != null ? ($P{hscd} == null ? "" : String.valueOf($P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) : "المستشفى الرئيسي"))]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="0" y="0" width="435" height="28" forecolor="#0F6E7A" uuid="f02c5bcf-f882-4260-9bb6-3d672f1f51df">
++        <reportElement x="0" y="0" width="435" height="28" forecolor="#0F6E7A" uuid="18448491-a406-4818-b41f-cd20d389df30">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="21" isBold="true"/></textElement>
+         <text><![CDATA[Bootstrap Minimal]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="0" width="435" height="28" forecolor="#0F6E7A" uuid="6992f94b-8f69-4056-8311-420d31996c0e">
++        <reportElement x="0" y="0" width="435" height="28" forecolor="#0F6E7A" uuid="73584378-b1a4-4a0c-8f9d-c16b6d4f9863">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="21" isBold="true"/></textElement>
+         <text><![CDATA[Bootstrap Minimal]]></text>
+       </staticText>
+       <textField pattern="dd/MM/yyyy HH:mm">
+-        <reportElement x="0" y="30" width="435" height="12" forecolor="#6B7280" uuid="93245c54-b331-4a4a-8250-58df5ccb2ac6">
++        <reportElement x="0" y="30" width="435" height="12" forecolor="#6B7280" uuid="168682ba-cac2-4fa9-8f83-58afa4a8cff3">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Printed at: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+       </textField>
+       <textField>
+-        <reportElement x="0" y="30" width="435" height="12" forecolor="#6B7280" uuid="5d422c51-0484-4473-a7e3-b43a805553b7">
++        <reportElement x="0" y="30" width="435" height="12" forecolor="#6B7280" uuid="52dba398-5445-415a-b88e-0a70b785f68c">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["تاريخ الطباعة: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="0" y="42" width="435" height="12" forecolor="#6B7280" uuid="8db5d7cc-21ff-4815-8f7e-4e474c24485a">
++        <reportElement x="0" y="42" width="435" height="12" forecolor="#6B7280" uuid="7b84644c-49d4-4dab-9578-7bd506fc762d">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Printed by: " + ("System User")]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="0" y="42" width="435" height="12" forecolor="#6B7280" uuid="6acdca53-0dae-47cb-a5f1-fcd93df0ba82">
++        <reportElement x="0" y="42" width="435" height="12" forecolor="#6B7280" uuid="e3402d7a-33ef-405d-91c8-4a696c4f1239">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["طبع بواسطة: " + ("System User")]]></textFieldExpression>
+       </textField>
+-      <line><reportElement x="0" y="100" width="535" height="1" forecolor="#0F6E7A" uuid="e23f94a7-2dd3-43fe-ba7f-269e40986077"/><graphicElement><pen lineWidth="2.5" lineColor="#0F6E7A"/></graphicElement></line>
++      <line><reportElement x="0" y="100" width="535" height="1" forecolor="#0F6E7A" uuid="54c7463b-7af3-48e9-8273-48158cb6ef51"/><graphicElement><pen lineWidth="2.5" lineColor="#0F6E7A"/></graphicElement></line>
+       <staticText>
+-        <reportElement x="0" y="108" width="535" height="16" forecolor="#0F6E7A" uuid="5e56850c-45be-48bc-b5e2-7498f8ec30d5">
++        <reportElement x="0" y="108" width="535" height="16" forecolor="#0F6E7A" uuid="5405e65d-472c-4ea5-a973-735f6846a89c">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+         <text><![CDATA[Summary]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="108" width="535" height="16" forecolor="#0F6E7A" uuid="e389e54a-2146-4df4-8623-e13bf06c0bc7">
++        <reportElement x="0" y="108" width="535" height="16" forecolor="#0F6E7A" uuid="61f1d783-7a3e-4c27-a48b-9d4949a30662">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="10.5" isBold="true"/></textElement>
+         <text><![CDATA[الملخص]]></text>
+       </staticText>
+-      <rectangle><reportElement x="0" y="128" width="535" height="40" backcolor="#E5E7EB" mode="Opaque" uuid="85c52e24-6fc4-4386-914a-c0c10efbfc68"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="128" width="535" height="40" backcolor="#E5E7EB" mode="Opaque" uuid="0b4ea444-dffe-4cd8-83e1-7d611e19d843"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="132" width="515" height="15" forecolor="#111827" uuid="1aa996e2-79de-4911-b3cb-4b6654c85150">
++        <reportElement x="10" y="132" width="515" height="15" forecolor="#111827" uuid="02110f79-443c-40a6-9a6b-007d9cb11d29">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Hospital:</style> " + ($P{hscd} == null ? "" : String.valueOf($P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="132" width="515" height="15" forecolor="#111827" uuid="bec31a27-0795-4cd3-a458-b308b4b391fb">
++        <reportElement x="10" y="132" width="515" height="15" forecolor="#111827" uuid="8e30c536-2af4-491f-859a-df3544db6371">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>المستشفى:</style> " + ($P{hscd} == null ? "" : String.valueOf($P{hscd}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="148" width="515" height="15" forecolor="#111827" uuid="856bcf95-2fc8-4d44-9504-c07e932672ad">
++        <reportElement x="10" y="148" width="515" height="15" forecolor="#111827" uuid="2c7e7246-019b-4c4b-95f7-c6121c01ad19">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Sorted by:</style> Default Order"]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="10" y="148" width="515" height="15" forecolor="#111827" uuid="375ae935-6e74-4d49-a846-d3c68983e268">
++        <reportElement x="10" y="148" width="515" height="15" forecolor="#111827" uuid="a2055e69-9fb2-48a4-8dfa-be2616a23fc9">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الترتيب حسب:</style> الترتيب الافتراضي"]]></textFieldExpression>
+       </textField>
+-      <rectangle><reportElement x="0" y="184" width="535" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="5b1ae698-1fd5-412e-a390-57988a808c8f"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="184" width="535" height="40" backcolor="#FFFFFF" mode="Opaque" uuid="8405f277-b9c1-49f3-bddd-703b3a1b9b30"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <textField evaluationTime="Report" isBlankWhenNull="true">
+-        <reportElement x="10" y="188" width="519" height="20" forecolor="#0F6E7A" uuid="03cff555-3128-43db-9b3d-3f90a24a4e53"/>
++        <reportElement x="10" y="188" width="519" height="20" forecolor="#0F6E7A" uuid="869c0d04-0a10-4b1c-8ca5-318b03d4f028"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="17" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' size='" + (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 8 ? "17" : (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 11 ? "15" : (($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})).length() <= 14 ? "14" : "13"))) + "'>" + ($V{REPORT_COUNT} == null ? "0" : new java.text.DecimalFormat("#,##0").format($V{REPORT_COUNT})) + "</style>"]]></textFieldExpression>
+       </textField>
+       <staticText>
+-        <reportElement x="10" y="208" width="519" height="12" forecolor="#6B7280" uuid="d73ad976-64a5-4c54-802a-01fa1718a8e9">
++        <reportElement x="10" y="208" width="519" height="12" forecolor="#6B7280" uuid="ea1e30ad-06bb-49c3-b5cd-cb67497b41e2">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <text><![CDATA[Total Records]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="10" y="208" width="519" height="12" forecolor="#6B7280" uuid="950d75e5-b2bf-495f-b9bb-524f4f74e413">
++        <reportElement x="10" y="208" width="519" height="12" forecolor="#6B7280" uuid="f095d57b-8535-4721-a4b5-13789372fdee">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+@@ -149,40 +149,40 @@
+     <band height="24" splitType="Stretch">
+       <printWhenExpression><![CDATA[$V{PAGE_NUMBER}.intValue() > 1]]></printWhenExpression>
+       <staticText>
+-        <reportElement x="0" y="2" width="385" height="18" forecolor="#0F6E7A" uuid="52da7c85-134b-4ead-ad98-22b5b605d235">
++        <reportElement x="0" y="2" width="385" height="18" forecolor="#0F6E7A" uuid="3017901a-8f66-4c4c-a04b-52e34845d9d1">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11" isBold="true"/></textElement>
+         <text><![CDATA[Bootstrap Minimal]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="2" width="385" height="18" forecolor="#0F6E7A" uuid="cbc36c48-a40e-4a1b-bbd0-76df06d3fa82">
++        <reportElement x="0" y="2" width="385" height="18" forecolor="#0F6E7A" uuid="19a75e9b-a63d-4a75-be50-d84fa64df237">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11" isBold="true"/></textElement>
+         <text><![CDATA[Bootstrap Minimal]]></text>
+       </staticText>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="390" y="2" width="145" height="18" forecolor="#6B7280" uuid="3a78502d-1fe9-4660-b719-96acf58be0d7">
++        <reportElement x="390" y="2" width="145" height="18" forecolor="#6B7280" uuid="ade54d2c-7a72-4788-b923-7b4fc1ec3d0c">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$F{HSHSNL}]]></textFieldExpression>
+       </textField>
+       <textField isBlankWhenNull="true">
+-        <reportElement x="390" y="2" width="145" height="18" forecolor="#6B7280" uuid="e4e1212d-5b06-4972-83f3-13d6db136bd0">
++        <reportElement x="390" y="2" width="145" height="18" forecolor="#6B7280" uuid="ec40cdf6-e0a4-4c24-a91a-e3a1bb5982a4">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5" isBold="true"/></textElement>
+         <textFieldExpression><![CDATA[$F{HSHSNA} != null ? $F{HSHSNA} : $F{HSHSNL}]]></textFieldExpression>
+       </textField>
+-      <line><reportElement x="0" y="22" width="535" height="1" forecolor="#CBD5E1" uuid="c9ec7602-6688-403c-8af6-822ea87c6074"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></line>
++      <line><reportElement x="0" y="22" width="535" height="1" forecolor="#CBD5E1" uuid="d297a319-1f6b-4135-a839-3500b485c93f"/><graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement></line>
+     </band>
+   </pageHeader>
+   <columnHeader>
+     <band height="26" splitType="Stretch">
+       <staticText>
+-        <reportElement x="0" y="0" width="535" height="26" forecolor="#6B7280" uuid="623da15a-d810-43e7-84ef-4d9930d5eecc">
++        <reportElement x="0" y="0" width="535" height="26" forecolor="#6B7280" uuid="14a52f33-b9c3-4f95-bb83-c26664b04a7e">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -190,7 +190,7 @@
+         <text><![CDATA[Bootstrap Value]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="0" width="535" height="26" forecolor="#6B7280" uuid="812d45b0-4679-41ea-81e3-c6f10dad6a7d">
++        <reportElement x="0" y="0" width="535" height="26" forecolor="#6B7280" uuid="154fecde-64af-4f0e-9e4a-28ffd211eac6">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+@@ -202,7 +202,7 @@
+   <detail>
+     <band height="17" splitType="Prevent">
+       <textField isBlankWhenNull="true">
+-        <reportElement style="ZebraRowStyle" x="0" y="0" width="535" height="17" forecolor="#111827" uuid="63ae621c-a99a-4c41-a5d0-9cd3c1aa0075"/>
++        <reportElement style="ZebraRowStyle" x="0" y="0" width="535" height="17" forecolor="#111827" uuid="e03de367-69fe-40a2-8c8c-d500f51b6c1f"/>
+         <box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+         <textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8.5"/></textElement>
+         <textFieldExpression><![CDATA[$F{BOOTSTRAP_VALUE}]]></textFieldExpression>
+@@ -211,35 +211,35 @@
+   </detail>
+   <pageFooter>
+     <band height="20" splitType="Stretch">
+-      <line><reportElement x="0" y="2" width="535" height="1" forecolor="#CBD5E1" uuid="a27efe08-c462-4aa2-98aa-cf9b13c756dd"/><graphicElement><pen lineWidth="0.6" lineColor="#CBD5E1"/></graphicElement></line>
++      <line><reportElement x="0" y="2" width="535" height="1" forecolor="#CBD5E1" uuid="d5102b91-8b77-4579-9eed-36a570a7ab36"/><graphicElement><pen lineWidth="0.6" lineColor="#CBD5E1"/></graphicElement></line>
+       <staticText>
+-        <reportElement x="0" y="5" width="180" height="14" forecolor="#6B7280" uuid="cde7b655-9093-48c4-9f5f-7b0d53b092f7"/>
++        <reportElement x="0" y="5" width="180" height="14" forecolor="#6B7280" uuid="e195f8f7-79d6-4513-ba1c-122c579e956e"/>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8" isItalic="true"/></textElement>
+         <text><![CDATA[DMS - HMIS]]></text>
+       </staticText>
+       <textField>
+-        <reportElement x="355" y="5" width="135" height="14" forecolor="#6B7280" uuid="306e6ab7-3240-41fe-8805-fdb51a4707b0">
++        <reportElement x="355" y="5" width="135" height="14" forecolor="#6B7280" uuid="8f878cd1-ccfd-4715-acef-d1dae33d49a0">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of "]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report">
+-        <reportElement x="490" y="5" width="45" height="14" forecolor="#6B7280" uuid="a86ad56c-2941-4dab-ab28-54d8bd92be40">
++        <reportElement x="490" y="5" width="45" height="14" forecolor="#6B7280" uuid="a90bb269-3131-4a84-8bff-2cfce3bc73aa">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+       </textField>
+       <textField>
+-        <reportElement x="355" y="5" width="135" height="14" forecolor="#6B7280" uuid="db53b291-37ee-4123-acfe-1e515e49b3de">
++        <reportElement x="355" y="5" width="135" height="14" forecolor="#6B7280" uuid="c28bdb67-867b-499f-af21-278965b41051">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+         <textFieldExpression><![CDATA["صفحة " + $V{PAGE_NUMBER} + " من "]]></textFieldExpression>
+       </textField>
+       <textField evaluationTime="Report">
+-        <reportElement x="490" y="5" width="45" height="14" forecolor="#6B7280" uuid="51819a05-d764-4cbd-a7cb-a77e413eff4c">
++        <reportElement x="490" y="5" width="45" height="14" forecolor="#6B7280" uuid="dd54ecf0-36e1-41ee-b846-e406a0f1a4b2">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="8"/></textElement>
+@@ -249,16 +249,16 @@
+   </pageFooter>
+   <summary>
+     <band height="36" splitType="Prevent">
+-      <rectangle><reportElement x="0" y="10" width="535" height="26" backcolor="#0F6E7A" mode="Opaque" uuid="60f7b9be-31b7-4196-8116-b2b7a6312993"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="10" width="535" height="26" backcolor="#0F6E7A" mode="Opaque" uuid="581d6f36-cec2-4dc5-b3c9-c869dfc430bf"/><graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>
+       <staticText>
+-        <reportElement x="0" y="10" width="535" height="26" forecolor="#FFFFFF" uuid="42e39f88-f500-4712-802f-4f6ab0789985">
++        <reportElement x="0" y="10" width="535" height="26" forecolor="#FFFFFF" uuid="bb8864eb-a399-4a8b-a12a-9a1a0bbf7bef">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+         <text><![CDATA[Grand Total]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="0" y="10" width="535" height="26" forecolor="#FFFFFF" uuid="5364e610-05f7-4ee8-baa2-a9b76a382b56">
++        <reportElement x="0" y="10" width="535" height="26" forecolor="#FFFFFF" uuid="ad916d48-cf77-496b-aa75-63c3f55267a7">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="11.5" isBold="true"/></textElement>
+@@ -268,16 +268,16 @@
+   </summary>
+   <noData>
+     <band height="44" splitType="Prevent">
+-      <rectangle><reportElement x="0" y="8" width="535" height="28" backcolor="#FFFFFF" mode="Opaque" uuid="7abb5add-5b06-44fe-bf44-03e1e4dd60c6"/><graphicElement><pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/></graphicElement></rectangle>
++      <rectangle><reportElement x="0" y="8" width="535" height="28" backcolor="#FFFFFF" mode="Opaque" uuid="d8297593-5725-49f9-8aea-5845b45167b6"/><graphicElement><pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/></graphicElement></rectangle>
+       <staticText>
+-        <reportElement x="10" y="8" width="515" height="28" forecolor="#6B7280" uuid="4946d7e2-f1ee-48c2-866b-4f96abd59253">
++        <reportElement x="10" y="8" width="515" height="28" forecolor="#6B7280" uuid="e835ca03-c6d1-4de8-a8bd-a4daff2778ac">
+           <printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9" isItalic="true"/></textElement>
+         <text><![CDATA[No data found matching your search criteria.]]></text>
+       </staticText>
+       <staticText>
+-        <reportElement x="10" y="8" width="515" height="28" forecolor="#6B7280" uuid="bc4ae918-e131-4a28-a150-3638cc2da4a9">
++        <reportElement x="10" y="8" width="515" height="28" forecolor="#6B7280" uuid="cc660b3e-6ea6-43f7-b881-acdfbd1c1955">
+           <printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+         </reportElement>
+         <textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true" size="9"/></textElement>
+diff --git a/hmis_jrxml_studio/constants.py b/hmis_jrxml_studio/constants.py
+index f20e888..62abe42 100644
+--- a/hmis_jrxml_studio/constants.py
++++ b/hmis_jrxml_studio/constants.py
+@@ -25,6 +25,7 @@ EN_EXPR = '"L".equalsIgnoreCase($P{lang})'
+ 
+ AR_EXPR = '!"L".equalsIgnoreCase($P{lang})'
+ 
++# Two em-spaces (U+2003) + one en-space (U+2002) ≈ 20 pt at 8.5 pt
+ PAIR_GAP = "\u2003\u2003\u2002"
+ 
+ DATE_SUFFIX_TOKENS = frozenset({"DT", "DATE", "TIME", "TIMESTAMP", "DOB", "DATETIME"})
+diff --git a/hmis_jrxml_studio/jasper_compat.py b/hmis_jrxml_studio/jasper_compat.py
+index 21cda03..d85a272 100644
+--- a/hmis_jrxml_studio/jasper_compat.py
++++ b/hmis_jrxml_studio/jasper_compat.py
+@@ -2,6 +2,11 @@
+ 
+ import copy
+ 
++# Version-target facts are deliberately conservative.  The 7.0.0 release notes
++# verify the 6.x/7.x JRXML format break; no JasperReports JAR is installed in
++# this sandbox, so exact minor-version element/attribute differences remain
++# explicitly marked as unverified rather than guessed.
++
+ JASPER_TARGETS = {
+     "auto": {
+         "family": "auto", "label": "Current detected runtime", "verified": True,
+diff --git a/hmis_jrxml_studio/java_helpers.py b/hmis_jrxml_studio/java_helpers.py
+index f661c28..7d94181 100644
+--- a/hmis_jrxml_studio/java_helpers.py
++++ b/hmis_jrxml_studio/java_helpers.py
+@@ -13,6 +13,7 @@ import net.sf.jasperreports.engine.export.HtmlExporter;
+ import net.sf.jasperreports.export.*;
+ 
+ public class PreviewHelper {
++  // The net.sf.jasperreports.default.* entries in params are inert and retained for compatibility; context properties set before compile are effective.
+   // Metadata uses "missingGlyphs":null when no real glyph check is available.
+   private static Object coerce(String value, String className) throws Exception {
+     if (className.equals("java.lang.String")) return value;
+@@ -94,7 +95,6 @@ import java.nio.charset.StandardCharsets;
+ import java.sql.*;
+ import java.text.SimpleDateFormat;
+ import java.util.*;
+-import java.util.regex.*;
+ 
+ public class QueryHelper {
+   private static String esc(String s) {
+@@ -110,32 +110,52 @@ public class QueryHelper {
+       default: return "java.lang.String";
+     }
+   }
+-  private static List<String[]> parseBinds(String json) {
++  private static List<String[]> parseBinds(String line) {
+     List<String[]> out=new ArrayList<String[]>();
+-    if (json == null) return out;
+-    Matcher m=Pattern.compile("\\{\\\"type\\\":\\\"(.*?)\\\",\\\"value\\\":\\\"(.*?)\\\"\\}").matcher(json);
+-    while(m.find()) out.add(new String[]{m.group(1), m.group(2).replace("\\\\\"", "\\\"")});
++    if (line == null || line.isEmpty()) return out;
++    for (String pair : line.split(",", -1)) {
++      String[] parts=pair.split(":", 2);
++      if (parts.length != 2) throw new IllegalArgumentException("Malformed bind pair");
++      String type=new String(Base64.getDecoder().decode(parts[0]), StandardCharsets.UTF_8);
++      String value=new String(Base64.getDecoder().decode(parts[1]), StandardCharsets.UTF_8);
++      out.add(new String[]{type, value});
++    }
+     return out;
+   }
+   private static Object bindValue(String type, String value) throws Exception {
+     if (type.equals("java.lang.Long")) return Long.valueOf(value);
+     if (type.equals("java.lang.Integer")) return Integer.valueOf(value);
+     if (type.equals("java.math.BigDecimal")) return new BigDecimal(value);
++    if (type.equals("java.sql.Date")) return java.sql.Date.valueOf(value);
+     if (type.equals("java.sql.Timestamp")) {
+       String pattern=value.length()==10 ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss";
+       return new Timestamp(new SimpleDateFormat(pattern, Locale.ROOT).parse(value).getTime());
+     }
+     return value;
+   }
+-  private static void bind(PreparedStatement st, List<String[]> binds) throws Exception {
+-    for (int i=0;i<binds.size();i++) st.setObject(i+1, bindValue(binds.get(i)[0], binds.get(i)[1]));
++  private static void bind(PreparedStatement st, List<String[]> binds) throws SQLException {
++    for (int i=0;i<binds.size();i++) {
++      String type=binds.get(i)[0];
++      try { st.setObject(i+1, bindValue(type, binds.get(i)[1])); }
++      catch (Exception ex) {
++        System.err.println("Parameter " + (i+1) + " of class " + type + " could not be converted (" + ex.getClass().getName() + ")");
++        throw new SQLException("Database parameter conversion failed");
++      }
++    }
++  }
++  public static void main(String[] args) {
++    try { run(); }
++    catch (Exception ex) {
++      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ")");
++      System.exit(2);
++    }
+   }
+-  public static void main(String[] args) throws Exception {
++  private static void run() throws Exception {
+     BufferedReader r=new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
+     String mode=r.readLine(), url=r.readLine(), user=r.readLine(), password=r.readLine();
+-    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), testBindJson=r.readLine();
++    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), bindLine=r.readLine();
+     String query=new String(Base64.getDecoder().decode(query64), StandardCharsets.UTF_8);
+-    List<String[]> binds=parseBinds(testBindJson);
++    List<String[]> binds=parseBinds(bindLine);
+     int limit=Integer.parseInt(limitLine == null || limitLine.isEmpty() ? "50" : limitLine);
+     if (driver != null && !driver.isEmpty()) Class.forName(driver);
+     try (Connection c=DriverManager.getConnection(url, user, password)) {
+diff --git a/hmis_jrxml_studio/spec_rules.py b/hmis_jrxml_studio/spec_rules.py
+index 8a2e07a..8771466 100644
+--- a/hmis_jrxml_studio/spec_rules.py
++++ b/hmis_jrxml_studio/spec_rules.py
+@@ -18,4 +18,6 @@ BUILTIN_PARAMETER_NAMES = {
+     "REPORT_MAX_COUNT", "REPORT_TEMPLATES", "IS_IGNORE_PAGINATION", "SORT_FIELDS", "FILTER",
+ }
+ 
++# ROW_NUM remains a built-in exemption for compatibility; generated expressions
++# currently use V_GRP_ROW_NUM or REPORT_COUNT and do not declare $F{ROW_NUM}.
+ BUILTIN_FIELD_NAMES = {"REPORT_COUNT", "PAGE_NUMBER", "COLUMN_NUMBER", "MASTER_CURRENT_PAGE", "ROW_NUM"}
+diff --git a/hmis_jrxml_studio/web_ui.py b/hmis_jrxml_studio/web_ui.py
+index 09b7d7b..01f717f 100644
+--- a/hmis_jrxml_studio/web_ui.py
++++ b/hmis_jrxml_studio/web_ui.py
+@@ -567,6 +567,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
+           </div>
+         </div>
+         <div id="dbTools" class="panel" style="margin-top:14px;display:none;"><div class="panel-title">Oracle / JDBC tools</div><div class="muted">An allowlisted JDBC driver was detected. Database introspection endpoints are available.</div></div>
++        <div id="dbToolsBlockedNote" class="muted" style="margin-top:8px;display:none;">Database tools need a localhost-bound Studio, or start with <code>--allow-db-over-lan</code> to enable them over the LAN.</div>
+       </div>
+ 
+       <div id="tab-xml" class="tab-content">
+@@ -795,8 +796,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
+           p.textContent = d.available ? `Runtime ready (${(d.jars || []).length} JARs)` : (d.javac ? "javac found (0 JARs)" : "Runtime partial");
+           p.style.background = d.available ? "#059669" : "#D97706";
+         }
++        const hasJdbcDriver = (d.jdbcJars || []).length > 0;
++        const dbAllowed = Boolean(d.dbAllowed);
+         const db = document.getElementById("dbTools");
+-        if (db) db.style.display = (d.jdbcJars || []).length ? "block" : "none";
++        if (db) db.style.display = hasJdbcDriver && dbAllowed ? "block" : "none";
++        const dbBlockedNote = document.getElementById("dbToolsBlockedNote");
++        if (dbBlockedNote) dbBlockedNote.style.display = hasJdbcDriver && !dbAllowed ? "block" : "none";
+       } catch (e) {}
+     }
+ 
+diff --git a/hmis_jrxml_studio_5.py b/hmis_jrxml_studio_5.py
+index 8041a8d..693177c 100644
+--- a/hmis_jrxml_studio_5.py
++++ b/hmis_jrxml_studio_5.py
+@@ -100,12 +100,7 @@ _LEGACY_PACKAGE_EXPORTS = (
+     _verify_jdk_dir,
+ )
+ 
+-# ==============================================================================
+-# 1. DMS LIGHT MODE SPEC v9 CONSTANTS
+-# ==============================================================================
+-
+-
+-# Two em-spaces (U+2003) + one en-space (U+2002) ≈ 20 pt at 8.5 pt
++# DMS Light Mode Spec v9 constants are defined in hmis_jrxml_studio/constants.py.
+ 
+ 
+ _INITIAL_HTML_CACHE = None
+@@ -113,13 +108,30 @@ JASPER_HOME_OVERRIDE = ""
+ PARAMS_DIR_OVERRIDE = str(Path(__file__).with_name("params").resolve())
+ LOGGER = logging.getLogger("hmis_jrxml_studio")
+ _DATABASE_CATALOG_CACHE = None
++_DATABASE_COLUMN_TYPE_INDEX = None
++_DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
+ DATABASE_CATALOG_FILENAME = "hmis_database_catalog.json.gz"
+ _RUNTIME_CACHE = {}
+ 
+ 
+-def auto_configure_jasper_environment(explicit_jasper_home=None):
+-    """Detect a JDK and iReport runtime, configure environment variables, and return paths."""
+-    jdk_info = find_jdk8()
++def auto_configure_jasper_environment(explicit_jasper_home=None, explicit_java_home=None):
++    """Configure Jasper paths, preferring an explicit JDK then valid JAVA_HOME."""
++    jdk_info = None
++    jdk_source = ""
++    for candidate, source in (
++        (explicit_java_home, "--java-home"),
++        (os.environ.get("JAVA_HOME"), "JAVA_HOME"),
++    ):
++        if not candidate:
++            continue
++        verified = _verify_jdk_dir(Path(candidate))
++        if verified:
++            jdk_info = {"jdk_home": str(Path(candidate).resolve()), "java": verified[0], "javac": verified[1]}
++            jdk_source = source
++            break
++    if not jdk_info:
++        jdk_info = find_jdk8()
++        jdk_source = "auto-detection"
+     if jdk_info:
+         jdk_home = jdk_info["jdk_home"]
+         jdk_bin = str(Path(jdk_home) / "bin")
+@@ -131,7 +143,7 @@ def auto_configure_jasper_environment(explicit_jasper_home=None):
+             if os.path.normcase(os.path.abspath(entry or os.curdir)) != normalized_jdk_bin
+         ]
+         os.environ["PATH"] = os.pathsep.join([jdk_bin] + remaining)
+-        print("[OK] JDK detected: %s" % jdk_home)
++        print("[OK] JDK selected from %s: %s" % (jdk_source, jdk_home))
+     else:
+         print("[WARN] No JDK with javac found. Install a JDK to enable preview/compilation.")
+ 
+@@ -143,28 +155,49 @@ def auto_configure_jasper_environment(explicit_jasper_home=None):
+         print("[WARN] iReport/JasperReports installation with jasperreports-*.jar not found.")
+     return {"jdk": jdk_info, "ireport": ireport_info}
+ 
+-# Version-target facts are deliberately conservative.  The 7.0.0 release notes
+-# verify the 6.x/7.x JRXML format break; no JasperReports JAR is installed in
+-# this sandbox, so exact minor-version element/attribute differences remain
+-# explicitly marked as unverified rather than guessed.
+-
+-
+ def load_builtin_catalog() -> dict:
+-    global _DATABASE_CATALOG_CACHE
++    global _DATABASE_CATALOG_CACHE, _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
+     if _DATABASE_CATALOG_CACHE is not None:
+         return _DATABASE_CATALOG_CACHE
+     path = Path(__file__).with_name(DATABASE_CATALOG_FILENAME)
+     if not path.exists():
+         _DATABASE_CATALOG_CACHE = {"source": "", "tableCount": 0, "tables": {}}
++        _DATABASE_COLUMN_TYPE_INDEX = None
++        _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
+         return _DATABASE_CATALOG_CACHE
+     try:
+         with gzip.open(path, "rt", encoding="utf-8") as stream:
+             _DATABASE_CATALOG_CACHE = json.load(stream)
+     except (OSError, ValueError, json.JSONDecodeError):
+         _DATABASE_CATALOG_CACHE = {"source": str(path), "tableCount": 0, "tables": {}}
++    _DATABASE_COLUMN_TYPE_INDEX = None
++    _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
+     return _DATABASE_CATALOG_CACHE
+ 
+ 
++def _database_column_type_index() -> dict:
++    """Build a catalog consensus index once, retaining missing-class evidence."""
++    global _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
++    catalog = load_builtin_catalog()
++    if _DATABASE_COLUMN_TYPE_INDEX is not None and _DATABASE_COLUMN_TYPE_INDEX_SOURCE is catalog:
++        return _DATABASE_COLUMN_TYPE_INDEX
++    index = {}
++    for table in catalog.get("tables", {}).values():
++        for column in table.get("columns", []):
++            name = str(column.get("name", "")).upper()
++            if not name:
++                continue
++            entry = index.setdefault(name, {"classes": set(), "missingClass": False})
++            java_class = column.get("javaClass")
++            if not isinstance(java_class, str) or not java_class.strip():
++                entry["missingClass"] = True
++            else:
++                entry["classes"].add(java_class.strip())
++    _DATABASE_COLUMN_TYPE_INDEX = index
++    _DATABASE_COLUMN_TYPE_INDEX_SOURCE = catalog
++    return index
++
++
+ def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
+     catalog = load_builtin_catalog()
+     q = (query or "").strip().lower()
+@@ -226,20 +259,9 @@ def guess_java_type(oracle_col: str, catalog_lookup=None) -> str:
+         elif isinstance(lookup, str):
+             return lookup
+ 
+-    classes = []
+-    found_column = False
+-    complete_catalog_types = True
+-    for table in load_builtin_catalog().get("tables", {}).values():
+-        for column in table.get("columns", []):
+-            if str(column.get("name", "")).upper() == name:
+-                found_column = True
+-                java_class = column.get("javaClass")
+-                if not isinstance(java_class, str) or not java_class.strip():
+-                    complete_catalog_types = False
+-                else:
+-                    classes.append(java_class.strip())
+-    if found_column and complete_catalog_types and classes and len(set(classes)) == 1:
+-        return classes[0]
++    entry = _database_column_type_index().get(name)
++    if entry and not entry["missingClass"] and len(entry["classes"]) == 1:
++        return next(iter(entry["classes"]))
+ 
+     tokens = set(re.findall(r"[A-Z0-9]+", name))
+     identifier_parts = [part for part in name.split("_") if part]
+@@ -826,34 +848,81 @@ def structural_diff(before: str, after: str) -> dict:
+ 
+ 
+ def detect_jasper_runtime(jasper_home: str = "") -> dict:
+-    roots = [jasper_home, os.environ.get("JASPER_HOME", ""), r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
++    detected_home = find_ireport_home(jasper_home or JASPER_HOME_OVERRIDE)
++    roots = [jasper_home, os.environ.get("JASPER_HOME", ""), os.environ.get("IREPORT_HOME", ""), r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
++    if detected_home:
++        roots.append(detected_home.get("jasper_home", ""))
+     roots += [str(Path(r) / "ireport" / "modules" / "ext") for r in list(roots) if r]
++    javac=shutil.which("javac")
++    java=shutil.which("java")
+     key_parts=[]
+     for root in roots:
+         if root and os.path.isdir(root):
+             try: key_parts.append((root, int(Path(root).stat().st_mtime)))
+             except OSError: pass
+-    key=(jasper_home, tuple(key_parts))
++    key=(jasper_home, os.environ.get("JASPER_HOME", ""), os.environ.get("IREPORT_HOME", ""), javac, java, tuple(key_parts))
+     cached=_RUNTIME_CACHE.get(key)
+-    if cached and time.time()-cached[0] < 60: return cached[1]
+-    candidates=[]
++    if cached and time.time()-cached[0] < 60: return dict(cached[1])
++    candidates=list(detected_home.get("jars", [])) if detected_home else []
+     for root in roots:
+         if root and os.path.isdir(root): candidates.extend(str(p) for p in Path(root).rglob("*.jar"))
++    candidates=list(dict.fromkeys(candidates))
+     jasper_jars=[x for x in candidates if Path(x).name.lower().startswith("jasperreports") and Path(x).suffix.lower()==".jar"]
+     warnings=[]
++    jasper_jar=None
++    jasper_version=None
+     if len(jasper_jars)>1:
+-        def ver(path): return tuple(int(x) if x.isdigit() else 0 for x in re.findall(r"\d+",Path(path).stem))
+-        keep=max(jasper_jars,key=ver); warnings.append("Ignored JasperReports JARs: " + ", ".join(x for x in jasper_jars if x != keep)); candidates=[x for x in candidates if x not in jasper_jars or x == keep]
++        def ver(path):
++            match=re.search(r"jasperreports-(\d+(?:\.\d+)*)",Path(path).name,re.I)
++            return tuple(int(x) for x in match.group(1).split(".")) if match else (0,)
++        jasper_jar=max(jasper_jars,key=ver)
++        warnings.append("Ignored JasperReports JARs: " + ", ".join(x for x in jasper_jars if x != jasper_jar))
++        candidates=[x for x in candidates if x not in jasper_jars or x == jasper_jar]
++    elif jasper_jars:
++        jasper_jar=jasper_jars[0]
++    if jasper_jar:
++        match=re.search(r"jasperreports-(\d+(?:\.\d+)*)",Path(jasper_jar).name,re.I)
++        jasper_version=match.group(1) if match else None
+     jars = sorted(set(candidates))
+-    result={"javac":shutil.which("javac"),"java":shutil.which("java"),"jars":jars,"classpath":_build_jasper_classpath(jars),"warnings":warnings,"available":bool(shutil.which("javac") and shutil.which("java") and candidates)}
+-    _RUNTIME_CACHE[key]=(time.time(),result); return result
++    java_major=None
++    if javac:
++        try:
++            version_result=subprocess.run([javac,"-version"],capture_output=True,text=True,timeout=5)
++            version_text=(version_result.stderr or "") + " " + (version_result.stdout or "")
++            match=re.search(r"(?:javac\s+)?(?:1\.)?(\d+)",version_text)
++            if version_result.returncode==0 and match: java_major=int(match.group(1))
++        except (OSError,subprocess.SubprocessError):
++            pass
++    result={"javac":javac,"java":java,"jars":jars,"classpath":_build_jasper_classpath(jars),"warnings":warnings,"available":bool(javac and java and candidates),"jasperVersion":jasper_version,"jasperJar":jasper_jar,"javaMajor":java_major}
++    _RUNTIME_CACHE[key]=(time.time(),result)
++    return dict(result)
+ 
+ 
+-def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "") -> dict:
++def check_target_against_runtime(target, runtime) -> list:
++    """Return advisory-only warnings for a target/runtime family mismatch."""
++    profile=jasper_target_profile(target)
++    version=(runtime or {}).get("jasperVersion")
++    java_major=(runtime or {}).get("javaMajor")
++    warnings=[]
++    match=re.match(r"(\d+)",str(version or ""))
++    runtime_major=int(match.group(1)) if match else None
++    target_major=int(profile["family"].split(".",1)[0]) if profile["family"] in ("6.x","7.x") else None
++    if runtime_major is not None and target_major is not None and runtime_major != target_major:
++        if runtime_major < target_major:
++            warnings.append("Detected JasperReports %s runtime is older than target %s; target-specific compilation may not be supported." % (version,profile["target"]))
++        elif runtime_major >= 7 and target_major <= 6:
++            warnings.append("Detected JasperReports %s runtime may not load legacy %s JRXML without Studio conversion." % (version,profile["target"]))
++    if profile["family"] == "7.x" and java_major is not None:
++        warnings.append("Verify the Java requirement of the detected JasperReports version.")
++    return warnings
++
++
++def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "", target_jasper_version="auto") -> dict:
+     """Compile JRXML through JasperReports when javac/java and local JARs are available."""
+-    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
++    runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
++    target_warnings = check_target_against_runtime(target_jasper_version, runtime)
+     if not runtime.get("available"):
+-        return {"ok": False, "error": "JasperReports runtime unavailable: javac and JasperReports JARs are required.", "runtime": runtime}
++        return {"ok": False, "error": "JasperReports runtime unavailable: javac and JasperReports JARs are required.", "runtime": runtime, "targetWarnings": target_warnings}
+     cp = runtime.get("classpath") or _build_jasper_classpath(runtime["jars"])
+     helper = "import net.sf.jasperreports.engine.JasperCompileManager; public class CompileHelper { public static void main(String[] a) throws Exception { JasperCompileManager.compileReportToFile(a[0], a[1]); } }"
+     with tempfile.TemporaryDirectory() as td:
+@@ -862,20 +931,20 @@ def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "") -> dict:
+         try:
+             javac = subprocess.run([runtime["javac"], "-cp", cp, str(java)], capture_output=True, text=True, timeout=120)
+         except subprocess.TimeoutExpired:
+-            return {"ok": False, "stage": "javac", "error": "timed out", "runtime": runtime}
++            return {"ok": False, "stage": "javac", "error": "timed out", "runtime": runtime, "targetWarnings": target_warnings}
+         except OSError as exc:
+-            return {"ok": False, "stage": "javac", "error": "unable to start javac: %s" % exc, "runtime": runtime}
++            return {"ok": False, "stage": "javac", "error": "unable to start javac: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
+         if javac.returncode != 0:
+-            return {"ok": False, "stage": "javac", "error": javac.stderr or javac.stdout, "runtime": runtime}
++            return {"ok": False, "stage": "javac", "error": javac.stderr or javac.stdout, "runtime": runtime, "targetWarnings": target_warnings}
+         try:
+             run = subprocess.run([runtime.get("java") or shutil.which("java") or "java", "-cp", os.pathsep.join([td, cp]), "CompileHelper", str(src), str(out)], capture_output=True, text=True, timeout=120)
+         except subprocess.TimeoutExpired:
+-            return {"ok": False, "stage": "jasper-compile", "error": "timed out", "runtime": runtime}
++            return {"ok": False, "stage": "jasper-compile", "error": "timed out", "runtime": runtime, "targetWarnings": target_warnings}
+         except OSError as exc:
+-            return {"ok": False, "stage": "jasper-compile", "error": "unable to start Java: %s" % exc, "runtime": runtime}
++            return {"ok": False, "stage": "jasper-compile", "error": "unable to start Java: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
+         if run.returncode != 0:
+-            return {"ok": False, "stage": "jasper-compile", "error": run.stderr or run.stdout, "runtime": runtime}
+-        return {"ok": True, "jasperBase64": base64.b64encode(out.read_bytes()).decode("ascii"), "size": out.stat().st_size, "runtime": runtime}
++            return {"ok": False, "stage": "jasper-compile", "error": run.stderr or run.stdout, "runtime": runtime, "targetWarnings": target_warnings}
++        return {"ok": True, "jasperBase64": base64.b64encode(out.read_bytes()).decode("ascii"), "size": out.stat().st_size, "runtime": runtime, "targetWarnings": target_warnings}
+ 
+ 
+ PREVIEW_MAX_BYTES = 2 * 1024 * 1024
+@@ -958,12 +1027,13 @@ def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -
+     return {"ok": True, "classpath": os.pathsep.join([td, cp])}
+ 
+ 
+-def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="") -> dict:
+-    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
++def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="", target_jasper_version="auto") -> dict:
++    runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
++    target_warnings = check_target_against_runtime(target_jasper_version, runtime)
+     if not runtime.get("available"):
+-        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
++        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime, "targetWarnings": target_warnings}
+     raw, data_type = _preview_sample_file(sample_data)
+-    if len(raw) > PREVIEW_MAX_BYTES: return {"ok": False, "error": "sample data exceeds 2 MB preview limit", "runtime": runtime}
++    if len(raw) > PREVIEW_MAX_BYTES: return {"ok": False, "error": "sample data exceeds 2 MB preview limit", "runtime": runtime, "targetWarnings": target_warnings}
+     languages = [lang] if lang in ("L", "A") else ["L", "A"]
+     params = params if isinstance(params, dict) else {}
+     started = time.time(); outputs = {}
+@@ -972,7 +1042,7 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
+         jrxml.write_text(xml_text, encoding="utf-8"); data_file.write_bytes(raw)
+         prop_file.write_text("\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in params.items() if k != "lang"), encoding="utf-8")
+         compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
+-        if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime}
++        if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime, "targetWarnings": target_warnings}
+         for language in languages:
+             pdf = Path(td) / (language + ".pdf")
+             html = Path(td) / (language + ".html")
+@@ -981,15 +1051,15 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
+             if want_html: args.append(str(html))
+             try:
+                 run = subprocess.run(args, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
+-            except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime}
+-            except OSError as exc: return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime}
+-            if run.returncode != 0: return {"ok": False, "error": "preview generation failed", "runtime": runtime}
++            except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
++            except OSError as exc: return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
++            if run.returncode != 0: return {"ok": False, "error": "preview generation failed", "runtime": runtime, "targetWarnings": target_warnings}
+             try: meta = json.loads(run.stdout or "{}")
+             except json.JSONDecodeError: meta = {"pages": 0, "warnings": ["Preview helper returned invalid metadata."]}
+             item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
+             if want_html and html.is_file(): item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
+             outputs[language] = item
+-    return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime}
++    return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
+ 
+ 
+ def _allowed_jdbc_jars(jasper_home="") -> list:
+@@ -1072,9 +1142,17 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
+             [td, runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))]
+         )
+         cp = os.pathsep.join([helper_classpath] + jars)
++        bind_pairs = []
++        for bind_item in ordered_binds:
++            encoded_type = base64.b64encode(str(bind_item.get("type", "java.lang.String")).encode("utf-8")).decode("ascii")
++            encoded_value = base64.b64encode(str(bind_item.get("value", "")).encode("utf-8")).decode("ascii")
++            bind_pairs.append(encoded_type + ":" + encoded_value)
++        bind_line = ",".join(bind_pairs)
+         bind_json = json.dumps(ordered_binds, ensure_ascii=False, separators=(",", ":"))
++        if len(bind_line.encode("ascii")) > 64 * 1024 or len(bind_json.encode("utf-8")) > 64 * 1024:
++            return {"ok": False, "status": 400, "error": "Bind values too large"}
+         query_b64 = base64.b64encode(prepared_query.encode("utf-8")).decode("ascii")
+-        stdin = "\n".join([mode, str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), bind_json]) + "\n"
++        stdin = "\n".join([mode, str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), bind_line]) + "\n"
+         try:
+             run = subprocess.run([runtime["java"], "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
+         except subprocess.TimeoutExpired: return {"ok": False, "error": "database query timed out", "runtime": runtime}
+@@ -3020,8 +3098,19 @@ def _minimal_nodata(column_width):
+             '    </band>\n  </noData>\n')
+ 
+ def _fix_dejavu(xml):
++    required = dict(re.findall(r'([A-Za-z][A-Za-z0-9]*)="([^"]*)"', FONT_ATTRS))
++
+     def rewrite_tag(match, tag):
+         attrs = match.group(1) or ""
++        actual = {
++            name: value for name, _quote, value in re.findall(
++                r'([A-Za-z][A-Za-z0-9]*)\s*=\s*(["\'])(.*?)\2', attrs
++            )
++        }
++        if not any(name in actual for name in required):
++            return match.group(0)
++        if all(actual.get(name) == value for name, value in required.items()):
++            return match.group(0)
+         self_closing = bool(re.search(r"/\s*$", attrs))
+         attrs = re.sub(r"/\s*$", "", attrs)
+         attrs = re.sub(r'\s+(?:fontName|pdfFontName|pdfEncoding|isPdfEmbedded)\s*=\s*(?:"[^"]*"|\'[^\']*\')', "", attrs, flags=re.I)
+@@ -3171,7 +3260,7 @@ def check_goldens(directory):
+ # ==============================================================================
+ # 4. SPEC v9 XML & COMPLIANCE AUDITOR
+ # ==============================================================================
+-def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") -> dict:
++def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto", runtime=None) -> dict:
+     """Runs automated Spec v9 checks against a generated JRXML string."""
+     checks = []
+     rules = spec_rules if spec_rules is not None else SPEC_RULES
+@@ -3368,11 +3457,18 @@ def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto") ->
+         target_issues.extend(profile.get("compatibility", []))
+     if profile.get("minor_version_differences") == "unverified":
+         target_issues.append({"construct": "minor_version_differences", "status": "unverified", "severity": "warning", "message": "Exact minor-version element and attribute differences are unverified without the matching JasperReports JAR."})
++    runtime_info = dict(runtime) if runtime is not None else dict(detect_jasper_runtime())
++    runtime_target_warnings = check_target_against_runtime(target_jasper_version, runtime_info)
++    target_issues.extend({"construct": "detected_runtime", "status": "warning", "severity": "warning", "message": warning} for warning in runtime_target_warnings)
+     target_detail = "Target auto/current runtime: no target-specific changes applied."
+     if profile["target"] != "auto":
+         target_detail = f"Target {profile['target']} ({profile['parser']}). " + ("; ".join(x["message"] for x in target_issues) if target_issues else "No known unsupported constructs detected.")
++    elif runtime_target_warnings:
++        target_detail += " Detected runtime: " + "; ".join(runtime_target_warnings)
++    if runtime_info.get("jasperVersion"):
++        target_detail += " Detected JasperReports runtime %s." % runtime_info["jasperVersion"]
+     add_check("target_compat", True, target_detail)
+-    checks[-1].update({"ruleId": "target_compat", "severity": "warning" if target_issues else "info", "fixAvailable": False, "target": profile["target"], "issues": target_issues})
++    checks[-1].update({"ruleId": "target_compat", "severity": "warning" if target_issues else "info", "fixAvailable": False, "target": profile["target"], "issues": target_issues, "targetWarnings": runtime_target_warnings})
+ 
+     evaluated_ids={c.get("ruleId") for c in checks}
+     for rule in rules:
+@@ -3458,7 +3554,10 @@ def is_loopback_bind(server) -> bool:
+     if host.lower().rstrip(".") == "localhost":
+         return True
+     try:
+-        return ipaddress.ip_address(host).is_loopback
++        address = ipaddress.ip_address(host)
++        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
++            address = address.ipv4_mapped
++        return address.is_loopback
+     except ValueError:
+         return False
+ 
+@@ -3493,9 +3592,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
+             catalog = load_builtin_catalog()
+             self._send_json({"available": bool(catalog.get("tableCount")), "tableCount": catalog.get("tableCount", 0), "rows": builtin_catalog_rows(query, limit)})
+         elif path == "/api/runtime":
+-            runtime = detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
++            runtime = dict(detect_jasper_runtime(getattr(self.server, "jasper_home_override", "")))
+             runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
+             runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "allow_db_over_lan", False))
++            runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
+             self._send_json(runtime)
+         else:
+             self.send_error(404, "Not Found")
+@@ -3544,7 +3644,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
+                 if len(encoded_sample) > PREVIEW_MAX_BYTES:
+                     self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
+                     return
+-                result = preview_report(data.get("xml", ""), raw_sample, data.get("params", {}), data.get("lang", "both"), getattr(self.server, "jasper_home_override", ""))
++                result = preview_report(data.get("xml", ""), raw_sample, data.get("params", {}), data.get("lang", "both"), getattr(self.server, "jasper_home_override", ""), data.get("targetJasperVersion", "auto"))
+                 self._send_json(result, 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
+             elif path == "/api/sample-data/generate":
+                 result = generate_sample_data(data.get("xml", ""), data.get("rows", 10), data.get("reportName", "report"), data.get("glossary"), getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
+@@ -3600,13 +3700,15 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
+                 allowlist = getattr(self.server, "jasper_allowlist", allowed_jasper_roots())
+                 if not is_allowed_jasper_home(requested_home, allowlist): raise ValueError("Invalid JasperReports home")
+                 if "jasperHome" in data: self.server.jasper_home_override = requested_home
+-                runtime = detect_jasper_runtime(getattr(self.server, "jasper_home_override", ""))
++                runtime = dict(detect_jasper_runtime(getattr(self.server, "jasper_home_override", "")))
++                runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
+                 runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "allow_db_over_lan", False))
++                runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
+                 self._send_json(runtime)
+             elif path == "/api/compile-jasper":
+                 requested_home = data.get("jasperHome", "") or ""
+                 if not is_allowed_jasper_home(requested_home, getattr(self.server, "jasper_allowlist", allowed_jasper_roots())): raise ValueError("Invalid JasperReports home")
+-                self._send_json(compile_jrxml_to_jasper(data.get("xml", ""), requested_home or getattr(self.server, "jasper_home_override", "")))
++                self._send_json(compile_jrxml_to_jasper(data.get("xml", ""), requested_home or getattr(self.server, "jasper_home_override", ""), data.get("targetJasperVersion", "auto")))
+             elif path == "/api/validate-jasper":
+                 file_name = Path(data.get("fileName", "report.jasper")).name
+                 if Path(file_name).suffix.lower() != ".jasper":
+@@ -3721,6 +3823,7 @@ def main():
+         default=None,
+         help="JasperReports/Jaspersoft installation directory (auto-detected when omitted)",
+     )
++    parser.add_argument("--java-home", default=None, help="JDK installation directory (takes precedence over JAVA_HOME)")
+     parser.add_argument("--compile-jasper", action="store_true", help="Compile generated JRXML to .jasper when available")
+     parser.add_argument("--spec-rules", help="Override data-driven Spec v9 rules JSON")
+     parser.add_argument("--check", nargs="?", const="golden", metavar="DIR", help="Check committed golden JRXML outputs")
+@@ -3743,7 +3846,10 @@ def main():
+             status = "PASS" if ok else "FAIL"
+             print(f"[{status}] {p}: {detail}")
+         sys.exit(0 if results and all(ok for _,ok,_ in results) else 1)
+-    runtime_setup = auto_configure_jasper_environment(args.jasper_home)
++    runtime_setup = (
++        auto_configure_jasper_environment(args.jasper_home, args.java_home)
++        if args.java_home else auto_configure_jasper_environment(args.jasper_home)
++    )
+     detected_ireport = runtime_setup.get("ireport") or {}
+     JASPER_HOME_OVERRIDE = (
+         args.jasper_home
+diff --git a/tests/test_studio_fix_round3.py b/tests/test_studio_fix_round3.py
+index 21652a2..08fff6b 100644
+--- a/tests/test_studio_fix_round3.py
++++ b/tests/test_studio_fix_round3.py
+@@ -230,6 +230,14 @@ class RagEmptyContextTests(unittest.TestCase):
+ 
+ 
+ class FixRound3Section3Tests(unittest.TestCase):
++    def test_jdbc_panel_requires_driver_and_db_allowed_and_explains_denial(self):
++        html = APP.WEB_UI_HTML
++        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
++        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
++        self.assertIn('id="dbToolsBlockedNote"', html)
++        self.assertIn("localhost-bound Studio", html)
++        self.assertIn("--allow-db-over-lan", html)
++
+     def test_loopback_detection_covers_localhost_and_ip_loopbacks(self):
+         for host in ("localhost", "127.0.0.1", "127.0.0.2", "::1"):
+             with self.subTest(host=host):
+diff --git a/tests/test_studio_fix_round4.py b/tests/test_studio_fix_round4.py
+new file mode 100644
+index 0000000..722ed45
+--- /dev/null
++++ b/tests/test_studio_fix_round4.py
+@@ -0,0 +1,400 @@
++import base64
++import contextlib
++import io
++import json
++import logging
++import os
++from pathlib import Path
++import re
++import subprocess
++import sys
++import tempfile
++import time
++import unittest
++from unittest.mock import MagicMock, patch
++
++from hmis_jrxml_studio import constants
++import hmis_jrxml_studio_5 as studio
++
++
++class Round4PreflightTests(unittest.TestCase):
++    REQUIRED_CONSTANTS = (
++        "AMOUNT_SUFFIX_TOKENS",
++        "AMOUNT_TOKENS",
++        "CODE_SUFFIX_TOKENS",
++        "DATE_SUFFIX_TOKENS",
++        "DATE_TYPE_TOKENS",
++        "INTEGER_SUFFIX_TOKENS",
++        "INTEGER_TOKENS",
++    )
++
++    def test_entry_point_constant_exports_are_available(self):
++        for name in self.REQUIRED_CONSTANTS:
++            with self.subTest(name=name):
++                try:
++                    getattr(constants, name)
++                except AttributeError:
++                    self.fail(
++                        "hmis_jrxml_studio/constants.py is missing required "
++                        "entry-point import: %s" % name
++                    )
++
++
++class Round4Section1BindProtocolTests(unittest.TestCase):
++    def _run_query(self, query, test_bind=None):
++        calls = []
++        runtime = {
++            "available": True,
++            "java": "java",
++            "javac": "javac",
++            "classpath": "/tmp/jasperreports.jar",
++            "jars": ["/tmp/ojdbc.jar"],
++        }
++
++        def fake_run(argv, **kwargs):
++            calls.append((argv, kwargs))
++            return type("Result", (), {"returncode": 0, "stdout": "{}", "stderr": ""})()
++
++        real_temporary_directory = tempfile.TemporaryDirectory
++        log_stream = io.StringIO()
++        log_handler = logging.StreamHandler(log_stream)
++        studio.LOGGER.addHandler(log_handler)
++        temp_context = MagicMock()
++        patches = (
++            patch.object(studio, "detect_jasper_runtime", return_value=runtime),
++            patch.object(studio, "_allowed_jdbc_jars", return_value=["/tmp/ojdbc.jar"]),
++            patch.object(studio, "_compile_java_helper", return_value={"ok": True}),
++            patch.object(studio.subprocess, "run", side_effect=fake_run),
++        )
++        try:
++            with real_temporary_directory() as temp_path:
++                temp_context.__enter__.return_value = temp_path
++                temp_context.__exit__.return_value = False
++                with patch.object(studio.tempfile, "TemporaryDirectory", return_value=temp_context), patches[0], patches[1], patches[2], patches[3]:
++                    result = studio.query_database(
++                        "sample-rows", "jdbc:oracle:thin:@db", "db-user", "never-log-this-password",
++                        query, 10, driver_jar="ojdbc.jar", test_bind=test_bind,
++                    )
++                temp_contents = "".join(
++                    open(os.path.join(root, name), encoding="utf-8", errors="replace").read()
++                    for root, _dirs, files in os.walk(temp_path) for name in files
++                )
++        finally:
++            studio.LOGGER.removeHandler(log_handler)
++            log_handler.close()
++        return result, calls, log_stream.getvalue(), temp_contents
++
++    def test_stdin_has_exactly_eight_lines_and_roundtrips_special_utf8_bind(self):
++        special = 'quotes "} and \\ slash, comma, colon: newline\nArabic: الطبيب — قيمة'
++        result, calls, logs, temp_contents = self._run_query(
++            "SELECT $P{p_value} FROM dual",
++            {"p_value": {"class": "java.lang.String", "value": special}},
++        )
++        self.assertTrue(result["ok"])
++        argv, kwargs = calls[0]
++        self.assertEqual(len(kwargs["input"].splitlines()), 8)
++        lines = kwargs["input"].splitlines()
++        self.assertEqual(lines[0], "sample-rows")
++        self.assertEqual(lines[4], base64.b64encode(b"SELECT ? FROM dual").decode("ascii"))
++        self.assertEqual(lines[5], "10")
++        self.assertEqual(lines[6], "")
++        bind_type, bind_value = lines[7].split(":")
++        self.assertEqual(base64.b64decode(bind_type).decode("utf-8"), "java.lang.String")
++        self.assertEqual(base64.b64decode(bind_value).decode("utf-8"), special)
++        self.assertNotIn("never-log-this-password", argv)
++        self.assertNotIn("never-log-this-password", kwargs.get("env", {}))
++        self.assertNotIn("never-log-this-password", str(result))
++        self.assertNotIn("never-log-this-password", logs)
++        self.assertNotIn("never-log-this-password", temp_contents)
++
++    def test_empty_bind_list_is_an_empty_eighth_line(self):
++        result, calls, _logs, _temp_contents = self._run_query("SELECT 1 FROM dual", {})
++        self.assertTrue(result["ok"])
++        lines = calls[0][1]["input"].splitlines()
++        self.assertEqual(len(lines), 8)
++        self.assertEqual(lines[7], "")
++
++    def test_oversized_encoded_bind_line_is_rejected_before_subprocess(self):
++        result, calls, _logs, _temp_contents = self._run_query(
++            "SELECT $P{p_value} FROM dual",
++            {"p_value": {"class": "java.lang.String", "value": "x" * 50000}},
++        )
++        self.assertFalse(result["ok"])
++        self.assertEqual(result.get("status"), 400)
++        self.assertEqual(result.get("error"), "Bind values too large")
++        self.assertEqual(calls, [])
++
++    def test_java_helper_uses_base64_pairs_date_conversion_and_safe_diagnostics(self):
++        source = studio.QUERY_HELPER_JAVA
++        self.assertIn("Base64.getDecoder().decode", source)
++        self.assertNotIn("Pattern.compile", source)
++        self.assertIn("java.sql.Date", source)
++        self.assertIn("getClass().getName()", source)
++        self.assertIn("parameter", source.lower())
++        self.assertNotIn("testBindJson", source)
++
++
++class Round4Section2RuntimeTests(unittest.TestCase):
++    @staticmethod
++    def _fake_jdk(root, version):
++        home = Path(root)
++        bindir = home / "bin"
++        bindir.mkdir(parents=True, exist_ok=True)
++        for executable in ("java", "javac"):
++            path = bindir / executable
++            path.write_text("#!/bin/sh\necho '" + executable + " " + version + "' >&2\n", encoding="utf-8")
++            path.chmod(0o755)
++        return home
++
++    def test_runtime_combines_jasper_homes_keeps_highest_and_parses_versions(self):
++        with tempfile.TemporaryDirectory() as td:
++            root = Path(td)
++            jasper = root / "jasper"
++            jasper.mkdir()
++            for name in ("jasperreports-5.6.0.jar", "jasperreports-6.20.6.jar"):
++                (jasper / name).touch()
++            jdk = self._fake_jdk(root / "jdk", "17.0.2")
++            paths = {"java": str(jdk / "bin" / "java"), "javac": str(jdk / "bin" / "javac")}
++            studio._RUNTIME_CACHE.clear()
++            with patch.object(studio.shutil, "which", side_effect=lambda name: paths.get(name)):
++                runtime = studio.detect_jasper_runtime(str(jasper))
++            self.assertEqual(runtime["jasperVersion"], "6.20.6")
++            self.assertTrue(runtime["jasperJar"].endswith("jasperreports-6.20.6.jar"))
++            self.assertEqual(runtime["javaMajor"], 17)
++            self.assertTrue(any("jasperreports-5.6.0.jar" in warning for warning in runtime["warnings"]))
++            self.assertNotIn("jasperreports-5.6.0.jar", runtime["jars"])
++
++    def test_java_major_parses_legacy_javac_version_style(self):
++        with tempfile.TemporaryDirectory() as td:
++            jdk = self._fake_jdk(Path(td) / "jdk8", "1.8.0_402")
++            paths = {"java": str(jdk / "bin" / "java"), "javac": str(jdk / "bin" / "javac")}
++            studio._RUNTIME_CACHE.clear()
++            with patch.object(studio.shutil, "which", side_effect=lambda name: paths.get(name)):
++                runtime = studio.detect_jasper_runtime(td)
++            self.assertEqual(runtime["javaMajor"], 8)
++
++    def test_detect_runtime_returns_shallow_copy_of_cached_mapping(self):
++        studio._RUNTIME_CACHE.clear()
++        first = studio.detect_jasper_runtime("/path/that/does/not/exist")
++        first["dbAllowed"] = False
++        second = studio.detect_jasper_runtime("/path/that/does/not/exist")
++        self.assertNotIn("dbAllowed", second)
++
++    def test_explicit_java_home_and_valid_existing_java_home_precedence(self):
++        with tempfile.TemporaryDirectory() as td:
++            root = Path(td)
++            existing = self._fake_jdk(root / "existing-jdk", "17.0.1")
++            explicit = self._fake_jdk(root / "explicit-jdk", "21.0.1")
++            fallback = {"jdk_home": str(root / "fallback"), "java": "fallback-java", "javac": "fallback-javac"}
++            with patch.dict(os.environ, {"JAVA_HOME": str(existing), "PATH": "original-path", "JASPER_HOME": ""}), \
++                 patch.object(studio, "find_jdk8", return_value=fallback), \
++                 patch.object(studio, "find_ireport_home", return_value=None):
++                kept = studio.auto_configure_jasper_environment()
++                self.assertEqual(kept["jdk"]["jdk_home"], str(existing))
++                self.assertEqual(os.environ["JAVA_HOME"], str(existing))
++                selected = studio.auto_configure_jasper_environment(explicit_java_home=str(explicit))
++                self.assertEqual(selected["jdk"]["jdk_home"], str(explicit))
++                self.assertEqual(os.environ["JAVA_HOME"], str(explicit))
++
++    def test_target_runtime_warnings_compare_families_and_java_note(self):
++        self.assertTrue(studio.check_target_against_runtime("7.x", {"jasperVersion": "6.20.6", "javaMajor": 17}))
++        self.assertTrue(studio.check_target_against_runtime("6.x", {"jasperVersion": "7.0.3", "javaMajor": 17}))
++        self.assertTrue(any("Verify the Java requirement" in x for x in studio.check_target_against_runtime("7.x", {"jasperVersion": "7.0.3", "javaMajor": 17})))
++        self.assertEqual(studio.check_target_against_runtime("6.x", {"jasperVersion": "6.20.6", "javaMajor": 8}), [])
++        self.assertEqual(studio.check_target_against_runtime("7.x", {"jasperVersion": "7.0.3", "javaMajor": None}), [])
++
++    def test_target_warnings_are_exposed_by_compile_preview_and_audit(self):
++        runtime = {"available": False, "jasperVersion": "6.20.6", "javaMajor": 17, "warnings": [], "jars": []}
++        with patch.object(studio, "detect_jasper_runtime", return_value=runtime):
++            compiled = studio.compile_jrxml_to_jasper("<jasperReport/>", target_jasper_version="7.x")
++            previewed = studio.preview_report("<jasperReport/>", [], target_jasper_version="7.x")
++            audited_xml = studio.build_jrxml(studio.DEFAULT_CONFIG)
++            audited = studio.audit_jrxml(audited_xml, target_jasper_version="7.x")
++        self.assertTrue(compiled["targetWarnings"])
++        self.assertTrue(previewed["targetWarnings"])
++        target_check = next(item for item in audited["checks"] if item["name"] == "target_compat")
++        self.assertIn("runtime", target_check["detail"].lower())
++        self.assertTrue(target_check["targetWarnings"])
++
++    def test_runtime_handler_uses_copy_and_post_calculates_db_fields_per_server(self):
++        class Server:
++            def __init__(self, host):
++                self.server_address = (host, 8765)
++                self.server_port = 8765
++                self.jasper_home_override = ""
++                self.allow_db_over_lan = False
++
++        cached = {"available": True, "jars": [], "warnings": [], "jasperVersion": "6.20.6"}
++        with patch.object(studio, "detect_jasper_runtime", return_value=cached), \
++             patch.object(studio, "_allowed_jdbc_jars", return_value=["ojdbc.jar"]):
++            get_handler = _Round4HandlerHarness("/api/runtime", Server("0.0.0.0"))
++            get_handler.do_GET()
++            post_handler = _Round4HandlerHarness("/api/runtime", Server("127.0.0.1"), {})
++            post_handler.do_POST()
++        self.assertFalse(get_handler.response_json()["dbAllowed"])
++        self.assertEqual(get_handler.response_json()["jdbcJars"], ["ojdbc.jar"])
++        self.assertTrue(post_handler.response_json()["dbAllowed"])
++        self.assertEqual(post_handler.response_json()["jdbcJars"], ["ojdbc.jar"])
++        self.assertIn("targetWarnings", get_handler.response_json())
++        self.assertIn("targetWarnings", post_handler.response_json())
++        self.assertNotIn("dbAllowed", cached)
++        self.assertNotIn("jdbcJars", cached)
++
++
++class Round4Section3FixerTests(unittest.TestCase):
++    def test_default_report_fixer_is_a_byte_identical_noop(self):
++        xml = studio.build_jrxml(studio.DEFAULT_CONFIG)
++        result = studio.apply_fixes(xml)
++        self.assertEqual(result["applied"], [])
++        self.assertEqual(result["xml"], xml)
++
++    def test_dejavu_rewrites_only_different_values_and_keeps_tags_well_formed(self):
++        xml = '<jasperReport><style fontName="Arial"/><font fontName=\'DejaVu Sans\' pdfFontName=\'DejaVu Sans\' pdfEncoding=\'Identity-H\' isPdfEmbedded=\'true\'/></jasperReport>'
++        result = studio.apply_fixes(xml, ["force_dejavu"], verify=False)
++        self.assertIn('fontName="DejaVu Sans"', result["xml"])
++        self.assertEqual(result["xml"].count("<style"), 1)
++        studio.ET.fromstring(result["xml"])
++        self.assertIn("<font ", result["xml"])
++        self.assertTrue(result["xml"].rstrip().endswith("</jasperReport>"))
++
++    def test_each_non_font_fix_remains_idempotent(self):
++        broken = ('<jasperReport name="x"><parameter name="LANG" class="java.lang.String"/>'
++                  '<queryString><![CDATA[SELECT A FROM T]]></queryString>'
++                  '<detail><band height="1"><textField><reportElement x="0" y="0" width="10" height="10">'
++                  '<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{LANG})]]></printWhenExpression></reportElement>'
++                  '<textElement><font fontName="Arial" isItalic="true"/></textElement>'
++                  '<textFieldExpression><![CDATA[$F{A} + $F{MISSING} + $P{P1}]]></textFieldExpression>'
++                  '</textField></band></detail></jasperReport>')
++        for fix_id in ("add_nodata", "strip_arabic_italic", "declare_references", "order_by_groups", "lowercase_lang_hscd"):
++            with self.subTest(fix_id=fix_id):
++                once = studio.apply_fixes(broken, [fix_id], verify=False)["xml"]
++                twice = studio.apply_fixes(once, [fix_id], verify=False)["xml"]
++                self.assertEqual(twice, once)
++
++
++class Round4Section4RobustnessTests(unittest.TestCase):
++    @staticmethod
++    def _large_catalog():
++        columns = [
++            {"name": "SYNTHETIC_%06d" % index, "javaClass": "java.lang.Boolean"}
++            for index in range(120000)
++        ]
++        return {"tables": {"BIG_TABLE": {"columns": columns}}}
++
++    def test_catalog_index_matches_agreement_conflict_missing_and_absent_behavior(self):
++        catalog = {
++            "tables": {
++                "A": {"columns": [{"name": "AGREE", "javaClass": "java.lang.Long"}, {"name": "CONFLICT", "javaClass": "java.lang.Long"}, {"name": "MISSING", "javaClass": "java.lang.Boolean"}]},
++                "B": {"columns": [{"name": "AGREE", "javaClass": "java.lang.Long"}, {"name": "CONFLICT", "javaClass": "java.lang.String"}, {"name": "MISSING", "javaClass": ""}]},
++            }
++        }
++        with patch.object(studio, "load_builtin_catalog", return_value=catalog):
++            self.assertEqual(studio.guess_java_type("AGREE"), "java.lang.Long")
++            self.assertEqual(studio.guess_java_type("CONFLICT"), "java.lang.String")
++            self.assertEqual(studio.guess_java_type("MISSING"), "java.lang.String")
++            self.assertEqual(studio.guess_java_type("NOT_IN_CATALOG"), "java.lang.String")
++
++    def test_catalog_index_answers_100_calls_on_120k_columns_under_half_second(self):
++        catalog = self._large_catalog()
++        studio._DATABASE_COLUMN_TYPE_INDEX = None
++        studio._DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
++        with patch.object(studio, "load_builtin_catalog", return_value=catalog):
++            start = time.perf_counter()
++            answers = [studio.guess_java_type("SYNTHETIC_119999") for _ in range(100)]
++            elapsed = time.perf_counter() - start
++        self.assertEqual(answers, ["java.lang.Boolean"] * 100)
++        self.assertLess(elapsed, 0.5, "catalog lookup took %.3fs" % elapsed)
++
++    def test_ipv4_mapped_ipv6_is_normalized_for_loopback_detection(self):
++        self.assertTrue(studio.is_loopback_bind(_Round4FakeServer("::ffff:127.0.0.1")))
++        self.assertFalse(studio.is_loopback_bind(_Round4FakeServer("::ffff:192.168.1.5")))
++
++    def test_ui_runtime_refresh_contains_db_allowed_gate_and_explanation(self):
++        html = studio.WEB_UI_HTML
++        self.assertIn("const dbAllowed = Boolean(d.dbAllowed)", html)
++        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
++        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
++        self.assertIn("localhost-bound Studio", html)
++        self.assertIn("--allow-db-over-lan", html)
++
++
++class Round4Section5DefaultsTests(unittest.TestCase):
++    def test_no_personal_name_and_system_user_defaults(self):
++        root = Path(studio.__file__).parent
++        source_files = [Path(studio.__file__)] + list(root.glob("*.py"))
++        self.assertFalse(any("Yousef" in path.read_text(encoding="utf-8") for path in source_files))
++        self.assertIn("System User", studio.DEFAULT_CONFIG["printedByExpr"])
++        make_as = [p for p in studio.DEFAULT_CONFIG["parameters"] if p.get("name") == "make_as"]
++        self.assertTrue(make_as)
++        self.assertTrue(all(p.get("defaultValueExpression") == '"System User"' for p in make_as))
++
++    def test_row_num_currently_audits_without_a_declared_field(self):
++        xml = studio.build_jrxml(studio.DEFAULT_CONFIG)
++        audit = studio.audit_jrxml(xml)
++        self.assertTrue(audit["passed"])
++        self.assertIn("ROW_NUM", xml)
++        self.assertNotIn('<field name="ROW_NUM"', xml)
++
++    def test_orphan_comments_are_at_their_owning_definitions(self):
++        constants_text = Path(constants.__file__).read_text(encoding="utf-8")
++        compat_text = (Path(studio.__file__).parent / "hmis_jrxml_studio" / "jasper_compat.py").read_text(encoding="utf-8")
++        entry_text = Path(studio.__file__).read_text(encoding="utf-8")
++        self.assertLess(constants_text.index("Two em-spaces"), constants_text.index("PAIR_GAP"))
++        self.assertLess(compat_text.index("Version-target facts"), compat_text.index("JASPER_TARGETS"))
++        self.assertIn("hmis_jrxml_studio/constants.py", entry_text)
++
++
++class _Round4FakeServer:
++    def __init__(self, host):
++        self.server_address = (host, 8765)
++        self.server_port = 8765
++        self.jasper_home_override = ""
++        self.allow_db_over_lan = False
++
++
++class _Round4HandlerHarness(studio.StudioRequestHandler):
++    def __init__(self, path, server, payload=None):
++        self.server = server
++        self.path = path
++        self.status = None
++        self.headers_out = {}
++        self.wfile = io.BytesIO()
++        body = json.dumps(payload or {}).encode("utf-8")
++        self.rfile = io.BytesIO(body)
++        self.headers = {
++            "Content-Type": "application/json",
++            "Content-Length": str(len(body)),
++            "Host": str(server.server_address[0]),
++        }
++
++    def send_response(self, status):
++        self.status = status
++
++    def send_header(self, key, value):
++        self.headers_out[key] = value
++
++    def end_headers(self):
++        pass
++
++    def send_error(self, status, message=None):
++        self.status = status
++
++    def response_json(self):
++        return json.loads(self.wfile.getvalue().decode("utf-8"))
++
++
++class Round4Section6DocumentationTests(unittest.TestCase):
++    def test_every_cli_flag_is_mentioned_in_readme(self):
++        help_text = subprocess.check_output(
++            [sys.executable, str(Path(studio.__file__).resolve()), "--help"],
++            text=True,
++        )
++        flags = sorted(set(re.findall(r"--[a-z][a-z0-9-]*", help_text)))
++        readme = (Path(studio.__file__).parent / "README.md").read_text(encoding="utf-8")
++        for flag in flags:
++            with self.subTest(flag=flag):
++                self.assertIn(flag, readme)
++
++
++if __name__ == "__main__":
++    unittest.main(verbosity=2)
+diff --git a/tests/test_studio_v5_phase1.py b/tests/test_studio_v5_phase1.py
+index 22da84f..694f4eb 100644
+--- a/tests/test_studio_v5_phase1.py
++++ b/tests/test_studio_v5_phase1.py
+@@ -61,7 +61,7 @@ class StudioV5Phase1Tests(unittest.TestCase):
+             self.assertTrue(APP.audit_jrxml(result["xml"])["passed"], fix_id)
+ 
+     def test_force_dejavu_preserves_self_closing_tags(self):
+-        xml = '<jasperReport name="x"><style mode="Opaque" backcolor="#F1F5F9"/><detail><band height="1"><textField><textElement><font isItalic="true"/></textElement></textField></band></detail></jasperReport>'
++        xml = '<jasperReport name="x"><style mode="Opaque" backcolor="#F1F5F9" fontName="Arial"/><detail><band height="1"><textField><textElement><font fontName="Arial" isItalic="true"/></textElement></textField></band></detail></jasperReport>'
+         result = APP.apply_fixes(xml, ["force_dejavu"], verify=False)
+         APP.ET.fromstring(result["xml"])
+         self.assertIn('<style mode="Opaque" backcolor="#F1F5F9" fontName="DejaVu Sans"', result["xml"])
+diff --git a/tests/test_studio_v5_phase2_preview_db.py b/tests/test_studio_v5_phase2_preview_db.py
+index 931b94f..8678cb2 100644
+--- a/tests/test_studio_v5_phase2_preview_db.py
++++ b/tests/test_studio_v5_phase2_preview_db.py
+@@ -96,8 +96,12 @@ class Phase2PreviewDbTests(unittest.TestCase):
+         lines = kwargs["input"].splitlines()
+         self.assertEqual(lines[0], "sample-rows")
+         self.assertEqual(base64.b64decode(lines[4]).decode("utf-8"), "SELECT *\nFROM T WHERE ID=? AND D=?")
+-        ordered = json.loads(lines[7])
+-        self.assertEqual([x["value"] for x in ordered], ["7", "2026-01-01"])
++        ordered = [
++            (base64.b64decode(pair.split(":", 1)[0]).decode("utf-8"),
++             base64.b64decode(pair.split(":", 1)[1]).decode("utf-8"))
++            for pair in lines[7].split(",")
++        ]
++        self.assertEqual(ordered, [("java.lang.Long", "7"), ("java.util.Date", "2026-01-01")])
+ 
+     def test_query_validation_rejects_direct_substitution_writes_and_non_oracle_urls(self):
+         for sql in ("UPDATE T SET A=1", "DELETE FROM T", "SELECT $P!{raw} FROM T"):

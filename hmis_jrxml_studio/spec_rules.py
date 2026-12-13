@@ -18,4 +18,6 @@ BUILTIN_PARAMETER_NAMES = {
     "REPORT_MAX_COUNT", "REPORT_TEMPLATES", "IS_IGNORE_PAGINATION", "SORT_FIELDS", "FILTER",
 }
 
+# ROW_NUM remains a built-in exemption for compatibility; generated expressions
+# currently use V_GRP_ROW_NUM or REPORT_COUNT and do not declare $F{ROW_NUM}.
 BUILTIN_FIELD_NAMES = {"REPORT_COUNT", "PAGE_NUMBER", "COLUMN_NUMBER", "MASTER_CURRENT_PAGE", "ROW_NUM"}

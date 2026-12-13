@@ -2,6 +2,11 @@
 
 import copy
 
+# Version-target facts are deliberately conservative.  The 7.0.0 release notes
+# verify the 6.x/7.x JRXML format break; no JasperReports JAR is installed in
+# this sandbox, so exact minor-version element/attribute differences remain
+# explicitly marked as unverified rather than guessed.
+
 JASPER_TARGETS = {
     "auto": {
         "family": "auto", "label": "Current detected runtime", "verified": True,

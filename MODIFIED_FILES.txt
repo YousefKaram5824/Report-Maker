@@ -1,0 +1,14 @@
+CHANGELOG.md
+README.md
+golden/default_config.expected.jrxml
+golden/minimal_parsed.expected.jrxml
+hmis_jrxml_studio/constants.py
+hmis_jrxml_studio/jasper_compat.py
+hmis_jrxml_studio/java_helpers.py
+hmis_jrxml_studio/spec_rules.py
+hmis_jrxml_studio/web_ui.py
+hmis_jrxml_studio_5.py
+tests/test_studio_fix_round3.py
+tests/test_studio_fix_round4.py
+tests/test_studio_v5_phase1.py
+tests/test_studio_v5_phase2_preview_db.py

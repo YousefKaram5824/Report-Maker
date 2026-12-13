@@ -567,6 +567,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           </div>
         </div>
         <div id="dbTools" class="panel" style="margin-top:14px;display:none;"><div class="panel-title">Oracle / JDBC tools</div><div class="muted">An allowlisted JDBC driver was detected. Database introspection endpoints are available.</div></div>
+        <div id="dbToolsBlockedNote" class="muted" style="margin-top:8px;display:none;">Database tools need a localhost-bound Studio, or start with <code>--allow-db-over-lan</code> to enable them over the LAN.</div>
       </div>
 
       <div id="tab-xml" class="tab-content">
@@ -795,8 +796,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           p.textContent = d.available ? `Runtime ready (${(d.jars || []).length} JARs)` : (d.javac ? "javac found (0 JARs)" : "Runtime partial");
           p.style.background = d.available ? "#059669" : "#D97706";
         }
+        const hasJdbcDriver = (d.jdbcJars || []).length > 0;
+        const dbAllowed = Boolean(d.dbAllowed);
         const db = document.getElementById("dbTools");
-        if (db) db.style.display = (d.jdbcJars || []).length ? "block" : "none";
+        if (db) db.style.display = hasJdbcDriver && dbAllowed ? "block" : "none";
+        const dbBlockedNote = document.getElementById("dbToolsBlockedNote");
+        if (dbBlockedNote) dbBlockedNote.style.display = hasJdbcDriver && !dbAllowed ? "block" : "none";
       } catch (e) {}
     }
 

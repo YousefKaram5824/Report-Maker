@@ -25,6 +25,7 @@ EN_EXPR = '"L".equalsIgnoreCase($P{lang})'
 
 AR_EXPR = '!"L".equalsIgnoreCase($P{lang})'
 
+# Two em-spaces (U+2003) + one en-space (U+2002) ≈ 20 pt at 8.5 pt
 PAIR_GAP = "\u2003\u2003\u2002"
 
 DATE_SUFFIX_TOKENS = frozenset({"DT", "DATE", "TIME", "TIMESTAMP", "DOB", "DATETIME"})
