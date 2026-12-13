@@ -1293,6 +1293,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       });
       const data = await res.json();
       if (data.error) { if (status) status.textContent = data.error; showToast(data.error, "error"); return; }
+      if (data.generationNote) showToast(data.generationNote, "warning");
       currentConfig = data.config;
       hasActiveReport = true;
       loadedReports.push({

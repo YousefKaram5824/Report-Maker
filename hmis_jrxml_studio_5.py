@@ -1182,6 +1182,16 @@ def retrieve_report_context(request_text: str, config: dict = None, schema_rows:
         matches = [{**rec, "score": 0} for _, rec in ranked[:24]]
     return matches
 
+
+def _is_doctor_income_by_department_request(request_text: str) -> bool:
+    """Recognize the bundled starter-report use case when no schema is loaded."""
+    tokens = _rag_tokens(request_text)
+    doctor_terms = {"doctor", "physician", "provider"}
+    department_terms = {"department", "dept", "clinic", "unit"}
+    income_terms = {"income", "incomes", "revenue", "revenues", "earning", "earnings", "amount", "amounts"}
+    return bool(tokens & doctor_terms and tokens & department_terms and tokens & income_terms)
+
+
 def rag_generate_report(request_text: str, config: dict = None, schema_rows: list = None) -> dict:
     """Create a new report config from a natural-language request and retrieved context."""
     if not (request_text or "").strip():
@@ -1192,6 +1202,26 @@ def rag_generate_report(request_text: str, config: dict = None, schema_rows: lis
         base.update(copy.deepcopy(config))
     context = retrieve_report_context(request_text, base, schema_rows)
     if not context:
+        if _is_doctor_income_by_department_request(request_text):
+            # This bundled HMIS example already defines a complete query,
+            # department filter, bilingual labels, and doctor/department groups.
+            # Reuse it intact rather than inventing schema identifiers.
+            base = copy.deepcopy(DEFAULT_CONFIG)
+            base["reportName"] = "doctor_income_by_department_j"
+            base["titleEn"] = "Doctor Income by Department"
+            base["titleAr"] = "دخل الأطباء حسب القسم"
+            context = retrieve_report_context(request_text, base, schema_rows)
+            jrxml = build_jrxml(base)
+            return {
+                "config": base,
+                "retrieved": context,
+                "jrxml": jrxml,
+                "audit": audit_jrxml(jrxml),
+                "generationNote": (
+                    "Used the bundled HMIS doctor-revenue starter template. "
+                    "Verify its HMIS table/column names and income definitions against your database."
+                ),
+            }
         raise ValueError("No matching fields were found. Load a JRXML report, SQL query, or schema export first.")
     selected_names = {x["name"].upper() for x in context[:12]}
     for item in context:
@@ -3611,7 +3641,14 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 )
             else:
                 self.send_error(404, "Not Found")
-        except (KeyError, TypeError, ValueError, ET.ParseError):
+        except ValueError as exc:
+            if path == "/api/rag-generate":
+                LOGGER.info("Report generation request rejected: %s", exc)
+                self._send_json({"error": str(exc)}, 400)
+                return
+            LOGGER.exception("Invalid request")
+            self._send_json({"error": "Invalid request"}, 400)
+        except (KeyError, TypeError, ET.ParseError):
             LOGGER.exception("Invalid request")
             self._send_json({"error": "Invalid request"}, 400)
         except Exception:

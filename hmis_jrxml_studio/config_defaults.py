@@ -34,7 +34,7 @@ DEFAULT_CONFIG = {
     "logoPath": r"C:\HMIS_ORA\IMAGE\QRLOGO.png",
     "showLogo": True,
     "showPrintedBy": True,
-    "printedByExpr": '$P{make_as} != null ? $P{make_as} : "Yousef Karam"',
+    "printedByExpr": '$P{make_as} != null ? $P{make_as} : "System User"',
     "hospitalEnField": "HSHSNL",
     "hospitalArField": "HSHSNA",
     "sortedByEn": "Department > Doctor > Visit Date",
@@ -59,7 +59,7 @@ DEFAULT_CONFIG = {
     ),
     "parameters": [
         {"name": "hscd", "class": "java.lang.String", "defaultValueExpression": '"01"'},
-        {"name": "lang", "class": "java.lang.String", "defaultValueExpression": '"L"'},
+        {"name": "make_as", "class": "java.lang.String", "defaultValueExpression": '"System User"'},
         {
             "name": "from_date",
             "class": "java.util.Date",
@@ -74,7 +74,7 @@ DEFAULT_CONFIG = {
         {
             "name": "make_as",
             "class": "java.lang.String",
-            "defaultValueExpression": '"Yousef Karam"',
+            "defaultValueExpression": '"System User"',
         },
     ],
     "fields": [
