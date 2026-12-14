@@ -1,4 +1,5 @@
 """Arabic glossary persistence and conservative label translation."""
+
 import csv
 import io
 import json
@@ -41,13 +42,21 @@ class GlossaryStore:
             if not en or not ar or key in seen:
                 continue
             seen.add(key)
-            clean.append({"en": en[:200], "ar": ar[:200], "source": "catalog" if term.get("source") == "catalog" else "user"})
+            clean.append(
+                {
+                    "en": en[:200],
+                    "ar": ar[:200],
+                    "source": "catalog" if term.get("source") == "catalog" else "user",
+                }
+            )
         self.root.mkdir(parents=True, exist_ok=True)
         payload = {"terms": clean}
         with self._lock:
             temp = self.path.with_name(self.path.name + ".tmp")
             try:
-                temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                temp.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
                 temp.replace(self.path)
             finally:
                 if temp.exists():
@@ -58,10 +67,16 @@ class GlossaryStore:
         current = self.get()["terms"]
         index = {x["en"].casefold(): x for x in current}
         for row in rows:
-            en = str(row.get("COLUMN_COMMENTS") or row.get("TABLE_COMMENTS") or "").strip()
-            ar = str(row.get("ARABIC_COMMENT") or row.get("COLUMN_COMMENTS_AR") or "").strip()
+            en = str(
+                row.get("COLUMN_COMMENTS") or row.get("TABLE_COMMENTS") or ""
+            ).strip()
+            ar = str(
+                row.get("ARABIC_COMMENT") or row.get("COLUMN_COMMENTS_AR") or ""
+            ).strip()
             if en and ar:
-                index.setdefault(en.casefold(), {"en": en, "ar": ar, "source": "catalog"})
+                index.setdefault(
+                    en.casefold(), {"en": en, "ar": ar, "source": "catalog"}
+                )
         return self.save(list(index.values()))
 
 
@@ -70,7 +85,11 @@ def resolve_term(text, terms):
     value = str(text or "")
     if not value or ARABIC_RE.search(value):
         return value
-    index = {str(t.get("en", "")).casefold(): str(t.get("ar", "")) for t in terms if t.get("en") and t.get("ar")}
+    index = {
+        str(t.get("en", "")).casefold(): str(t.get("ar", ""))
+        for t in terms
+        if t.get("en") and t.get("ar")
+    }
     exact = index.get(value.casefold())
     if exact:
         return exact
@@ -97,7 +116,9 @@ def translate_config(config, terms):
             if en and (not ar or ar == en):
                 item[ar_key] = resolve_term(en, terms)
     for item in result.get("kpis", []):
-        en, ar = item.get("kpiLabelEn", item.get("labelEn", "")), item.get("kpiLabelAr", "")
+        en, ar = item.get("kpiLabelEn", item.get("labelEn", "")), item.get(
+            "kpiLabelAr", ""
+        )
         if en and (not ar or ar == en):
             item["kpiLabelAr"] = resolve_term(en, terms)
     for item in result.get("filters", []):
@@ -109,12 +130,24 @@ def translate_config(config, terms):
 
 def untranslated_labels(config):
     labels = []
-    for section, keys in (("columns", ("headerAr",)), ("groups", ("labelAr", "countNounAr")), ("filters", ("labelAr",)), ("kpis", ("kpiLabelAr",))):
+    for section, keys in (
+        ("columns", ("headerAr",)),
+        ("groups", ("labelAr", "countNounAr")),
+        ("filters", ("labelAr",)),
+        ("kpis", ("kpiLabelAr",)),
+    ):
         for item in config.get(section, []):
             for key in keys:
                 value = str(item.get(key, ""))
                 if value and not ARABIC_RE.search(value):
-                    labels.append({"section": section, "label": value, "code": "AR_LABEL_NOT_TRANSLATED", "severity": "warning"})
+                    labels.append(
+                        {
+                            "section": section,
+                            "label": value,
+                            "code": "AR_LABEL_NOT_TRANSLATED",
+                            "severity": "warning",
+                        }
+                    )
     return labels
 
 

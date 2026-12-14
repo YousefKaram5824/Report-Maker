@@ -1,0 +1,17 @@
+[
+  {"request":"doctor income by department", "expected_tables": ["DOCTOR_INCOME"], "expected_columns": ["DOCTOR_INCOME.DR_NAME", "DOCTOR_INCOME.DEPARTMENT_NAME", "DOCTOR_INCOME.NET_AMOUNT"]},
+  {"request":"دخل الأطباء حسب القسم", "expected_tables": ["DOCTOR_INCOME"], "expected_columns": ["DOCTOR_INCOME.DR_NAME", "DOCTOR_INCOME.DEPARTMENT_NAME", "DOCTOR_INCOME.NET_AMOUNT"]},
+  {"request":"patient visits by hospital", "expected_tables": ["PATIENT_VISITS"], "expected_columns": ["PATIENT_VISITS.PATIENT_ID", "PATIENT_VISITS.HOSPITAL_NAME", "PATIENT_VISITS.VISIT_DATE"]},
+  {"request":"زيارات المرضى حسب المستشفى", "expected_tables": ["PATIENT_VISITS"], "expected_columns": ["PATIENT_VISITS.PATIENT_ID", "PATIENT_VISITS.HOSPITAL_NAME", "PATIENT_VISITS.VISIT_DATE"]},
+  {"request":"total revenue by month", "expected_tables": ["REVENUE"], "expected_columns": ["REVENUE.REVENUE_DATE", "REVENUE.NET_AMOUNT"]},
+  {"request":"إجمالي الإيرادات حسب الشهر", "expected_tables": ["REVENUE"], "expected_columns": ["REVENUE.REVENUE_DATE", "REVENUE.NET_AMOUNT"]},
+  {"request":"appointments by clinic and date", "expected_tables": ["APPOINTMENTS"], "expected_columns": ["APPOINTMENTS.CLINIC_NAME", "APPOINTMENTS.APPOINTMENT_DATE"]},
+  {"request":"المواعيد حسب العيادة والتاريخ", "expected_tables": ["APPOINTMENTS"], "expected_columns": ["APPOINTMENTS.CLINIC_NAME", "APPOINTMENTS.APPOINTMENT_DATE"]},
+  {"request":"count of visits by doctor", "expected_tables": ["PATIENT_VISITS"], "expected_columns": ["PATIENT_VISITS.DR_NAME", "PATIENT_VISITS.VISIT_ID"]},
+  {"request":"عدد الزيارات حسب الطبيب", "expected_tables": ["PATIENT_VISITS"], "expected_columns": ["PATIENT_VISITS.DR_NAME", "PATIENT_VISITS.VISIT_ID"]},
+  {"request":"average charge by service", "expected_tables": ["SERVICE_CHARGES"], "expected_columns": ["SERVICE_CHARGES.SERVICE_NAME", "SERVICE_CHARGES.CHARGE_AMOUNT"]},
+  {"request":"متوسط الرسوم حسب الخدمة", "expected_tables": ["SERVICE_CHARGES"], "expected_columns": ["SERVICE_CHARGES.SERVICE_NAME", "SERVICE_CHARGES.CHARGE_AMOUNT"]},
+  {"request":"future appointments", "expected_tables": ["APPOINTMENTS"], "expected_columns": ["APPOINTMENTS.APPOINTMENT_DATE", "APPOINTMENTS.PATIENT_ID"]},
+  {"request":"المواعيد القادمة", "expected_tables": ["APPOINTMENTS"], "expected_columns": ["APPOINTMENTS.APPOINTMENT_DATE", "APPOINTMENTS.PATIENT_ID"]},
+  {"request":"clinic statistics summary", "expected_tables": ["CLINIC_STATISTICS"], "expected_columns": ["CLINIC_STATISTICS.CLINIC_NAME", "CLINIC_STATISTICS.TOTAL_VISITS"]}
+]

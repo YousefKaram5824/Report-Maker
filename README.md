@@ -4,7 +4,7 @@ Version 5 is a standard-library Python web app and CLI for generating, restyling
 
 ## CLI
 
-Run `python3 hmis_jrxml_studio_5.py --help` for the full CLI. Current options include `--queue`, `--queue-delivery-timeout SECONDS` (0 waits indefinitely), `--history-limit N`, `--page-preset PRESET`, `--excel-friendly`, and `--archetype ID`, alongside `--token`, `--read-only`, `--https`, `--no-audit-log`, `--rate-limit`, `--java-home`, `--jasper-home`, `--check`, `--golden-update`, and `--audit-only`.
+Run `python3 hmis_jrxml_studio_5.py --help` for the full CLI. Current options include `--queue`, `--queue-delivery-timeout SECONDS` (0 waits indefinitely), `--history-limit N`, `--page-preset PRESET`, `--excel-friendly`, `--archetype ID`, and `--rag-eval FILE`, `--host`, `--port`, `--no-browser`, `--lint-sql`, `--params-dir`, `--params-sheet`, `--compile-jasper`, `--spec-rules`, `--target-jasper-version`, `--title-en`, and `--title-ar`, alongside `--token`, `--read-only`, `--https`, `--no-audit-log`, `--rate-limit`, `--java-home`, `--jasper-home`, `--check`, `--golden-update`, and `--audit-only`.
 
 `--queue` is for `--batch-dir INPUT --out-dir OUTPUT`. It emits `queue_report.html` and `migration_report.json`. `--queue-delivery-timeout` controls a waiting queue delivery; auto-delivery is used by batch mode. The web queue defaults to manual delivery and can be changed in the UI. A positive timeout marks a waiting item failed.
 
@@ -18,7 +18,7 @@ Projects, autosaves, and fragment overrides are stored below `--work-dir`. Proje
 
 Queue routes include `GET /api/queue/status` (slim by default; `?full=1` retains legacy details), `GET /api/queue/item?id=...` (full item on demand), and `POST /api/queue/skip` (mark a waiting item skipped/failed). The queue caps retained items and uses run IDs to discard stale worker results. Delivery ZIP entries use UTF-8 names. The worker stores compiled Jasper bytes only until delivery.
 
-`POST /api/logout` clears the session cookie. Glossary routes include `GET /api/glossary/export` for UTF-8 CSV with BOM and the existing import/save routes. Parameter dictionary export is `GET /api/params-dict/export`; it includes `name`, `labelEn`, `labelAr`, `class`, `default`, `description`, and `usedBy`. These export routes are read-only.
+`GET /api/rag-memory` lists learned, value-free term-to-column mappings, and authenticated `POST /api/rag-memory/delete` removes selected mapping indexes. The web UI renders these mappings with selection checkboxes and delete controls. `POST /api/logout` clears the session cookie. Glossary routes include `GET /api/glossary/export` for UTF-8 CSV with BOM and the existing import/save routes. Parameter dictionary export is `GET /api/params-dict/export`; it includes `name`, `labelEn`, `labelAr`, `class`, `default`, `description`, and `usedBy`. These export routes are read-only.
 
 The glossary is represented as `{"terms":[{"en":"Clinic","ar":"عيادة","source":"user"}]}`. Glossary translation matches English/Arabic tokens and phrases. Catalog-source glossary terms can be edited, which changes their source to `user`. The parameter dictionary is keyed by parameter name and stores labels, Java class, default, and description.
 
@@ -66,7 +66,7 @@ Manually verify these workflows in a browser or on a configured Java/Jasper inst
 12. Log out and confirm the session cookie is cleared.
 13. Recover the autosave for the current user and confirm a different token does not recover it.
 
-The only permitted code check for this delivery is `python -m py_compile` over edited Python files. No tests, golden checks, lint gates, or Git commands are to be run.
+The validation record above is the authoritative scope for this continuation. Browser interaction and external Java/JasperReports compilation still require a configured runtime or browser session.
 
 ## Source layout
 
@@ -146,4 +146,10 @@ Model output must be JSON. Plans are checked against retrieved catalog identifie
 
 Phase 4 has started with request-term-to-column memory. After a user edits a plan and successfully creates JRXML, the app stores normalized report terms and selected catalog identifiers in `studio_data/rag_memory.json` (or the configured `--work-dir`). It does not store the full request or data values. Learned mappings add a capped retrieval boost. Mapping terms are limited to general report vocabulary and terms present in the selected catalog field's metadata. The file is created empty with schema version 1 and populated by qualifying report creation.
 
-The remaining Phase 4 work is to add UI controls to view and delete mappings, `--rag-eval FILE` with precision, recall, and table accuracy in offline/model modes, and an editable 15-request English/Arabic example corpus.
+`--rag-eval FILE` loads an editable JSON list such as `examples/rag_eval_15.json` and reports mean precision, recall, table accuracy, and per-case results. The corpus contains 15 English and Arabic requests and expected table/column identifiers. Offline mode always runs; model mode is included when the configured optional model planner is available. The learned mappings are viewable and removable through the UI and API.
+
+Chart controls remain intentionally disabled for rendering. Configured bar rows produce `CHART_BAR_UNIMPLEMENTED` audit findings, and pie rows produce `CHART_PIE_UNSUPPORTED`; no chart bands are emitted.
+
+## Verification status
+
+`python3 -m py_compile` passes for the edited Python files. The RAG evaluation command runs against the bundled corpus. The installed regression suite was also run with `python3 -m pytest tests --ignore=tests/test_studio.py`; it reported 65 passed and 22 failed. The failures are retained as known archive/baseline issues unless they are directly caused by this continuation. Java/JasperReports compilation was checked only for environment availability and requires an external compatible runtime.

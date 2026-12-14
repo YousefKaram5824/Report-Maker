@@ -1,6 +1,9 @@
 """Shared offline planning pipeline used by plan-only and generation routes."""
+
 import copy
 import re
+from collections.abc import Mapping
+from typing import Any
 
 from .edit import apply_followup_edit, merge_edited_plan
 from .index import build_catalog_index
@@ -12,58 +15,103 @@ from .llm import request_report_plan, semantic_scores, validate_plan_identifiers
 from .memory import mapping_boosts
 
 
+def _mapping_get(value: object, key: str, default: Any = "") -> Any:
+    """Read a mapping value while accepting malformed/optional catalog entries."""
+    return value.get(key, default) if isinstance(value, Mapping) else default
+
+
 def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     text = str(sql or "").strip()
     if not text:
         return None, "Edited SQL is empty."
     clean = strip_sql(text)
-    if not re.match(r"^\s*SELECT\b", clean, re.I) or re.search(r"\b(INSERT|UPDATE|DELETE|MERGE|ALTER|DROP|CREATE|TRUNCATE|BEGIN|EXEC|CALL|GRANT|COMMIT|ROLLBACK|DECLARE|INTO|LOCK)\b|\bFOR\s+UPDATE\b", clean, re.I):
+    if not re.match(r"^\s*SELECT\b", clean, re.I) or re.search(
+        r"\b(INSERT|UPDATE|DELETE|MERGE|ALTER|DROP|CREATE|TRUNCATE|BEGIN|EXEC|CALL|GRANT|COMMIT|ROLLBACK|DECLARE|INTO|LOCK)\b|\bFOR\s+UPDATE\b",
+        clean,
+        re.I,
+    ):
         return None, "Edited SQL must be one SELECT statement."
     if re.search(r"--|/\*|\*/|\$P!\{", text):
-        return None, "Edited SQL cannot contain comments or direct parameter substitution."
+        return (
+            None,
+            "Edited SQL cannot contain comments or direct parameter substitution.",
+        )
     no_tail = text[:-1].rstrip() if text.endswith(";") else text
     if ";" in no_tail:
         return None, "Edited SQL must contain only one statement."
     parsed = parse_sql(text)
-    actual = [str(x.get("name", "")).upper() for x in parsed.get("fields", [])]
-    expected = [str(x.get("field", "")).upper() for x in draft.get("fields", [])]
+    actual = [str(_mapping_get(x, "name")).upper() for x in parsed.get("fields", [])]
+    expected = [str(_mapping_get(x, "field")).upper() for x in draft.get("fields", [])]
     if not actual or actual != expected:
-        return None, "Edited SQL SELECT fields must match the report plan in name and order."
+        return (
+            None,
+            "Edited SQL SELECT fields must match the report plan in name and order.",
+        )
     if not re.search(r"\bFROM\b", clean, re.I):
         return None, "Edited SQL needs a FROM clause."
     allowed_parameters = {"lang", "hscd"}
     for item in plan.get("filters", []):
         for key in ("parameter", "parameter_to"):
-            value = str(item.get(key, "")).strip().lower()
+            value = str(_mapping_get(item, key)).strip().lower()
             if value:
                 allowed_parameters.add(value)
-    referenced_parameters = {x.strip().lower() for x in re.findall(r"\$P\{([^}]+)\}", text)}
+    referenced_parameters = {
+        x.strip().lower() for x in re.findall(r"\$P\{([^}]+)\}", text)
+    }
     if not referenced_parameters.issubset(allowed_parameters):
-        return None, "Edited SQL refers to a parameter that is not declared by the report plan."
+        return (
+            None,
+            "Edited SQL refers to a parameter that is not declared by the report plan.",
+        )
     aliases = {}
-    for table, alias in re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?", clean, re.I):
+    for table, alias in re.findall(
+        r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?",
+        clean,
+        re.I,
+    ):
         name = table.split(".")[-1].upper()
         aliases[(alias or name).upper()] = name
         if name not in set(draft.get("tables", [])):
             return None, "Edited SQL refers to a table outside the approved plan."
     planned = set(draft.get("tables", []))
     for table in planned:
-        has_tenant = any(x.get("table") == table and x.get("column") == "HSCD" for x in records)
+        has_tenant = any(
+            _mapping_get(x, "table") == table and _mapping_get(x, "column") == "HSCD"
+            for x in records
+        )
         if has_tenant:
             alias = next((a for a, t in aliases.items() if t == table), table)
             tenant = r"\b%s\s*\.\s*HSCD\s*=\s*\$P\{hscd\}" % re.escape(alias)
-            if not re.search(tenant, text, re.I) and not re.search(r"\bHSCD\s*=\s*\$P\{hscd\}", text, re.I):
-                return None, "Edited SQL must retain the $P{hscd} tenant filter for %s." % table
+            if not re.search(tenant, text, re.I) and not re.search(
+                r"\bHSCD\s*=\s*\$P\{hscd\}", text, re.I
+            ):
+                return (
+                    None,
+                    "Edited SQL must retain the $P{hscd} tenant filter for %s." % table,
+                )
     findings = lint(text, plan.get("groups"), draft.get("fields"), []) if lint else []
-    if any(x.get("severity") == "error" for x in findings):
+    if any(_mapping_get(x, "severity") == "error" for x in findings):
         return None, "Edited SQL has lint errors and was not applied."
     return text, ""
 
 
-def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=None,
-                      empty_config=None, edited_plan=None, edited_sql=None,
-                      edit_request="", fallback_match=False, fallback_config=None,
-                      lint=None, parse_sql=None, strip_sql=None, llm_settings=None, rag_memory=None):
+def prepare_rag_state(
+    request,
+    config=None,
+    schema_rows=None,
+    glossary_terms=None,
+    empty_config=None,
+    edited_plan=None,
+    edited_sql=None,
+    edit_request="",
+    fallback_match=False,
+    fallback_config=None,
+    lint=None,
+    parse_sql=None,
+    strip_sql=None,
+    llm_settings=None,
+    rag_memory=None,
+):
     """Build a catalog-grounded plan without writing files or creating JRXML."""
     request = str(request or "").strip()
     if not request:
@@ -77,18 +125,30 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     terms = glossary_terms or []
     synonyms = load_synonyms(glossary_terms=terms)
     boosts = mapping_boosts(request, rag_memory or [])
-    retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts)
+    retrieved = retrieve_catalog(
+        request, records, synonyms, terms, memory_boosts=boosts
+    )
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
     model_note = ""
     settings = llm_settings or {}
     if settings.get("embed_model"):
         try:
-            scores = semantic_scores(request, retrieved, settings.get("url"), settings["embed_model"], settings.get("cache_path", "studio_data/rag_embeddings.json"), settings.get("allow_remote", False), records)
+            scores = semantic_scores(
+                request,
+                retrieved,
+                settings.get("url"),
+                settings["embed_model"],
+                settings.get("cache_path", "studio_data/rag_embeddings.json"),
+                settings.get("allow_remote", False),
+                records,
+            )
             for item in retrieved:
                 semantic = scores.get((item.get("table"), item.get("column")), 0.0)
                 item["bm25_score"] = item.get("score", 0.0)
                 item["semantic_score"] = round(semantic, 4)
-                item["score"] = round(0.7 * float(item.get("score", 0.0)) + 0.3 * max(0.0, semantic), 4)
+                item["score"] = round(
+                    0.7 * float(item.get("score", 0.0)) + 0.3 * max(0.0, semantic), 4
+                )
                 item["selected"] = item["score"] >= 0.12
                 item["suggestionOnly"] = not item["selected"]
             plan = build_report_plan(request, retrieved, terms, records, synonyms)
@@ -96,67 +156,176 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
             model_note = "Optional semantic ranking failed; continuing with offline BM25 ranking."
     if settings.get("model"):
         try:
-            model_plan = request_report_plan(request, retrieved, settings.get("url"), settings["model"], settings.get("allow_remote", False))
+            model_plan = request_report_plan(
+                request,
+                retrieved,
+                settings.get("url"),
+                settings["model"],
+                settings.get("allow_remote", False),
+            )
             validate_plan_identifiers(model_plan, retrieved)
             plan = model_plan
-            plan.setdefault("warnings", []).append("Model-assisted plan; review all selections and SQL before use.")
+            plan.setdefault("warnings", []).append(
+                "Model-assisted plan; review all selections and SQL before use."
+            )
         except Exception:
-            model_note = (model_note + " " if model_note else "") + "Optional language-model planning failed validation or was unavailable; the offline planner was used."
+            model_note = (
+                (model_note + " " if model_note else "")
+                + "Optional language-model planning failed validation or was unavailable; the offline planner was used."
+            )
     changes = []
     sql_edit_error = ""
     if isinstance(edited_plan, dict) and edited_plan.get("fallback_template"):
         plan = copy.deepcopy(edited_plan)
         edited_plan = None
-        if edited_sql is not None and str(edited_sql).strip() != str(plan.get("sql", "")).strip():
+        if (
+            edited_sql is not None
+            and str(edited_sql).strip() != str(plan.get("sql", "")).strip()
+        ):
             sql_edit_error = "The bundled starter-template SQL is fixed. Load a schema export to create a catalog-backed editable SQL draft."
     elif isinstance(edited_plan, dict):
         if edit_request:
-            edited_plan, changes = apply_followup_edit(edited_plan, edit_request, records, synonyms)
+            edited_plan, changes = apply_followup_edit(
+                edited_plan, edit_request, records, synonyms
+            )
         plan = merge_edited_plan(plan, edited_plan, records)
-    selected = [x for x in retrieved if x.get("selected") and not x.get("suggestionOnly")]
+    selected = [
+        x for x in retrieved if x.get("selected") and not x.get("suggestionOnly")
+    ]
     chosen = any(plan.get(key) for key in ("columns", "groups", "measures"))
-    fallback = bool((plan.get("fallback_template") or not selected and not edited_plan) and fallback_match and fallback_config and not sql_edit_error)
+    fallback = bool(
+        (plan.get("fallback_template") or not selected and not edited_plan)
+        and fallback_match
+        and fallback_config
+        and not sql_edit_error
+    )
     if fallback:
         fallback_config = copy.deepcopy(fallback_config)
         plan["fallback_template"] = True
         plan["title_en"] = fallback_config.get("titleEn", "Doctor Income by Department")
         plan["title_ar"] = fallback_config.get("titleAr", "دخل الأطباء حسب القسم")
         plan["sql"] = fallback_config.get("queryString", "")
-        plan["columns"] = [{"table": "BUNDLED_TEMPLATE", "column": x.get("field", ""), "field": x.get("field", ""), "header_en": x.get("headerEn", ""), "header_ar": x.get("headerAr", ""), "reason": "bundled starter-template field", "score": 1.0} for x in fallback_config.get("columns", [])]
-        plan["warnings"].append("Using the bundled doctor-income-by-department template. Check its SQL against your database.")
+        plan["columns"] = [
+            {
+                "table": "BUNDLED_TEMPLATE",
+                "column": x.get("field", ""),
+                "field": x.get("field", ""),
+                "header_en": x.get("headerEn", ""),
+                "header_ar": x.get("headerAr", ""),
+                "reason": "bundled starter-template field",
+                "score": 1.0,
+            }
+            for x in fallback_config.get("columns", [])
+        ]
+        plan["warnings"].append(
+            "Using the bundled doctor-income-by-department template. Check its SQL against your database."
+        )
         note = "Used the bundled HMIS doctor-revenue starter template. Verify its table/column names and income definitions against your database."
         if model_note:
             note += " " + model_note
-        return {"base": base, "records": records, "retrieved": retrieved, "plan": plan, "sql_draft": {"sql": plan["sql"], "tables": [], "aliases": {}, "fields": [], "confidence": "Bundled starter template; verify against the target schema.", "joinNotes": [], "findings": []}, "fallback": True, "fallback_config": fallback_config, "has_schema": bool(rows), "lint_findings": [], "changes": changes, "generation_note": note}
+        return {
+            "base": base,
+            "records": records,
+            "retrieved": retrieved,
+            "plan": plan,
+            "sql_draft": {
+                "sql": plan["sql"],
+                "tables": [],
+                "aliases": {},
+                "fields": [],
+                "confidence": "Bundled starter template; verify against the target schema.",
+                "joinNotes": [],
+                "findings": [],
+            },
+            "fallback": True,
+            "fallback_config": fallback_config,
+            "has_schema": bool(rows),
+            "lint_findings": [],
+            "changes": changes,
+            "generation_note": note,
+        }
     if not chosen:
         plan["sql"] = ""
-        plan["suggestions"] = [{"table": x.get("table"), "column": x.get("column"), "score": x.get("score", 0), "reason": x.get("reasons", [])} for x in retrieved[:5]]
-        plan["warnings"].append("No relevant fields passed the minimum relevance threshold; no report columns were selected.")
+        plan["suggestions"] = [
+            {
+                "table": x.get("table"),
+                "column": x.get("column"),
+                "score": x.get("score", 0),
+                "reason": x.get("reasons", []),
+            }
+            for x in retrieved[:5]
+        ]
+        plan["warnings"].append(
+            "No relevant fields passed the minimum relevance threshold; no report columns were selected."
+        )
         note = "No relevant fields passed the minimum relevance threshold; no report columns were selected."
         if sql_edit_error:
             note = sql_edit_error
         if model_note:
             note += " " + model_note
-        return {"base": base, "records": records, "retrieved": retrieved, "plan": plan, "sql_draft": {"sql": "", "tables": [], "aliases": {}, "fields": [], "confidence": note, "joinNotes": [], "findings": []}, "fallback": False, "fallback_config": None, "has_schema": bool(rows or base.get("fields")), "lint_findings": [], "changes": changes, "generation_note": note, "sql_edit_error": sql_edit_error}
+        return {
+            "base": base,
+            "records": records,
+            "retrieved": retrieved,
+            "plan": plan,
+            "sql_draft": {
+                "sql": "",
+                "tables": [],
+                "aliases": {},
+                "fields": [],
+                "confidence": note,
+                "joinNotes": [],
+                "findings": [],
+            },
+            "fallback": False,
+            "fallback_config": None,
+            "has_schema": bool(rows or base.get("fields")),
+            "lint_findings": [],
+            "changes": changes,
+            "generation_note": note,
+            "sql_edit_error": sql_edit_error,
+        }
     draft = draft_sql_for_plan(plan, rows, lint)
     plan["sql"] = draft.get("sql", "")
     plan["tables"] = list(draft.get("tables", []))
     plan["joins"] = list(draft.get("joinNotes", []))
-    plan["warnings"].extend(x for x in draft.get("joinNotes", []) if x not in plan["warnings"])
-    plan["warnings"].extend(x.get("message", "") for x in draft.get("findings", []) if x.get("severity") == "warning")
+    plan["warnings"].extend(
+        x for x in draft.get("joinNotes", []) if x not in plan["warnings"]
+    )
+    plan["warnings"].extend(
+        x.get("message", "")
+        for x in draft.get("findings", [])
+        if x.get("severity") == "warning"
+    )
     if not plan["sql"] or not draft.get("fields"):
-        plan["suggestions"] = [{"table": x.get("table"), "column": x.get("column"), "score": x.get("score", 0), "reason": x.get("reasons", [])} for x in selected[:5]]
+        plan["suggestions"] = [
+            {
+                "table": x.get("table"),
+                "column": x.get("column"),
+                "score": x.get("score", 0),
+                "reason": x.get("reasons", []),
+            }
+            for x in selected[:5]
+        ]
         plan["unresolved_terms"].append("catalog table lineage")
-        plan["warnings"].append("The available fields do not provide enough catalog table lineage to draft new SQL. Load a schema export with TABLE_NAME and COLUMN_NAME metadata.")
+        plan["warnings"].append(
+            "The available fields do not provide enough catalog table lineage to draft new SQL. Load a schema export with TABLE_NAME and COLUMN_NAME metadata."
+        )
     elif edited_sql is not None:
-        accepted, reason = _validate_edited_sql(edited_sql, draft, plan, records, parse_sql, strip_sql, lint)
+        accepted, reason = _validate_edited_sql(
+            edited_sql, draft, plan, records, parse_sql, strip_sql, lint
+        )
         if accepted:
             draft["sql"] = accepted
             plan["sql"] = accepted
         elif reason:
             sql_edit_error = reason
             plan["warnings"].append(reason)
-    findings = lint(plan.get("sql", ""), plan.get("groups"), draft.get("fields"), []) if lint and plan.get("sql") else []
+    findings = (
+        lint(plan.get("sql", ""), plan.get("groups"), draft.get("fields"), [])
+        if lint and plan.get("sql")
+        else []
+    )
     generation_note = draft.get("confidence", "Review the SQL before use.")
     if model_note:
         generation_note += " " + model_note
@@ -164,4 +333,17 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
         generation_note += " " + " ".join(dict.fromkeys(plan["warnings"]))
     if sql_edit_error:
         generation_note = sql_edit_error + " The edited SQL was not applied."
-    return {"base": base, "records": records, "retrieved": retrieved, "plan": plan, "sql_draft": draft, "fallback": False, "fallback_config": None, "has_schema": bool(rows or base.get("fields")), "lint_findings": findings, "changes": changes, "generation_note": generation_note, "sql_edit_error": sql_edit_error}
+    return {
+        "base": base,
+        "records": records,
+        "retrieved": retrieved,
+        "plan": plan,
+        "sql_draft": draft,
+        "fallback": False,
+        "fallback_config": None,
+        "has_schema": bool(rows or base.get("fields")),
+        "lint_findings": findings,
+        "changes": changes,
+        "generation_note": generation_note,
+        "sql_edit_error": sql_edit_error,
+    }

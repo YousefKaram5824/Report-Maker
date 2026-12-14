@@ -1,4 +1,5 @@
 """Opt-in page layout and catalog-grounded authoring helpers."""
+
 import copy
 import math
 import re
@@ -8,7 +9,15 @@ for size, dims in (("A4", (595, 842)), ("A3", (842, 1191))):
     for orientation in ("portrait", "landscape"):
         width, height = dims if orientation == "portrait" else (dims[1], dims[0])
         for margin_name, margin in (("narrow", 18), ("normal", 36), ("wide", 54)):
-            PAGE_PRESETS["%s-%s-%s" % (size, orientation, margin_name)] = {"pageWidth": width, "pageHeight": height, "orientation": "Portrait" if orientation == "portrait" else "Landscape", "leftMargin": margin, "rightMargin": margin, "topMargin": margin, "bottomMargin": margin}
+            PAGE_PRESETS["%s-%s-%s" % (size, orientation, margin_name)] = {
+                "pageWidth": width,
+                "pageHeight": height,
+                "orientation": "Portrait" if orientation == "portrait" else "Landscape",
+                "leftMargin": margin,
+                "rightMargin": margin,
+                "topMargin": margin,
+                "bottomMargin": margin,
+            }
 
 
 def _allocate(weights, total_width, minima):
@@ -25,7 +34,9 @@ def _allocate(weights, total_width, minima):
     quotas = [remaining * max(0.001, float(w)) / weight_total for w in weights]
     shares = [int(math.floor(q)) for q in quotas]
     leftovers = remaining - sum(shares)
-    for i in sorted(range(len(weights)), key=lambda j: (-(quotas[j] - shares[j]), j))[:leftovers]:
+    for i in sorted(range(len(weights)), key=lambda j: (-(quotas[j] - shares[j]), j))[
+        :leftovers
+    ]:
         shares[i] += 1
     return [mins[i] + shares[i] for i in range(len(weights))]
 
@@ -35,11 +46,22 @@ def apply_page_preset(config):
     preset = PAGE_PRESETS.get(str(config.get("pagePreset", "")))
     if preset:
         result.update(preset)
-        if config.get("rescaleColumnsOnPreset", True) and isinstance(result.get("columns"), list) and result["columns"]:
-            available = int(result["pageWidth"]) - int(result.get("leftMargin", 0)) - int(result.get("rightMargin", 0))
+        if (
+            config.get("rescaleColumnsOnPreset", True)
+            and isinstance(result.get("columns"), list)
+            and result["columns"]
+        ):
+            available = (
+                int(result["pageWidth"])
+                - int(result.get("leftMargin", 0))
+                - int(result.get("rightMargin", 0))
+            )
             old = [max(1, int(c.get("width", 1) or 1)) for c in result["columns"]]
             mins = [18 if c.get("isRowNum") else 24 for c in result["columns"]]
-            result["columns"] = [dict(c, width=w) for c, w in zip(result["columns"], _allocate(old, available, mins))]
+            result["columns"] = [
+                dict(c, width=w)
+                for c, w in zip(result["columns"], _allocate(old, available, mins))
+            ]
     return result
 
 
@@ -55,7 +77,10 @@ def _column_weights(columns, catalog_rows):
     for col in columns:
         name = str(col.get("field", "")).upper()
         field_weight = min(60, max(1, lengths.get(name, len(name)) / 2.0))
-        header_weight = max(len(str(col.get("headerEn", ""))), len(str(col.get("headerAr", "")))) * 3.4
+        header_weight = (
+            max(len(str(col.get("headerEn", ""))), len(str(col.get("headerAr", ""))))
+            * 3.4
+        )
         weights.append(max(40.0, field_weight, header_weight))
     return weights
 
@@ -72,17 +97,32 @@ def auto_column_widths(columns, content_width, catalog_rows=None):
 def auto_column_widths_report(columns, content_width, catalog_rows=None):
     reduced = bool(columns and len(columns) * 40 > int(content_width))
     widths = auto_column_widths(columns, content_width, catalog_rows)
-    warnings = ["Minimum column width was reduced to fit the available page width; consider landscape, A3, or fewer columns."] if reduced else []
+    warnings = (
+        [
+            "Minimum column width was reduced to fit the available page width; consider landscape, A3, or fewer columns."
+        ]
+        if reduced
+        else []
+    )
     return {"widths": widths, "minimumReduced": reduced, "warnings": warnings}
 
 
 def excel_friendly_jrxml(xml):
-    result = re.sub(r"(<jasperReport\b)", r"\1 isIgnorePagination=\"true\"", xml, count=1)
-    result = re.sub(r"\s*<(?:pageHeader|pageFooter)>.*?</(?:pageHeader|pageFooter)>\s*", "\n", result, flags=re.S)
-    props = ('  <property name="net.sf.jasperreports.export.xls.one.page.per.sheet" value="false"/>\n'
-             '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.rows" value="true"/>\n'
-             '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.columns" value="true"/>\n'
-             '  <property name="net.sf.jasperreports.export.xls.detect.cell.type" value="true"/>\n')
+    result = re.sub(
+        r"(<jasperReport\b)", r"\1 isIgnorePagination=\"true\"", xml, count=1
+    )
+    result = re.sub(
+        r"\s*<(?:pageHeader|pageFooter)>.*?</(?:pageHeader|pageFooter)>\s*",
+        "\n",
+        result,
+        flags=re.S,
+    )
+    props = (
+        '  <property name="net.sf.jasperreports.export.xls.one.page.per.sheet" value="false"/>\n'
+        '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.rows" value="true"/>\n'
+        '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.columns" value="true"/>\n'
+        '  <property name="net.sf.jasperreports.export.xls.detect.cell.type" value="true"/>\n'
+    )
     return result.replace("  <style name=", props + "  <style name=", 1)
 
 
@@ -92,7 +132,9 @@ def _norm_words(value):
 
 def _translate_request(request, terms):
     text = str(request or "")
-    for term in sorted((terms or []), key=lambda x: len(str(x.get("ar", ""))), reverse=True):
+    for term in sorted(
+        (terms or []), key=lambda x: len(str(x.get("ar", ""))), reverse=True
+    ):
         ar, en = str(term.get("ar", "")).strip(), str(term.get("en", "")).strip()
         if ar and en:
             text = text.replace(ar, " " + en + " ")
@@ -101,6 +143,7 @@ def _translate_request(request, terms):
 
 def _safe_ident(value):
     import re
+
     text = str(value or "").strip().upper()
     return text if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", text) else ""
 
@@ -119,7 +162,13 @@ def _join_keys(left_table, right_table, columns_by_table, key_hints):
     shared = set(columns_by_table.get(left, ())) & set(columns_by_table.get(right, ()))
     priority = ("PAT_ID", "VISIT_NO", "DRCD", "DPCD", "ICN", "CLCD")
     preferred = [key for key in priority if key in shared]
-    preferred += sorted(key for key in shared if key not in preferred and key != "HSCD" and key.endswith(("_ID", "_NO", "CD", "CODE")))
+    preferred += sorted(
+        key
+        for key in shared
+        if key not in preferred
+        and key != "HSCD"
+        and key.endswith(("_ID", "_NO", "CD", "CODE"))
+    )
     if preferred:
         return [(key, key, "shared identifier") for key in preferred]
     other = sorted(key for key in shared if key != "HSCD")
@@ -132,6 +181,7 @@ def _join_keys(left_table, right_table, columns_by_table, key_hints):
 
 def _draft_plan_sql(plan, catalog_rows, lint=None):
     import re
+
     columns_by_table = {}
     rows_by_key = {}
     hints = []
@@ -142,8 +192,18 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
             continue
         columns_by_table.setdefault(table, set()).add(column)
         rows_by_key[(table, column)] = row
-        ref_table = _safe_ident(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or row.get("REFERENCED_TABLE_NAME") or "")
-        ref_column = _safe_ident(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or row.get("REFERENCED_COLUMN_NAME") or "")
+        ref_table = _safe_ident(
+            row.get("REFERENCED_TABLE")
+            or row.get("FK_TABLE")
+            or row.get("REFERENCED_TABLE_NAME")
+            or ""
+        )
+        ref_column = _safe_ident(
+            row.get("REFERENCED_COLUMN")
+            or row.get("FK_COLUMN")
+            or row.get("REFERENCED_COLUMN_NAME")
+            or ""
+        )
         if ref_table and ref_column:
             hints.append((table, column, ref_table, ref_column))
         for key in ("KEY_REFERENCES", "KEYS", "REFERENCES"):
@@ -152,21 +212,54 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
                 for ref in refs:
                     if not isinstance(ref, dict):
                         continue
-                    target_table = _safe_ident(ref.get("table") or ref.get("TABLE_NAME") or ref.get("referenced_table"))
-                    target_column = _safe_ident(ref.get("column") or ref.get("COLUMN_NAME") or ref.get("referenced_column"))
+                    target_table = _safe_ident(
+                        ref.get("table")
+                        or ref.get("TABLE_NAME")
+                        or ref.get("referenced_table")
+                    )
+                    target_column = _safe_ident(
+                        ref.get("column")
+                        or ref.get("COLUMN_NAME")
+                        or ref.get("referenced_column")
+                    )
                     if target_table and target_column:
                         hints.append((table, column, target_table, target_column))
     wanted = []
-    for item in list(plan.get("columns", [])) + list(plan.get("groups", [])) + list(plan.get("measures", [])) + list(plan.get("filters", [])):
+    for item in (
+        list(plan.get("columns", []))
+        + list(plan.get("groups", []))
+        + list(plan.get("measures", []))
+        + list(plan.get("filters", []))
+    ):
         table = _safe_ident(item.get("table"))
         raw_col = str(item.get("column", ""))
         col = "*" if raw_col == "*" else _safe_ident(raw_col)
-        if table and (col == "*" or col and (table not in columns_by_table or col in columns_by_table[table])) and table not in wanted:
+        if (
+            table
+            and (
+                col == "*"
+                or col
+                and (table not in columns_by_table or col in columns_by_table[table])
+            )
+            and table not in wanted
+        ):
             wanted.append(table)
-    measure_tables = [_safe_ident(x.get("table")) for x in plan.get("measures", []) if _safe_ident(x.get("table"))]
+    measure_tables = [
+        _safe_ident(x.get("table"))
+        for x in plan.get("measures", [])
+        if _safe_ident(x.get("table"))
+    ]
     root = next((x for x in measure_tables if x in wanted), wanted[0] if wanted else "")
     if not root or root not in columns_by_table:
-        return {"sql": "", "tables": [], "aliases": {}, "fields": [], "confidence": "No selected catalog table is available for SQL drafting.", "joinNotes": [], "findings": []}
+        return {
+            "sql": "",
+            "tables": [],
+            "aliases": {},
+            "fields": [],
+            "confidence": "No selected catalog table is available for SQL drafting.",
+            "joinNotes": [],
+            "findings": [],
+        }
     included = [root]
     joins, notes = [], []
     aliases = {root: "T1"}
@@ -185,11 +278,21 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
             parent, keys = connection
             alias = "T%d" % (len(aliases) + 1)
             aliases[table] = alias
-            predicates = ["%s.%s = %s.%s" % (aliases[parent], left, alias, right) for left, right, _reason in keys]
-            if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(table, set()) and not any("HSCD" in pair[:2] for pair in keys):
+            predicates = [
+                "%s.%s = %s.%s" % (aliases[parent], left, alias, right)
+                for left, right, _reason in keys
+            ]
+            if (
+                "HSCD" in columns_by_table.get(parent, set())
+                and "HSCD" in columns_by_table.get(table, set())
+                and not any("HSCD" in pair[:2] for pair in keys)
+            ):
                 predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
             joins.append("JOIN %s %s ON %s" % (table, alias, " AND ".join(predicates)))
-            notes.append("join %s to %s on %s" % (table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
+            notes.append(
+                "join %s to %s on %s"
+                % (table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys))
+            )
             if any(reason == "weak tenant-only key" for _a, _b, reason in keys):
                 notes.append("weak join uses HSCD only for %s" % table)
             included.append(table)
@@ -211,7 +314,9 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
                 field = aliases[table] + "_" + field
             occupied.add(field)
             select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
-            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+            fields.append(
+                {"table": table, "column": col, "field": field, "aggregation": ""}
+            )
     for measure in plan.get("measures", []):
         table = _safe_ident(measure.get("table"))
         raw_col = str(measure.get("column", ""))
@@ -222,9 +327,18 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
             continue
         if agg == "count" and col == "*":
             expr = "COUNT(*)"
-        elif col in columns_by_table.get(table, set()) and agg in ("sum", "avg", "count"):
-            if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE)", col):
-                notes.append("aggregation requested on a column without an amount-like name: %s" % col)
+        elif col in columns_by_table.get(table, set()) and agg in (
+            "sum",
+            "avg",
+            "count",
+        ):
+            if agg in ("sum", "avg") and not re.search(
+                r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE)", col
+            ):
+                notes.append(
+                    "aggregation requested on a column without an amount-like name: %s"
+                    % col
+                )
             expr = "%s(%s.%s)" % (agg.upper(), aliases[table], col)
         else:
             continue
@@ -232,13 +346,19 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
             alias = "M_" + alias
         occupied.add(alias)
         select_parts.append("%s AS %s" % (expr, alias))
-        fields.append({"table": table, "column": col, "field": alias, "aggregation": agg})
+        fields.append(
+            {"table": table, "column": col, "field": alias, "aggregation": agg}
+        )
     # With no aggregate, allow only explicitly selected detail columns.
     if not plan.get("measures"):
         already = {(x["table"], x["column"]) for x in fields}
         for item in plan.get("columns", []):
             table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
-            if table not in aliases or col not in columns_by_table.get(table, set()) or (table, col) in already:
+            if (
+                table not in aliases
+                or col not in columns_by_table.get(table, set())
+                or (table, col) in already
+            ):
                 continue
             field = _safe_ident(item.get("field") or col)
             if not field:
@@ -247,9 +367,19 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
                 field = aliases[table] + "_" + field
             occupied.add(field)
             select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
-            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+            fields.append(
+                {"table": table, "column": col, "field": field, "aggregation": ""}
+            )
     if not select_parts:
-        return {"sql": "", "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": [], "confidence": "No valid SELECT fields were available.", "joinNotes": notes, "findings": []}
+        return {
+            "sql": "",
+            "tables": included,
+            "aliases": {v: k for k, v in aliases.items()},
+            "fields": [],
+            "confidence": "No valid SELECT fields were available.",
+            "joinNotes": notes,
+            "findings": [],
+        }
     sql = "SELECT " + ", ".join(select_parts) + "\nFROM %s %s" % (root, aliases[root])
     if joins:
         sql += "\n" + "\n".join(joins)
@@ -268,7 +398,9 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
         if not re.fullmatch(r"[a-z][a-z0-9_]*", p1):
             continue
         if item.get("operator") == "BETWEEN" and re.fullmatch(r"[a-z][a-z0-9_]*", p2):
-            predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], col, p1, p2))
+            predicates.append(
+                "%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], col, p1, p2)
+            )
         elif item.get("operator") == "=" and p1 != "hscd":
             predicates.append("%s.%s = $P{%s}" % (aliases[table], col, p1))
     if predicates:
@@ -287,7 +419,11 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
         direction = str(item.get("direction", "ASC")).upper()
         if field in selected_fields and direction in ("ASC", "DESC"):
             explicit_order.append("%s %s" % (field, direction))
-    group_order = ["%s.%s" % (aliases[x["table"]], _safe_ident(x.get("column"))) for x in plan.get("groups", []) if x.get("table") in aliases]
+    group_order = [
+        "%s.%s" % (aliases[x["table"]], _safe_ident(x.get("column")))
+        for x in plan.get("groups", [])
+        if x.get("table") in aliases
+    ]
     order_by = explicit_order or group_order
     if order_by:
         sql += "\nORDER BY " + ", ".join(dict.fromkeys(order_by))
@@ -300,10 +436,20 @@ def _draft_plan_sql(plan, catalog_rows, lint=None):
     findings = lint(sql) if lint else []
     confidence = "Catalog-grounded SELECT; review the plan, joins, and parameter bindings before use."
     if remaining:
-        confidence += " Some requested tables were omitted because no join path was found."
+        confidence += (
+            " Some requested tables were omitted because no join path was found."
+        )
     if any("weak join" in x for x in notes):
         confidence += " A weak tenant-only join may multiply rows."
-    return {"sql": sql, "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": fields, "confidence": confidence, "joinNotes": notes, "findings": findings}
+    return {
+        "sql": sql,
+        "tables": included,
+        "aliases": {v: k for k, v in aliases.items()},
+        "fields": fields,
+        "confidence": confidence,
+        "joinNotes": notes,
+        "findings": findings,
+    }
 
 
 def draft_sql_for_plan(plan, catalog_rows, lint=None):
@@ -319,14 +465,31 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
     for row in catalog_rows or []:
         table = str(row.get("TABLE_NAME", "")).strip().upper()
         col = str(row.get("COLUMN_NAME", "")).strip().upper()
-        if not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", table) or not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", col):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", table) or not re.fullmatch(
+            r"[A-Z][A-Z0-9_$#]*", col
+        ):
             continue
         catalog.setdefault(table, set()).add(col)
-        ref_table = str(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or "").strip().upper()
-        ref_col = str(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or "").strip().upper()
+        ref_table = (
+            str(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or "")
+            .strip()
+            .upper()
+        )
+        ref_col = (
+            str(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or "")
+            .strip()
+            .upper()
+        )
         if ref_table and ref_col:
             hints.append((table, col, ref_table, ref_col))
-    empty = {"sql": "", "tables": [], "aliases": {}, "confidence": "No matching fields were found; use an English table or column word, or add a matching glossary term.", "joinNotes": [], "findings": []}
+    empty = {
+        "sql": "",
+        "tables": [],
+        "aliases": {},
+        "confidence": "No matching fields were found; use an English table or column word, or add a matching glossary term.",
+        "joinNotes": [],
+        "findings": [],
+    }
     if not catalog:
         empty["confidence"] = "No catalog fields are loaded; no SQL draft was produced."
         return empty
@@ -351,14 +514,27 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
         for table in list(remaining):
             chosen = None
             for parent in included:
-                matching_hints = [(a, b) for a, ca, btab, b in hints if a == table and btab == parent]
-                matching_hints += [(a, b) for a, ca, btab, b in hints if a == parent and btab == table for a, b in [(btab, b)]]
+                matching_hints = [
+                    (a, b) for a, ca, btab, b in hints if a == table and btab == parent
+                ]
+                matching_hints += [
+                    (a, b)
+                    for a, ca, btab, b in hints
+                    if a == parent and btab == table
+                    for a, b in [(btab, b)]
+                ]
                 if matching_hints:
                     chosen = (parent, sorted(set(matching_hints)))
                     break
                 shared = catalog[parent] & catalog[table]
                 specific = [key for key in priority if key in shared]
-                specific += sorted(key for key in shared if key not in specific and key != "HSCD" and (key.endswith(("_ID", "_NO", "CD", "CODE"))))
+                specific += sorted(
+                    key
+                    for key in shared
+                    if key not in specific
+                    and key != "HSCD"
+                    and (key.endswith(("_ID", "_NO", "CD", "CODE")))
+                )
                 if specific:
                     chosen = (parent, [(key, key) for key in specific])
                     break
@@ -368,17 +544,30 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
                     break
                 if "HSCD" in shared:
                     chosen = (parent, [("HSCD", "HSCD")])
-                    join_notes.append("weak join uses HSCD as the only shared key for %s" % table)
+                    join_notes.append(
+                        "weak join uses HSCD as the only shared key for %s" % table
+                    )
                     break
             if not chosen:
                 continue
             parent, keys = chosen
             alias[table] = "T%d" % (len(alias) + 1)
-            predicates = ["%s.%s = %s.%s" % (alias[parent], left, alias[table], right) for left, right in keys]
-            if "HSCD" in catalog[parent] and "HSCD" in catalog[table] and all(a != "HSCD" for a, _b in keys):
+            predicates = [
+                "%s.%s = %s.%s" % (alias[parent], left, alias[table], right)
+                for left, right in keys
+            ]
+            if (
+                "HSCD" in catalog[parent]
+                and "HSCD" in catalog[table]
+                and all(a != "HSCD" for a, _b in keys)
+            ):
                 predicates.append("%s.HSCD = %s.HSCD" % (alias[parent], alias[table]))
-            joins.append("JOIN %s %s ON %s" % (table, alias[table], " AND ".join(predicates)))
-            join_notes.append("join %s to %s on %s" % (table, parent, ", ".join(a for a, _b in keys)))
+            joins.append(
+                "JOIN %s %s ON %s" % (table, alias[table], " AND ".join(predicates))
+            )
+            join_notes.append(
+                "join %s to %s on %s" % (table, parent, ", ".join(a for a, _b in keys))
+            )
             included.append(table)
             remaining.remove(table)
             progress = True
@@ -392,7 +581,11 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
     for table in included:
         cols = sorted(catalog[table])
         matched = [c for c in cols if set(_norm_words(c)) & words]
-        keep = matched or [c for c in cols if c in {"HSCD", "DPCD", "DRCD", "ICN", "PAT_ID", "VISIT_NO"}]
+        keep = matched or [
+            c
+            for c in cols
+            if c in {"HSCD", "DPCD", "DRCD", "ICN", "PAT_ID", "VISIT_NO"}
+        ]
         if not keep and table == driving:
             keep = cols[:8]
         for col in keep:
@@ -400,11 +593,19 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
             if label in used_names:
                 label = alias[table] + "_" + col
             used_names.add(label)
-            selected_cols.append("%s.%s%s" % (alias[table], col, " AS " + label if label != col else ""))
+            selected_cols.append(
+                "%s.%s%s" % (alias[table], col, " AS " + label if label != col else "")
+            )
     if not selected_cols:
         return empty
-    clauses = ["%s.HSCD = $P{hscd}" % alias[t] for t in included if "HSCD" in catalog[t]]
-    sql = "SELECT " + ", ".join(selected_cols) + "\nFROM %s %s" % (driving, alias[driving])
+    clauses = [
+        "%s.HSCD = $P{hscd}" % alias[t] for t in included if "HSCD" in catalog[t]
+    ]
+    sql = (
+        "SELECT "
+        + ", ".join(selected_cols)
+        + "\nFROM %s %s" % (driving, alias[driving])
+    )
     if joins:
         sql += "\n" + "\n".join(joins)
     if clauses:
@@ -425,7 +626,14 @@ def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
         confidence += " Unjoinable tables were omitted."
     if not clauses:
         confidence += " No selected table exposes HSCD, so no tenant filter was added."
-    return {"sql": sql, "tables": included, "aliases": aliases, "confidence": confidence, "joinNotes": join_notes, "findings": findings}
+    return {
+        "sql": sql,
+        "tables": included,
+        "aliases": aliases,
+        "confidence": confidence,
+        "joinNotes": join_notes,
+        "findings": findings,
+    }
 
 
 def apply_kpi_layout(xml_text, config):
@@ -433,6 +641,7 @@ def apply_kpi_layout(xml_text, config):
     if layout not in ("strip", "compact"):
         return xml_text
     import xml.etree.ElementTree as ET
+
     ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
     root = ET.fromstring(xml_text)
     title = root.find("title")
@@ -440,7 +649,15 @@ def apply_kpi_layout(xml_text, config):
     if band is None:
         return xml_text
     columns = config.get("columns", [])
-    card_count = len(config.get("groups", [])) + 1 + sum(1 for c in columns if c.get("isNumeric") or c.get("format") in ("money", "number"))
+    card_count = (
+        len(config.get("groups", []))
+        + 1
+        + sum(
+            1
+            for c in columns
+            if c.get("isNumeric") or c.get("format") in ("money", "number")
+        )
+    )
     if card_count <= 0:
         return xml_text
     card_rects = []
@@ -452,18 +669,29 @@ def apply_kpi_layout(xml_text, config):
         return xml_text
     first_y = min(int(r.attrib.get("y", 0)) for r in card_rects)
     max_width = int(root.attrib.get("columnWidth", 523))
-    card_rects.sort(key=lambda r: (int(r.attrib.get("y", 0)), int(r.attrib.get("x", 0))))
+    card_rects.sort(
+        key=lambda r: (int(r.attrib.get("y", 0)), int(r.attrib.get("x", 0)))
+    )
     if layout == "strip":
         each = max(1, max_width // card_count)
         for index, rep in enumerate(card_rects):
-            rep.set("x", str(index * each)); rep.set("y", str(first_y)); rep.set("width", str(max_width - index * each if index == card_count - 1 else each)); rep.set("height", "20")
+            rep.set("x", str(index * each))
+            rep.set("y", str(first_y))
+            rep.set(
+                "width",
+                str(max_width - index * each if index == card_count - 1 else each),
+            )
+            rep.set("height", "20")
         for node in list(band):
             rep = next((x for x in list(node) if x.tag.endswith("reportElement")), None)
             if rep is None or int(rep.attrib.get("y", 0)) < first_y:
                 continue
             y = int(rep.attrib.get("y", 0))
             index = min(card_count - 1, max(0, (y - first_y) // 48))
-            rep.set("x", str(index * each + 4)); rep.set("y", str(first_y + (0 if y - first_y < 20 else 10))); rep.set("width", str(max(1, each - 8))); rep.set("height", "10")
+            rep.set("x", str(index * each + 4))
+            rep.set("y", str(first_y + (0 if y - first_y < 20 else 10)))
+            rep.set("width", str(max(1, each - 8)))
+            rep.set("height", "10")
         band.set("height", str(first_y + 22))
     else:
         for rep in card_rects:
@@ -475,7 +703,8 @@ def apply_kpi_layout(xml_text, config):
             y = int(rep.attrib.get("y", 0))
             row = max(0, (y - first_y) // 48)
             offset = 2 if (y - first_y) % 48 < 20 else 16
-            rep.set("y", str(first_y + row * 34 + offset)); rep.set("height", "10")
+            rep.set("y", str(first_y + row * 34 + offset))
+            rep.set("height", "10")
             for font in node.findall(".//font"):
                 if float(font.attrib.get("size", "8")) > 9:
                     font.set("size", "9")
@@ -486,31 +715,60 @@ def apply_kpi_layout(xml_text, config):
 def apply_arabic_indic_digits(xml_text, config):
     """Format opted-in numeric/date expressions with Arabic-Indic characters in AR branches only."""
     import xml.etree.ElementTree as ET
+
     global_enabled = bool(config.get("arabicIndicDigits"))
-    opted = {str(c.get("field", "")).upper() for c in config.get("columns", [])
-             if c.get("arabicIndicDigits") and (c.get("isNumeric") or c.get("format") in ("money", "number", "date") or c.get("numberFormat") in ("integer", "decimal2", "arabic-indic"))}
+    opted = {
+        str(c.get("field", "")).upper()
+        for c in config.get("columns", [])
+        if c.get("arabicIndicDigits")
+        and (
+            c.get("isNumeric")
+            or c.get("format") in ("money", "number", "date")
+            or c.get("numberFormat") in ("integer", "decimal2", "arabic-indic")
+        )
+    }
     if not (global_enabled or opted):
         return xml_text
     ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
     root = ET.fromstring(xml_text)
-    fields = {str(f.get("name", "")).upper(): str(f.get("class", "")) for f in config.get("fields", [])}
+    fields = {
+        str(f.get("name", "")).upper(): str(f.get("class", ""))
+        for f in config.get("fields", [])
+    }
+
     def convert(expr, pattern, date_value=False):
-        expr = ("new java.text.SimpleDateFormat(\"dd/MM/yyyy\").format(" + expr + ")" if date_value
-                else "new java.text.DecimalFormat(\"" + (pattern or "#,##0.##") + "\").format(" + expr + ")")
+        expr = (
+            'new java.text.SimpleDateFormat("dd/MM/yyyy").format(' + expr + ")"
+            if date_value
+            else 'new java.text.DecimalFormat("'
+            + (pattern or "#,##0.##")
+            + '").format('
+            + expr
+            + ")"
+        )
         result = "String.valueOf(" + expr + ")"
         for old, new in ((",", "\u066c"), (".", "\u066b")):
             result += '.replace("%s", "\\u%04x")' % (old, ord(new))
         for digit in "0123456789":
             result += '.replace("%s", "\\u%04x")' % (digit, 0x0660 + int(digit))
         return result
+
     for node in root.iter():
         if not node.tag.endswith("textField"):
             continue
         rep = next((el for el in list(node) if el.tag.endswith("reportElement")), None)
-        pwe = next((el for el in list(rep) if el.tag.endswith("printWhenExpression")), None) if rep is not None else None
+        pwe = (
+            next(
+                (el for el in list(rep) if el.tag.endswith("printWhenExpression")), None
+            )
+            if rep is not None
+            else None
+        )
         if pwe is None or '"L".equalsIgnoreCase($P{lang})' not in (pwe.text or ""):
             continue
-        expression = next((el for el in list(node) if el.tag.endswith("textFieldExpression")), None)
+        expression = next(
+            (el for el in list(node) if el.tag.endswith("textFieldExpression")), None
+        )
         if expression is None or not (expression.text or "").strip():
             continue
         source = expression.text.strip()
@@ -520,8 +778,18 @@ def apply_arabic_indic_digits(xml_text, config):
             name = ref.group(1)
             if not global_enabled and name.upper() not in opted:
                 continue
-            date_value = "date" in fields.get(name.upper(), "").lower() or any(c.get("field", "").upper() == name.upper() and c.get("format") == "date" for c in config.get("columns", []))
-        elif var and global_enabled and (var.group(1).startswith(("V_KPI_", "V_GRP_ROW_NUM")) or var.group(1).endswith("_COUNT")):
+            date_value = "date" in fields.get(name.upper(), "").lower() or any(
+                c.get("field", "").upper() == name.upper() and c.get("format") == "date"
+                for c in config.get("columns", [])
+            )
+        elif (
+            var
+            and global_enabled
+            and (
+                var.group(1).startswith(("V_KPI_", "V_GRP_ROW_NUM"))
+                or var.group(1).endswith("_COUNT")
+            )
+        ):
             date_value = False
         else:
             continue
@@ -529,5 +797,10 @@ def apply_arabic_indic_digits(xml_text, config):
         expression.text = "[CDATA[%s]]" % convert(source, pattern, date_value)
         # ElementTree escapes the sentinel brackets, so replace this text node with true CDATA below.
     output = ET.tostring(root, encoding="unicode")
-    output = re.sub(r"&lt;\[CDATA\[(.*?)\]\]&gt;", lambda m: "<![CDATA[" + m.group(1) + "]]>", output, flags=re.S)
+    output = re.sub(
+        r"&lt;\[CDATA\[(.*?)\]\]&gt;",
+        lambda m: "<![CDATA[" + m.group(1) + "]]>",
+        output,
+        flags=re.S,
+    )
     return output

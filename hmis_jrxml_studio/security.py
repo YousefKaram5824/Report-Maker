@@ -66,6 +66,7 @@ def is_non_loopback(host):
         return True
     try:
         import ipaddress
+
         address = ipaddress.ip_address(text)
         if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
             address = address.ipv4_mapped
@@ -95,13 +96,31 @@ def create_self_signed_certificate(host, work_dir):
             "-subj /CN=%s" % str(host or "localhost")
         )
     command = [
-        openssl, "req", "-x509", "-newkey", "rsa:3072", "-keyout", str(key_path),
-        "-out", str(cert_path), "-days", "365", "-nodes", "-subj",
+        openssl,
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:3072",
+        "-keyout",
+        str(key_path),
+        "-out",
+        str(cert_path),
+        "-days",
+        "365",
+        "-nodes",
+        "-subj",
         "/CN=" + str(host or "localhost"),
     ]
     previous_umask = os.umask(0o077)
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
     finally:
         os.umask(previous_umask)
     if completed.returncode:
@@ -118,7 +137,9 @@ class TokenBucketLimiter:
 
     def __init__(self, requests_per_minute=20, burst=None):
         self.rate = max(1, int(requests_per_minute or 20)) / 60.0
-        self.capacity = max(1, int(burst if burst is not None else requests_per_minute or 20))
+        self.capacity = max(
+            1, int(burst if burst is not None else requests_per_minute or 20)
+        )
         self._buckets = {}
         self._lock = threading.Lock()
         self._calls = 0
@@ -130,7 +151,11 @@ class TokenBucketLimiter:
             self._calls += 1
             if self._calls % 128 == 0:
                 cutoff = now - 600
-                self._buckets = {client: bucket for client, bucket in self._buckets.items() if bucket[1] >= cutoff}
+                self._buckets = {
+                    client: bucket
+                    for client, bucket in self._buckets.items()
+                    if bucket[1] >= cutoff
+                }
             tokens, updated = self._buckets.get(str(key), (float(self.capacity), now))
             tokens = min(float(self.capacity), tokens + (now - updated) * self.rate)
             if tokens >= amount:
@@ -171,10 +196,17 @@ class AuditLog:
             return
         # Deliberately construct a whitelist; never accept arbitrary request data.
         safe_report_name = str(report_name) if report_name else None
-        if safe_report_name and (len(safe_report_name) > 160 or not re.fullmatch(r"[\w .-]+", safe_report_name, flags=re.UNICODE) or "://" in safe_report_name or any(ord(char) < 32 or ord(char) == 127 for char in safe_report_name)):
+        if safe_report_name and (
+            len(safe_report_name) > 160
+            or not re.fullmatch(r"[\w .-]+", safe_report_name, flags=re.UNICODE)
+            or "://" in safe_report_name
+            or any(ord(char) < 32 or ord(char) == 127 for char in safe_report_name)
+        ):
             safe_report_name = None
         record = {
-            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+            "timestamp": datetime.datetime.now(datetime.timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
             "clientIp": str(client_ip or ""),
             "method": str(method or ""),
             "endpoint": str(endpoint or "").split("?", 1)[0],
