@@ -24,7 +24,8 @@ def _verify_jdk_dir(jdk_dir):
         return None
     try:
         result = subprocess.run(
-            [str(javac_exe), "-version"], capture_output=True, text=True, timeout=5
+            [str(javac_exe), "-version"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5
         )
         if result.returncode == 0:
             return str(java_exe), str(javac_exe)

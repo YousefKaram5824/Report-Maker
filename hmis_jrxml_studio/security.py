@@ -101,7 +101,7 @@ def create_self_signed_certificate(host, work_dir):
     ]
     previous_umask = os.umask(0o077)
     try:
-        completed = subprocess.run(command, capture_output=True, text=True, timeout=60)
+        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     finally:
         os.umask(previous_umask)
     if completed.returncode:

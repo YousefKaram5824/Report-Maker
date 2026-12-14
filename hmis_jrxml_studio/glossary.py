@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import threading
+from .encoding import decode_csv_bytes
 
 ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
 
@@ -118,8 +119,15 @@ def untranslated_labels(config):
 
 
 def import_csv(raw):
-    text = raw.decode("utf-8-sig") if isinstance(raw, bytes) else str(raw)
-    return list(csv.DictReader(io.StringIO(text)))
+    return import_csv_with_encoding(raw)[0]
+
+
+def import_csv_with_encoding(raw, filename="uploaded file"):
+    if isinstance(raw, bytes):
+        text, encoding = decode_csv_bytes(raw, filename)
+    else:
+        text, encoding = str(raw), "Unicode text"
+    return list(csv.DictReader(io.StringIO(text))), encoding
 
 
 def export_csv(terms):

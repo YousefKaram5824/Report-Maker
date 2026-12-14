@@ -69,7 +69,7 @@ DEFAULT_CONFIG = {
     ),
     "parameters": [
         {"name": "hscd", "class": "java.lang.String", "defaultValueExpression": '"01"'},
-        {"name": "make_as", "class": "java.lang.String", "defaultValueExpression": '"System User"'},
+        {"name": "make_as", "class": "java.lang.String", "isForPrompting": "false", "defaultValueExpression": '"System User"'},
         {
             "name": "from_date",
             "class": "java.util.Date",
@@ -81,11 +81,6 @@ DEFAULT_CONFIG = {
             "defaultValueExpression": 'java.sql.Date.valueOf("2026-12-31")',
         },
         {"name": "dpcd", "class": "java.lang.String", "defaultValueExpression": '"%"'},
-        {
-            "name": "make_as",
-            "class": "java.lang.String",
-            "defaultValueExpression": '"System User"',
-        },
     ],
     "fields": [
         {"name": "HSHSNL", "class": "java.lang.String"},

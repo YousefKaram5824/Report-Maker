@@ -111,6 +111,32 @@ class JasperTargetTests(unittest.TestCase):
             self.assertEqual(len(result["jars"]), 2)
             self.assertIn(os.pathsep, result["classpath"])
 
+    def test_windows_classpath_compacts_large_folders_without_adding_filtered_jars(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            dependencies = root / "dependencies"
+            jasper = root / "jasper"
+            dependencies.mkdir()
+            jasper.mkdir()
+            jars = []
+            for index in range(1200):
+                jar = dependencies / ("dependency-%04d.jar" % index)
+                jar.touch()
+                jars.append(str(jar))
+            kept_jasper = jasper / "jasperreports-5.6.0.jar"
+            ignored_jasper = jasper / "jasperreports-4.7.0.jar"
+            kept_jasper.touch()
+            ignored_jasper.touch()
+            jars.append(str(kept_jasper))
+
+            result = APP._build_jasper_classpath(jars, force_windows=True)
+
+            self.assertIn(str(dependencies.resolve() / "*"), result)
+            self.assertIn(str(kept_jasper.resolve()), result)
+            self.assertNotIn(str(ignored_jasper.resolve()), result)
+            self.assertNotIn(str(jasper.resolve() / "*"), result)
+            self.assertLess(len(result), len(os.pathsep.join(jars)))
+
     def test_auto_configure_sets_jdk_and_detected_jasper_home(self):
         with tempfile.TemporaryDirectory() as td:
             jdk_home = Path(td) / "jdk8"

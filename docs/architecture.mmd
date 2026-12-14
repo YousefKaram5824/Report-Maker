@@ -1,0 +1,84 @@
+flowchart TB
+  subgraph Clients[Client and entry adapters]
+    Browser[Browser UI<br/>inline HTML CSS JavaScript]
+    CLI[CLI<br/>describe plan batch audit]
+  end
+
+  subgraph WebAdapter[HTTP adapter and policy boundary]
+    HTTP[StudioRequestHandler<br/>route dispatch]
+    Gates[Host Origin · token · JSON size<br/>rate limit · read only]
+  end
+
+  subgraph App[Application workflows]
+    Authoring[Report authoring workflow]
+    RAG[RAG planning workflow<br/>retrieve · plan · edit · validate]
+    Audit[Audit and repair workflow]
+    Preview[Preview and database workflows]
+  end
+
+  subgraph Core[Report domain and transformation core]
+    Config[Report configuration]
+    Build[JRXML builder and parser]
+    SQL[SQL parse · draft · lint]
+    Rules[Spec rules · compatibility]
+  end
+
+  subgraph Package[Shared package modules]
+    RAGPkg[rag/index · retrieve · plan · edit · memory · llm]
+    Stores[Projects · glossary · parameter dictionary]
+    Queue[Serialized report queue]
+    Security[Security primitives]
+    Runtime[Java/Jasper runtime discovery]
+  end
+
+  subgraph External[Optional external runtimes]
+    JVM[Java / JasperReports]
+    JDBC[Allowlisted JDBC driver]
+    LLM[Opt-in OpenAI-compatible endpoint]
+  end
+
+  subgraph LocalData[Local work directory]
+    Projects[(projects · autosaves · versions)]
+    Memory[(rag_memory.json)]
+    Embeddings[(embedding cache)]
+    Samples[(sample files · fragments · audit log)]
+  end
+
+  Browser --> HTTP
+  CLI --> Authoring
+  HTTP --> Gates --> Authoring
+  HTTP --> RAG
+  HTTP --> Audit
+  HTTP --> Preview
+  Authoring --> Config
+  RAG --> RAGPkg
+  RAG --> SQL
+  RAG --> Config
+  Audit --> Build
+  Audit --> Rules
+  Authoring --> Build
+  Authoring --> SQL
+  Preview --> Runtime
+  Preview --> JVM
+  Preview --> JDBC
+  RAGPkg --> Memory
+  RAGPkg --> Embeddings
+  RAGPkg -. optional model calls .-> LLM
+  Stores --> Projects
+  Queue --> Projects
+  Security --> Gates
+  Runtime --> JVM
+  HTTP --> Stores
+  HTTP --> Queue
+  Build --> Samples
+
+  classDef adapter fill:#e8f1ff,stroke:#315ea8,color:#102a43;
+  classDef app fill:#e9f7ef,stroke:#24804a,color:#123524;
+  classDef core fill:#fff6df,stroke:#a36a00,color:#4d3600;
+  classDef infra fill:#f4edff,stroke:#7046a3,color:#2c1945;
+  classDef external fill:#fff0f0,stroke:#a43a3a,color:#4b1717;
+  class Browser,CLI,HTTP,Gates adapter;
+  class Authoring,RAG,Audit,Preview app;
+  class Config,Build,SQL,Rules core;
+  class RAGPkg,Stores,Queue,Security,Runtime,Projects,Memory,Embeddings,Samples infra;
+  class JVM,JDBC,LLM external;

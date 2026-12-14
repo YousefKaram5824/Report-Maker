@@ -33,11 +33,13 @@ Usage:
 
 import argparse
 import base64
+import codecs
 import copy
 import csv
 import difflib
 import hashlib
 import gzip
+from html import unescape as html_unescape
 import io
 import ipaddress
 import json
@@ -66,6 +68,33 @@ try:
 except ImportError:
     winreg = None
 
+
+def read_xml_text(path) -> str:
+    """Read XML bytes using BOM or XML-declared encoding (UTF-8 by default)."""
+    return decode_xml_bytes(Path(path).read_bytes(), str(path))
+
+
+def decode_xml_bytes(raw: bytes, filename: str = "uploaded XML") -> str:
+    """Decode XML bytes strictly according to the BOM or XML declaration."""
+    safe_name = re.sub(r"[\x00-\x1f\x7f]", "", Path(str(filename)).name)[:160] or "uploaded XML"
+    if raw.startswith((codecs.BOM_UTF8, codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return raw.decode("utf-8-sig" if raw.startswith(codecs.BOM_UTF8) else "utf-32" if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)) else "utf-16", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Could not decode XML file %r from its BOM (byte %d)." % (safe_name, exc.start)) from exc
+    declaration = re.match(br"\s*<\?xml\s+[^?]*?encoding\s*=\s*['\"]([^'\"]+)['\"]", raw[:512], re.I)
+    encoding = declaration.group(1).decode("ascii") if declaration else "utf-8"
+    try:
+        return raw.decode(encoding, errors="strict")
+    except (LookupError, UnicodeDecodeError) as exc:
+        raise ValueError("Could not decode XML file %r using declared encoding %r (byte %s)." % (safe_name, encoding, getattr(exc, "start", "unknown"))) from exc
+
+
+def write_xml_utf8(path, text: str) -> None:
+    """Write UTF-8 XML with an XML declaration that agrees with its bytes."""
+    value = re.sub(r"(<\?xml\s+[^?]*?encoding\s*=\s*['\"])[^'\"]+(['\"])", r"\1UTF-8\2", text, count=1, flags=re.I)
+    Path(path).write_bytes(value.encode("utf-8"))
+
 # Modular implementation components; public names stay available from this script.
 from hmis_jrxml_studio.constants import (
     AMOUNT_SUFFIX_TOKENS, AMOUNT_TOKENS, AR_EXPR, CODE_SUFFIX_TOKENS,
@@ -80,6 +109,7 @@ from hmis_jrxml_studio.jasper_compat import (
     target_jasper_adjustments,
 )
 from hmis_jrxml_studio.java_helpers import PREVIEW_HELPER_JAVA, QUERY_HELPER_JAVA
+from hmis_jrxml_studio.encoding import decode_csv_bytes
 from hmis_jrxml_studio.runtime_detection import (
     _build_jasper_classpath as _build_jasper_classpath,
     _collect_jasper_jars as _collect_jasper_jars,
@@ -97,7 +127,7 @@ from hmis_jrxml_studio.security import (
 )
 from hmis_jrxml_studio.projects import ProjectStore, safe_name
 from hmis_jrxml_studio.queue import ReportQueue
-from hmis_jrxml_studio.glossary import GlossaryStore, export_csv as export_glossary_csv, import_csv as import_glossary_csv, translate_config, untranslated_labels
+from hmis_jrxml_studio.glossary import GlossaryStore, export_csv as export_glossary_csv, import_csv as import_glossary_csv, import_csv_with_encoding as import_glossary_csv_with_encoding, translate_config, untranslated_labels
 from hmis_jrxml_studio.params_dict import normalize_dictionary, used_by as parameter_used_by
 from hmis_jrxml_studio.archetypes import apply_archetype, list_archetypes
 from hmis_jrxml_studio.authoring import PAGE_PRESETS, apply_arabic_indic_digits, apply_kpi_layout, apply_page_preset, auto_column_widths, auto_column_widths_report, draft_sql, draft_sql_for_plan, excel_friendly_jrxml
@@ -321,10 +351,13 @@ def filters_from_parameters(parameters: list, fields: list) -> list:
     """Build filters only from declared parameters/fields; never leak sample defaults."""
     declared = _field_names(fields)
     result = []
+    seen = set()
     for param in parameters:
         name = param.get("name", "")
-        if not name or name == "lang":
+        if (not name or name in {"lang", "make_as"} or name in seen
+                or str(param.get("isForPrompting", "true")).lower() == "false"):
             continue
+        seen.add(name)
         label = humanize_label(name)
         label_ar = label
         if name == "hscd":
@@ -466,21 +499,22 @@ def canonical_parameter_name(name: str) -> str:
 
 def read_parameter_dictionary(source) -> dict:
     """Read REPORTPARAMETERS.xlsx or CSV from a path or binary file-like object."""
+    return read_parameter_dictionary_with_encoding(source)[0]
+
+
+def read_parameter_dictionary_with_encoding(source) -> tuple:
+    """Read a parameter sheet and return its dictionary plus the detected encoding."""
     if hasattr(source, "read"):
         raw = source.read()
         if isinstance(raw, str):
             raw = raw.encode("utf-8")
-        source_name = getattr(source, "name", "")
+        source_name = str(getattr(source, "name", "") or "uploaded file")
     else:
         source_name = str(source)
-        if str(source).lower().endswith(".csv"):
-            with open(source, "r", encoding="utf-8-sig", newline="") as fh:
-                rows = list(csv.DictReader(fh))
-            return _parameter_rows_to_dictionary(rows)
         raw = Path(source).read_bytes()
     if source_name.lower().endswith(".csv") or not raw.startswith(b"PK"):
-        text = raw.decode("utf-8-sig")
-        return _parameter_rows_to_dictionary(list(csv.DictReader(io.StringIO(text))))
+        text, encoding = decode_csv_bytes(raw, source_name)
+        return _parameter_rows_to_dictionary(list(csv.DictReader(io.StringIO(text)))), encoding
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         names = set(archive.namelist())
         shared = []
@@ -556,7 +590,7 @@ def read_parameter_dictionary(source) -> dict:
                 rows.append(
                     {headers[i]: vals.get(i, "") for i in headers if headers[i]}
                 )
-    return _parameter_rows_to_dictionary(rows)
+    return _parameter_rows_to_dictionary(rows), "XLSX XML (Unicode)"
 
 
 def _parameter_rows_to_dictionary(rows: list) -> dict:
@@ -594,7 +628,8 @@ def parse_schema_export(source) -> dict:
     if isinstance(raw, str):
         raw = raw.encode("utf-8")
     if name.lower().endswith(".csv") or not raw.startswith(b"PK"):
-        rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+        text, encoding = decode_csv_bytes(raw, str(name or "uploaded schema"))
+        rows = list(csv.DictReader(io.StringIO(text)))
     else:
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             shared = []
@@ -654,10 +689,11 @@ def parse_schema_export(source) -> dict:
         if any(r.values()):
             normalized.append(r)
     return {
-        "rows": normalized,
-        "columns": sorted({k for row in normalized for k in row}),
-        "count": len(normalized),
-    }
+            "rows": normalized,
+            "columns": sorted({k for row in normalized for k in row}),
+            "count": len(normalized),
+            "encoding": encoding if name.lower().endswith(".csv") or not raw.startswith(b"PK") else "XLSX XML (Unicode)",
+        }
 
 
 def apply_parameter_dictionary(config: dict, dictionary: dict) -> dict:
@@ -909,7 +945,7 @@ def detect_jasper_runtime(jasper_home: str = "") -> dict:
     java_major=None
     if javac:
         try:
-            version_result=subprocess.run([javac,"-version"],capture_output=True,text=True,timeout=5)
+            version_result=subprocess.run([javac,"-version"],capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=5)
             version_text=(version_result.stderr or "") + " " + (version_result.stdout or "")
             match=re.search(r"(?:javac\s+)?(?:1\.)?(\d+)",version_text)
             if version_result.returncode==0 and match: java_major=int(match.group(1))
@@ -949,9 +985,9 @@ def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "", target_jasper_
     helper = "import net.sf.jasperreports.engine.JasperCompileManager; public class CompileHelper { public static void main(String[] a) throws Exception { JasperCompileManager.compileReportToFile(a[0], a[1]); } }"
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "report.jrxml"; out = Path(td) / "report.jasper"; java = Path(td) / "CompileHelper.java"
-        src.write_text(xml_text, encoding="utf-8"); java.write_text(helper, encoding="utf-8")
+        write_xml_utf8(src, xml_text); java.write_text(helper, encoding="utf-8")
         try:
-            javac = subprocess.run([runtime["javac"], "-cp", cp, str(java)], capture_output=True, text=True, timeout=120)
+            javac = subprocess.run([runtime["javac"], "-encoding", "UTF-8", "-cp", cp, str(java)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         except subprocess.TimeoutExpired:
             return {"ok": False, "stage": "javac", "error": "timed out", "runtime": runtime, "targetWarnings": target_warnings}
         except OSError as exc:
@@ -959,7 +995,7 @@ def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "", target_jasper_
         if javac.returncode != 0:
             return {"ok": False, "stage": "javac", "error": javac.stderr or javac.stdout, "runtime": runtime, "targetWarnings": target_warnings}
         try:
-            run = subprocess.run([runtime.get("java") or shutil.which("java") or "java", "-cp", os.pathsep.join([td, cp]), "CompileHelper", str(src), str(out)], capture_output=True, text=True, timeout=120)
+            run = subprocess.run([runtime.get("java") or shutil.which("java") or "java", "-Dfile.encoding=UTF-8", "-cp", os.pathsep.join([td, cp]), "CompileHelper", str(src), str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         except subprocess.TimeoutExpired:
             return {"ok": False, "stage": "jasper-compile", "error": "timed out", "runtime": runtime, "targetWarnings": target_warnings}
         except OSError as exc:
@@ -1041,7 +1077,7 @@ def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -
     java_file = Path(td) / (class_name + ".java"); java_file.write_text(source, encoding="utf-8")
     cp = runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))
     try:
-        result = subprocess.run([runtime["javac"], "-cp", cp, str(java_file)], capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
+        result = subprocess.run([runtime["javac"], "-encoding", "UTF-8", "-cp", cp, str(java_file)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired: return {"ok": False, "error": "runtime unavailable: Java compilation timed out"}
     except OSError as exc: return {"ok": False, "error": "runtime unavailable: unable to start javac (%s)" % exc}
     if result.returncode != 0: return {"ok": False, "error": "JasperReports helper compilation failed"}
@@ -1060,7 +1096,7 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
     started = time.time(); outputs = {}
     with tempfile.TemporaryDirectory() as td:
         jrxml = Path(td) / "report.jrxml"; data_file = Path(td) / ("sample.csv" if data_type == "csv" else "sample.json"); prop_file = Path(td) / "params.properties"
-        jrxml.write_text(xml_text, encoding="utf-8"); data_file.write_bytes(raw)
+        write_xml_utf8(jrxml, xml_text); data_file.write_bytes(raw)
         prop_file.write_text("\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in params.items() if k != "lang"), encoding="utf-8")
         compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
         if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime, "targetWarnings": target_warnings}
@@ -1068,10 +1104,10 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
             pdf = Path(td) / (language + ".pdf")
             html = Path(td) / (language + ".html")
             want_html = bool(isinstance(params, dict) and params.get("html"))
-            args = [runtime["java"], "-cp", compiled["classpath"], "PreviewHelper", str(jrxml), str(data_file), data_type, language, str(prop_file), str(pdf)]
+            args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", compiled["classpath"], "PreviewHelper", str(jrxml), str(data_file), data_type, language, str(prop_file), str(pdf)]
             if want_html: args.append(str(html))
             try:
-                run = subprocess.run(args, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
+                run = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
             except OSError as exc: return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
             if run.returncode != 0: return {"ok": False, "error": "preview generation failed", "runtime": runtime, "targetWarnings": target_warnings}
@@ -1177,7 +1213,7 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
         query_b64 = base64.b64encode(prepared_query.encode("utf-8")).decode("ascii")
         stdin = "\n".join([mode, str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), bind_line]) + "\n"
         try:
-            run = subprocess.run([runtime["java"], "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, timeout=PREVIEW_TIMEOUT_SECONDS)
+            run = subprocess.run([runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired: return {"ok": False, "error": "database query timed out", "runtime": runtime}
         except OSError as exc: return {"ok": False, "error": "database runtime could not start: %s" % exc, "runtime": runtime}
         if run.returncode != 0: return {"ok": False, "error": "database operation failed", "runtime": runtime}
@@ -1354,7 +1390,7 @@ def batch_migrate(input_dir: str, output_dir: str, params_sheet: str = "", lint_
     results = []
     for source in sorted(Path(input_dir).glob("*.jrxml")):
         try:
-            raw = source.read_text(encoding="utf-8")
+            raw = read_xml_text(source)
             parsed = parse_existing_jrxml(raw)
             config = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
             config.pop("isEmpty", None)
@@ -1375,11 +1411,11 @@ def batch_migrate(input_dir: str, output_dir: str, params_sheet: str = "", lint_
                 source.stem if source.stem.endswith("_j") else source.stem + "_j"
             )
             target = Path(output_dir) / f"{target_name}.jrxml"
-            target.write_text(output, encoding="utf-8")
+            write_xml_utf8(target, output)
             excel_target = None
             if options.get("excelFriendly"):
                 excel_target = target.with_name(target.stem + "_x.jrxml")
-                excel_target.write_text(excel_friendly_jrxml(output), encoding="utf-8")
+                write_xml_utf8(excel_target, excel_friendly_jrxml(output))
             results.append(
                 {
                     "source": str(source),
@@ -1470,7 +1506,7 @@ def batch_queue_migrate(input_dir, output_dir, params_sheet="", lint_sql=False, 
     queued = []
     for source in sorted(Path(input_dir).glob("*.jrxml")):
         try:
-            raw = source.read_text(encoding="utf-8")
+            raw = read_xml_text(source)
             parsed = parse_existing_jrxml(raw)
             config = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
             config.pop("isEmpty", None)
@@ -1508,9 +1544,9 @@ def batch_queue_migrate(input_dir, output_dir, params_sheet="", lint_sql=False, 
         output_path = ""
         if item.get("status") == "delivered" and item.get("jrxml"):
             output_path = str(output / (safe_name(item.get("name", "report")) + ".jrxml"))
-            Path(output_path).write_text(item["jrxml"], encoding="utf-8")
+            write_xml_utf8(output_path, item["jrxml"])
             if report.get("excelFriendly"):
-                Path(output_path).with_name(Path(output_path).stem + "_x.jrxml").write_text(excel_friendly_jrxml(item["jrxml"]), encoding="utf-8")
+                write_xml_utf8(Path(output_path).with_name(Path(output_path).stem + "_x.jrxml"), excel_friendly_jrxml(item["jrxml"]))
         rows.append({"source": report.get("source", item.get("name", "")), "output": output_path or None, "status": "ok" if item.get("status") == "delivered" else "error", "queueStatus": item.get("status"), "error": item.get("message") if item.get("status") != "delivered" else None, "audit": audit, "fixes": item.get("fixes", []), "diff": item.get("diff"), "lintFindings": report.get("lintFindings", [])})
     report = {"inputDir": str(input_dir), "outputDir": str(output_dir), "files": rows, "queue": queue.status(full=True)}
     (output / "migration_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1600,14 +1636,33 @@ def parse_existing_jrxml(xml_text: str) -> dict:
         if img_expr is not None and img_expr.text:
             logo_path = img_expr.text.strip().strip('"')
 
+    parse_warnings = []
     title_en = next(
-        (t for t in title_texts if not re.search(r"[\u0600-\u06FF]", t)),
-        humanize_label(report_name.removesuffix("_j")),
+        (html_unescape(t) for t in title_texts if not re.search(r"[\u0600-\u06FF]", t)),
+        "",
     )
     title_ar = next(
-        (t for t in title_texts if re.search(r"[\u0600-\u06FF]", t)),
-        title_en,
+        (html_unescape(t) for t in title_texts if re.search(r"[\u0600-\u06FF]", t)),
+        "",
     )
+    if not title_en:
+        parse_warnings.append("English report title could not be recovered")
+    if not title_ar:
+        parse_warnings.append("Arabic report title could not be recovered")
+
+    kpi_cells = {}
+    if title_el is not None:
+        for st in title_el.iter("staticText"):
+            text_node = st.find("text")
+            rep = st.find("reportElement")
+            if text_node is None or not text_node.text or rep is None:
+                continue
+            text = html_unescape(text_node.text.strip())
+            if not text:
+                continue
+            position = (int(rep.attrib.get("y", 0)), int(rep.attrib.get("x", 0)))
+            target = "labelAr" if re.search(r"[\u0600-\u06FF]", text) else "labelEn"
+            kpi_cells.setdefault(position, {})[target] = text
 
     parameters = []
     renamed_notes = []
@@ -1695,20 +1750,113 @@ def parse_existing_jrxml(xml_text: str) -> dict:
         g_expr = ge.text.strip() if (ge is not None and ge.text) else ""
         m_field = re.search(r"\$F\{([A-Za-z0-9_]+)\}", g_expr)
         code_field = m_field.group(1) if m_field else ""
-        groups.append(
-            {
-                "name": g_el.attrib.get("name", f"GRP_{len(groups)+1}"),
-                "codeField": code_field,
-                "nameFieldEn": code_field,
-                "nameFieldAr": code_field,
-                "labelEn": humanize_label(
-                    code_field or g_el.attrib.get("name", "Group")
-                ),
-                "labelAr": "المجموعة",
-                "countNounEn": "records",
-                "countNounAr": "سجل",
-            }
-        )
+        group = {
+            "name": g_el.attrib.get("name", f"GRP_{len(groups)+1}"),
+            "codeField": code_field,
+            "nameFieldEn": code_field,
+            "nameFieldAr": code_field,
+            "labelEn": "",
+            "labelAr": "",
+            "countNounEn": "",
+            "countNounAr": "",
+            "showCode": True,
+        }
+        for tf in g_el.findall(".//groupHeader//textField"):
+            expression = tf.findtext("textFieldExpression") or ""
+            if not expression.strip():
+                continue
+            refs = re.findall(r"\$F\{([A-Za-z0-9_]+)\}", expression)
+            non_code_refs = [name for name in refs if name != code_field]
+            if code_field and refs:
+                group["showCode"] = code_field in refs
+            if non_code_refs:
+                is_arabic = bool(re.search(r"[\u0600-\u06FF]", expression))
+                preferred = [name for name in non_code_refs if name.endswith("_A" if is_arabic else "_L")]
+                target = "nameFieldAr" if is_arabic else "nameFieldEn"
+                group[target] = (preferred or non_code_refs)[0 if preferred else -1]
+            label_match = re.match(r'\s*"((?:\\.|[^"\\])*)\s*:', expression)
+            if label_match:
+                label = label_match.group(1).replace('\\"', '"')
+                target = "labelAr" if re.search(r"[\u0600-\u06FF]", label) else "labelEn"
+                group[target] = label
+            noun_match = re.search(r'\+\s*"((?:\\.|[^"\\])*)"\s*$', expression)
+            if noun_match:
+                noun = noun_match.group(1).replace('\\"', '"').strip()
+                target = "countNounAr" if re.search(r"[\u0600-\u06FF]", noun) else "countNounEn"
+                group[target] = noun
+        if not group["labelEn"] or not group["labelAr"] or not group["countNounEn"] or not group["countNounAr"]:
+            missing = [key for key in ("labelEn", "labelAr", "countNounEn", "countNounAr") if not group[key]]
+            parse_warnings.append("Group %s metadata could not be recovered: %s" % (group["name"], ", ".join(missing)))
+        groups.append(group)
+
+    kpi_rows = {}
+    for (y_pos, x_pos), labels in kpi_cells.items():
+        if labels.get("labelEn") and labels.get("labelAr"):
+            kpi_rows.setdefault(y_pos, []).append((x_pos, labels))
+    group_kpi_row = next(
+        (sorted(row) for _, row in sorted(kpi_rows.items()) if len(row) >= len(groups) + 1),
+        [],
+    ) if groups else []
+    for index, group in enumerate(groups):
+        if index < len(group_kpi_row):
+            labels = group_kpi_row[index][1]
+            group["kpiLabelEn"] = labels["labelEn"]
+            group["kpiLabelAr"] = labels["labelAr"]
+    record_count_labels = {}
+    if len(group_kpi_row) > len(groups):
+        record_count_labels = group_kpi_row[len(groups)][1]
+
+    inferred_filters = filters_from_parameters(parameters, fields)
+    sorted_by_en = " > ".join(g.get("labelEn", "") for g in groups if g.get("codeField"))
+    sorted_by_ar = " > ".join(g.get("labelAr", "") for g in groups if g.get("codeField"))
+    filter_order = []
+    for tf in root.findall(".//title//textField"):
+        expression = tf.findtext("textFieldExpression") or ""
+        labels = list(re.finditer(r"<style[^>]*>(.*?)</style>", expression, re.S))
+        for index, style_label in enumerate(labels):
+            start = style_label.end()
+            end = labels[index + 1].start() if index + 1 < len(labels) else len(expression)
+            refs = re.findall(r"\$P\{([^}]+)\}", expression[start:end])
+            if refs and refs[0] not in ("lang",) and refs[0] not in filter_order:
+                filter_order.append(refs[0])
+        marker = re.search(r"</style>\s*(.*?)\s*$", expression, re.S)
+        if not marker:
+            continue
+        text = html_unescape(marker.group(1).strip().strip('"'))
+        if "Sorted by:" in expression:
+            sorted_by_en = text
+        elif "الترتيب حسب:" in expression:
+            sorted_by_ar = text
+    for filter_item in inferred_filters:
+        param_name = filter_item["parameter"]
+        for tf in root.findall(".//title//textField"):
+            expression = tf.findtext("textFieldExpression") or ""
+            if "</style>" not in expression:
+                continue
+            labels = list(re.finditer(r"<style[^>]*>(.*?)</style>", expression, re.S))
+            for index, style_label in enumerate(labels):
+                start = style_label.end()
+                end = labels[index + 1].start() if index + 1 < len(labels) else len(expression)
+                segment = expression[start:end]
+                if ("$P{%s}" % param_name) not in segment:
+                    continue
+                label = re.sub(r"<[^>]+>", "", style_label.group(1)).strip().rstrip(":")
+                target = "labelAr" if re.search(r"[\u0600-\u06FF]", label) else "labelEn"
+                filter_item[target] = label
+                wrapper = ' == null ? "" : String.valueOf('
+                wrapper_at = segment.find(wrapper)
+                if wrapper_at >= 0:
+                    prefix = segment[:wrapper_at]
+                    value_match = re.search(r'"\s*\+\s*\((.*)$', prefix, re.S)
+                    value = value_match.group(1).strip() if value_match else ""
+                    if value and ("String.valueOf(" + value + ")") in segment:
+                        expr_key = "exprAr" if target == "labelAr" else "exprEn"
+                        filter_item[expr_key] = value
+        if filter_item["labelAr"] == filter_item["labelEn"]:
+            parse_warnings.append("Filter %s Arabic label could not be recovered" % param_name)
+    if filter_order:
+        rank = {name: index for index, name in enumerate(filter_order)}
+        inferred_filters.sort(key=lambda item: rank.get(item.get("parameter", ""), len(rank)))
 
     # Prefer fields actually rendered by the source report and pair bilingual twins.
     rendered = {}
@@ -1759,6 +1907,7 @@ def parse_existing_jrxml(xml_text: str) -> dict:
                         "_x": int(rep.attrib.get("x", 0)) if rep is not None else 0,
                         "format": fmt,
                         "isNumeric": fmt in ("money", "number"),
+                        "isRowNum": en.upper() in ("ROW_NUM", "ROWNUM"),
                     },
                 )
                 if ar != en:
@@ -1803,8 +1952,8 @@ def parse_existing_jrxml(xml_text: str) -> dict:
         "titleEn": title_en,
         "titleAr": title_ar,
         "logoPath": logo_path,
-        "sortedByEn": sorted_label,
-        "sortedByAr": sorted_label,
+        "sortedByEn": sorted_by_en or sorted_label,
+        "sortedByAr": sorted_by_ar,
         "orientation": orientation,
         "pageWidth": page_width,
         "pageHeight": page_height,
@@ -1817,11 +1966,14 @@ def parse_existing_jrxml(xml_text: str) -> dict:
         "fields": fields,
         "variables": variables,
         "groups": groups[:3],
-        "filters": filters_from_parameters(declared_params, fields),
+        "recordCountLabelEn": record_count_labels.get("labelEn", "Total Records"),
+        "recordCountLabelAr": record_count_labels.get("labelAr", "إجمالي السجلات"),
+        "filters": inferred_filters,
         "columns": source_columns,
         "rowRenderMode": row_mode,
         "changeNotes": renamed_notes,
         "notes": renamed_notes,
+        "warnings": parse_warnings,
     }
 
 
@@ -2066,15 +2218,17 @@ def build_jrxml(config: dict) -> str:
             "calc": "Nothing",
             "class": "java.lang.Integer",
             "pattern": "#,##0",
-            "labelEn": "Total Records",
-            "labelAr": "إجمالي السجلات",
+            "labelEn": config.get("recordCountLabelEn", "Total Records"),
+            "labelAr": config.get("recordCountLabelAr", "إجمالي السجلات"),
         }
     )
 
     numeric_cols = [
         c
         for c in columns
-        if c.get("isNumeric") or c.get("format") in ("money", "number")
+        if not c.get("isRowNum")
+        and str(c.get("field", "")).upper() not in ("ROW_NUM", "ROWNUM")
+        and (c.get("isNumeric") or c.get("format") in ("money", "number"))
     ]
     for col in numeric_cols:
         f_name = col["field"]
@@ -3994,8 +4148,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/glossary/seed-from-catalog":
             self._send_json(self.server.glossary_store.seed_from_catalog(builtin_catalog_rows("", 20000)))
         elif path == "/api/glossary/import":
-            rows = import_glossary_csv(base64.b64decode(data.get("content", ""), validate=True))
-            self._send_json(self.server.glossary_store.save(rows))
+            filename = Path(str(data.get("filename") or "uploaded glossary.csv")).name
+            rows, encoding = import_glossary_csv_with_encoding(base64.b64decode(data.get("content", ""), validate=True), filename)
+            result = self.server.glossary_store.save(rows)
+            result["encoding"] = encoding
+            self._send_json(result)
         elif path == "/api/params-dict":
             self.server.parameter_dictionary = normalize_dictionary(data.get("dictionary", {}))
             if self.server.current_project:
@@ -4106,21 +4263,35 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(result)
         elif path == "/api/parse-params-sheet":
             source = resolve_params_path(data.get("path", ""), getattr(self.server, "params_dir", PARAMS_DIR_OVERRIDE))
-            self._send_json({"dictionary": read_parameter_dictionary(source)})
+            dictionary, encoding = read_parameter_dictionary_with_encoding(source)
+            self._send_json({"dictionary": dictionary, "encoding": encoding})
         elif path == "/api/apply-params-sheet":
-            raw_bytes = base64.b64decode(data.get("content", ""))
-            dictionary = read_parameter_dictionary(io.BytesIO(raw_bytes))
-            self._send_json({"dictionary": dictionary, "config": apply_parameter_dictionary(data.get("config", {}), dictionary)})
+            raw_bytes = base64.b64decode(data.get("content", ""), validate=True)
+            filename = Path(str(data.get("filename") or "uploaded parameter sheet")).name
+            source = io.BytesIO(raw_bytes)
+            source.name = filename
+            dictionary, encoding = read_parameter_dictionary_with_encoding(source)
+            self._send_json({"dictionary": dictionary, "encoding": encoding, "config": apply_parameter_dictionary(data.get("config", {}), dictionary)})
         elif path == "/api/diff":
             self._send_json(structural_diff(data.get("before", ""), data.get("after", "")))
         elif path == "/api/parse-schema":
-            raw_bytes = base64.b64decode(data.get("content", ""))
-            self._send_json(parse_schema_export(io.BytesIO(raw_bytes)))
+            raw_bytes = base64.b64decode(data.get("content", ""), validate=True)
+            filename = Path(str(data.get("filename") or "uploaded schema")).name
+            source = io.BytesIO(raw_bytes)
+            source.name = filename
+            self._send_json(parse_schema_export(source))
         elif path == "/api/fix-order-by":
             updated, notes = sync_query_order_by(data.get("sql", ""), data.get("groups", []))
             self._send_json({"sql": updated, "changeNotes": notes})
         elif path == "/api/parse-jrxml":
-            self._send_json(parse_existing_jrxml(data.get("xml", "")))
+            if data.get("xmlBase64") is not None:
+                filename = Path(str(data.get("filename") or "uploaded.jrxml")).name
+                xml_text = decode_xml_bytes(base64.b64decode(data.get("xmlBase64", ""), validate=True), filename)
+                parsed = parse_existing_jrxml(xml_text)
+                parsed["sourceXml"] = xml_text
+                self._send_json(parsed)
+            else:
+                self._send_json(parse_existing_jrxml(data.get("xml", "")))
         else:
             return False
         return True
@@ -4237,6 +4408,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         try:
             self._dispatch_post(path, data)
         except ValueError as exc:
+            if str(exc).startswith("Could not decode "):
+                self._send_json({"error": str(exc)}, 400)
+                return
             if path == "/api/rag-generate":
                 LOGGER.info("Report generation request rejected: %s", exc)
                 self._send_json({"error": "Invalid request"}, 400)
@@ -4274,6 +4448,10 @@ def detect_lan_ip() -> str:
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(
         description="HMIS JRXML Report Studio & Generator (DMS Light Mode Spec v9)"
     )
@@ -4358,7 +4536,9 @@ def main():
             parser.error("--out is required with --describe unless --plan-only is set")
         if args.schema:
             try:
-                schema_rows = parse_schema_export(args.schema)["rows"]
+                schema_result = parse_schema_export(args.schema)
+                schema_rows = schema_result["rows"]
+                print("[INFO] Schema input encoding: %s" % schema_result["encoding"], file=sys.stderr)
             except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as exc:
                 parser.error("could not read --schema: %s" % exc)
         else:
@@ -4373,18 +4553,18 @@ def main():
             sys.exit(1)
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(result["jrxml"], encoding="utf-8")
+        write_xml_utf8(out_path, result["jrxml"])
         print("[OK] Generated JRXML from the reviewed offline SQL draft -> %s" % out_path)
         print(result.get("generationNote", "Review the SQL before use."))
         sys.exit(0)
     if args.schema or args.out or args.plan_only:
         parser.error("--schema, --out, and --plan-only require --describe")
     if args.audit_only:
-        result=audit_jrxml(Path(args.audit_only).read_text(encoding="utf-8"), target_jasper_version=args.target_jasper_version); print(json.dumps(result,ensure_ascii=False,indent=2)); print("Report-Maker 5: %d ok, %d failed, %d warnings" % (int(bool(result["passed"])), int(not result["passed"]), int(result.get("warnings", 0)))); sys.exit(0 if result["passed"] else 1)
+        result=audit_jrxml(read_xml_text(args.audit_only), target_jasper_version=args.target_jasper_version); print(json.dumps(result,ensure_ascii=False,indent=2)); print("Report-Maker 5: %d ok, %d failed, %d warnings" % (int(bool(result["passed"])), int(not result["passed"]), int(result.get("warnings", 0)))); sys.exit(0 if result["passed"] else 1)
     if args.golden_update:
         Path(args.golden_update).mkdir(parents=True, exist_ok=True)
         for inp in sorted(Path(args.golden_update).glob("*.input.jrxml")):
-            expected=inp.with_name(inp.name.replace(".input.jrxml",".expected.jrxml")); cfg={**copy.deepcopy(EMPTY_CONFIG),**parse_existing_jrxml(inp.read_text(encoding="utf-8"))}; expected.write_text(build_jrxml(cfg),encoding="utf-8")
+            expected=inp.with_name(inp.name.replace(".input.jrxml",".expected.jrxml")); cfg={**copy.deepcopy(EMPTY_CONFIG),**parse_existing_jrxml(read_xml_text(inp))}; write_xml_utf8(expected, build_jrxml(cfg))
         print(f"[OK] Golden files updated in {args.golden_update}"); print("Report-Maker 5: 1 ok, 0 failed, 0 warnings"); sys.exit(0)
     if args.check:
         results=check_goldens(args.check)
@@ -4410,6 +4590,9 @@ def main():
     if args.batch_dir:
         if not args.out_dir:
             parser.error("--out-dir is required with --batch-dir")
+        if args.params_sheet:
+            _dictionary, sheet_encoding = read_parameter_dictionary_with_encoding(args.params_sheet)
+            print("[INFO] Parameter sheet encoding: %s" % sheet_encoding, file=sys.stderr)
         batch_options = {
             "pagePreset": args.page_preset,
             "excelFriendly": args.excel_friendly,
@@ -4443,17 +4626,16 @@ def main():
         )
 
     if args.input_jrxml:
-        with open(args.input_jrxml, "r", encoding="utf-8") as f:
-            raw_xml = f.read()
+        raw_xml = read_xml_text(args.input_jrxml)
         parsed = parse_existing_jrxml(raw_xml)
         cfg = {**copy.deepcopy(EMPTY_CONFIG), **parsed}
         cfg.pop("isEmpty", None)
         if args.archetype:
             cfg = apply_archetype(args.archetype, cfg.get("fields", []), cfg, matcher=retrieve_report_context)["config"]
         if args.params_sheet:
-            cfg = apply_parameter_dictionary(
-                cfg, read_parameter_dictionary(args.params_sheet)
-            )
+            dictionary, sheet_encoding = read_parameter_dictionary_with_encoding(args.params_sheet)
+            print("[INFO] Parameter sheet encoding: %s" % sheet_encoding, file=sys.stderr)
+            cfg = apply_parameter_dictionary(cfg, dictionary)
         if args.title_en:
             cfg["titleEn"] = args.title_en
         if args.title_ar:
@@ -4493,10 +4675,9 @@ def main():
         audit_res = audit_jrxml(out_xml, target_jasper_version=cfg.get("targetJasperVersion", args.target_jasper_version))
         _add_config_audit_warnings(audit_res, cfg)
         out_path = args.output or f"{cfg['reportName']}.jrxml"
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(out_xml)
+        write_xml_utf8(out_path, out_xml)
         if args.excel_friendly:
-            Path(out_path).with_name(Path(out_path).stem + "_x.jrxml").write_text(excel_friendly_jrxml(out_xml), encoding="utf-8")
+            write_xml_utf8(Path(out_path).with_name(Path(out_path).stem + "_x.jrxml"), excel_friendly_jrxml(out_xml))
         if args.compile_jasper:
             compiled = compile_jrxml_to_jasper(out_xml, args.jasper_home or "")
             if compiled.get("ok"):

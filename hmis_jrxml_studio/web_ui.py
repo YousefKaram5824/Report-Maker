@@ -1525,17 +1525,20 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (!files.length) return;
       const newlyLoaded = [];
       for (const file of files) {
-        const text = await file.text();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         const res = await fetch("/api/parse-jrxml", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ xml: text })
+          body: JSON.stringify({ filename: file.name, xmlBase64: btoa(binary) })
         });
         const parsed = await res.json();
         if (parsed.error) {
           showToast(`${file.name}: ${parsed.error}`, "error");
           continue;
         }
+        const text = parsed.sourceXml || "";
         const cfg = {
           ...JSON.parse(JSON.stringify(EMPTY_TEMPLATE)),
           ...parsed,
@@ -1845,7 +1848,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       currentConfig = data.config;
       loadConfigToForm(currentConfig);
       if (hasActiveReport) await generateJrxml();
-      showToast(`Applied ${Object.keys(data.dictionary || {}).length} dictionary parameters`, "success");
+      showToast(`Applied ${Object.keys(data.dictionary || {}).length} dictionary parameters (${data.encoding || "encoding unknown"})`, "success");
     }
 
     async function applySchemaSheet(ev) {
@@ -1862,11 +1865,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const d = await r.json();
       if (d.error) { showToast(d.error, "error"); return; }
       schemaRows = d.rows || [];
-      document.getElementById("schemaStatus").textContent = `${d.count} columns loaded`;
+      document.getElementById("schemaStatus").textContent = `${d.count} columns loaded (${d.encoding || "encoding unknown"})`;
       refreshFieldSuggestions();
       renderSchema();
       renderRagExamples();
-      showToast(`Loaded ${d.count} TOAD schema columns`, "success");
+      showToast(`Loaded ${d.count} TOAD schema columns (${d.encoding || "encoding unknown"})`, "success");
     }
 
     async function fixOrderBy() {
@@ -2275,7 +2278,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     async function downloadQueueZip(){try{const d=await round5Fetch("/api/queue/status");const files=[];for(const i of d.items||[]){if(i.status!=="delivered")continue;const detail=await round5Fetch("/api/queue/item?id="+encodeURIComponent(i.id));if(detail.item&&detail.item.jrxml)files.push({filename:(i.name||"report")+".jrxml",content:detail.item.jrxml});}if(!files.length)return;const z=await round5Fetch("/api/bundle-zip","POST",{files});const bytes=Uint8Array.from(atob(z.zipBase64),c=>c.charCodeAt(0));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));a.download="delivery.zip";a.click();}catch(e){showToast(e.message,"error");}}
     async function markQueueDelivered(id){try{await round5Fetch("/api/queue/mark-delivered","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
     async function skipQueueItem(id){try{await round5Fetch("/api/queue/skip","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
-    async function importGlossaryCsv(ev){const file=ev.target.files&&ev.target.files[0];if(!file)return;try{const bytes=new Uint8Array(await file.arrayBuffer());let bin="";for(const b of bytes)bin+=String.fromCharCode(b);const d=await round5Fetch("/api/glossary/import","POST",{content:btoa(bin)});glossaryRows=d.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();showToast("Glossary CSV imported","success");}catch(e){showToast(e.message,"error");}finally{ev.target.value="";}}
+    async function importGlossaryCsv(ev){const file=ev.target.files&&ev.target.files[0];if(!file)return;try{const bytes=new Uint8Array(await file.arrayBuffer());let bin="";for(let i=0;i<bytes.length;i+=0x8000)bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));const d=await round5Fetch("/api/glossary/import","POST",{filename:file.name,content:btoa(bin)});glossaryRows=d.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();showToast(`Glossary CSV imported (${d.encoding||"encoding unknown"})`,"success");}catch(e){showToast(e.message,"error");}finally{ev.target.value="";}}
     async function saveGlossary(){try{const terms=glossaryRows;const d=await round5Fetch("/api/glossary","POST",{terms});glossaryRows=d.terms||terms;savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows);renderGlossaryTable();return d;}catch(e){showToast(e.message,"error");throw e;}}
     async function seedGlossary(){try{const d=await round5Fetch("/api/glossary/seed-from-catalog","POST",{});glossaryRows=d.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));renderGlossaryTable();}catch(e){showToast(e.message,"error");}}
     async function translateMissingLabels(){try{await saveGlossary();currentConfig.useGlossary=true;generateJrxml();}catch(e){showToast(e.message,"error");}}

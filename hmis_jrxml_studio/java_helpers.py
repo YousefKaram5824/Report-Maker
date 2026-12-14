@@ -53,7 +53,7 @@ public class PreviewHelper {
     params.put("net.sf.jasperreports.default.pdf.encoding", "Identity-H");
     params.put("net.sf.jasperreports.default.pdf.embedded", "true");
     if (!paramsFile.isEmpty()) {
-      Properties p=new Properties(); p.load(new FileInputStream(paramsFile));
+      Properties p=new Properties(); p.load(new InputStreamReader(new FileInputStream(paramsFile), StandardCharsets.UTF_8));
       for (String k : p.stringPropertyNames()) params.put(k, p.getProperty(k));
     }
     for (JRParameter parameter : report.getParameters()) {

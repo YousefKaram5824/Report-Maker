@@ -29,8 +29,8 @@ The glossary is represented as `{"terms":[{"en":"Clinic","ar":"عيادة","sour
 New behavior is opt-in, and the defaults retain the existing builder path:
 
 - `kpiLayout`: `cards` (default), `strip`, or `compact`. The latter two are transformed after normal XML generation.
-- `charts`: rows with `type`, `categoryField`, `valueField`, `title`, and optional `maxItems` (default 8). Bar-chart rows are accepted by the configuration. Pie charts are not emitted and are reported as unsupported. Chart rendering remains incomplete; do not assume charts appear in a PDF.
-- `arabicIndicDigits`: global default `false`; a column may independently set `arabicIndicDigits`. Numeric/date Arabic output is intended to translate digits and separators. This transform is not yet fully integrated into every expression type, including KPI and group counts.
+- `charts`: rows with `type`, `categoryField`, `valueField`, `title`, and optional `maxItems` (default 8). Bar-chart rows are accepted by the configuration but not rendered. Pie charts are not emitted. Audits report `CHART_BAR_UNIMPLEMENTED` or `CHART_PIE_UNSUPPORTED` for configured rows.
+- `arabicIndicDigits`: global default `false`; a column may independently set `arabicIndicDigits`. Opted-in Arabic-branch numeric and date fields use Java formatting and translate digits and separators. The global option also covers KPI and group-count variables. Manually review expressions with custom value types.
 - `useFragments`: default `false`. When enabled, fragments under `studio_data/fragments/` take precedence over packaged examples under `hmis_jrxml_studio/fragments/`.
 - `rescaleColumnsOnPreset`: default `true`, effective only when `pagePreset` is selected. Auto-width allocation uses exact-sum integer widths and reports when its minimum width had to be reduced.
 
@@ -71,3 +71,79 @@ The only permitted code check for this delivery is `python -m py_compile` over e
 ## Source layout
 
 `hmis_jrxml_studio_5.py` is the executable and import-compatible façade. Its companion `hmis_jrxml_studio/` package contains defaults, authoring, queue, project, security, glossary, parameter-dictionary, and fragment logic, plus the inline UI template. Keep the package beside the entry point.
+
+
+## Offline RAG Phase 1
+
+`POST /api/rag-generate` uses an offline, table-aware catalog index to rank schema columns, extract a bilingual `ReportPlan`, and draft review-only SQL. The existing response keys (`config`, `retrieved`, `jrxml`, `audit`, and `generationNote`) remain; the response now also includes `plan`. Retrieved items include the owning table, normalized score, match reasons, and a `suggestionOnly` flag. Items below the minimum relevance threshold are suggestions only and are not silently used to build a report.
+
+The index reads schema-export rows, the built-in catalog, and current-report fields, and caches the result by content hash. English/Arabic normalization and editable offline abbreviations are in `hmis_jrxml_studio/rag/synonyms.json`; persisted glossary pairs are merged into the ranking synonyms for RAG generation. Arabic labels use catalog comments or glossary entries. Missing Arabic labels remain blank in the report config and are marked `needs_translation` in the plan.
+
+Generated SQL uses catalog identifiers, selected join keys, lowercase Jasper parameters, and `$P{hscd}` filters for included tables that expose `HSCD`. It is never executed automatically. Review the SQL, join notes, lint findings, unresolved terms, and warnings before using it. The plan-first review UI, `POST /api/rag-plan`, follow-up edits, and CLI description flags are documented below.
+
+## Offline RAG Phase 2
+
+The Create a report panel builds a plan before generating a report. The RTL-aware request box has up to four examples derived from the loaded schema catalog. Show plan returns a review card with removable catalog-bound fields, groups, measures, and filters; catalog search can add choices. Ambiguous gross/net amounts and unresolved catalog terms show clickable choices when the catalog has candidates. The SQL draft is collapsed by default, editable for catalog-backed plans, linted, and checked against the plan's output field names and order. Create report stays disabled until the reviewed plan has output fields and valid SQL. SQL is never executed by planning, linting, or report creation.
+
+`POST /api/rag-plan` returns the plan, retrieved metadata, draft output fields, lint findings, and status without building or saving JRXML. `POST /api/rag-generate` accepts the edited plan and SQL. Both routes use the shared Host/Origin, token, JSON content-type, request-size, rate-limit, and read-only checks.
+
+Follow-up edits accept bounded deterministic English/Arabic commands such as `group by department`, `remove patient name`, and `أضف التاريخ`. Undo restores the previous plan. Each changed field must match the loaded catalog. Without catalog lineage, the bundled doctor-income template remains fixed; load a schema export to edit its SQL or field choices. Current report fields can inform retrieval, but a new query still needs catalog table lineage.
+
+CLI examples:
+
+```bash
+# Print the offline plan as JSON, using the bundled catalog
+python3 hmis_jrxml_studio_5.py --describe "total net income by department" --plan-only
+
+# Use a TOAD schema export and write reviewed-draft JRXML
+python3 hmis_jrxml_studio_5.py --describe "doctors' income by department" --schema schema.csv --out doctor_income.jrxml
+```
+
+`--schema` accepts the existing standard-library CSV/XLSX schema export format. `--plan-only` prints the plan JSON and does not create JRXML. For generation, `--out` is required. The existing `--output` option remains unchanged for input-JRXML CLI mode.
+
+### Phase 2 manual click checks
+
+1. Load a CSV/XLSX schema export and confirm the four examples reflect its catalog fields. Try an Arabic request and confirm the request box follows RTL direction.
+2. Show a plan. Remove a chip, add a field in each category, and confirm every chip shows its table, column, and selection reason.
+3. Use a schema containing both gross and net amount fields. Confirm the clarification choices update the measure and SQL.
+4. Edit SQL to add a second statement, change a SELECT alias, and remove a required `$P{hscd}` predicate. Confirm lint/server validation blocks report creation. Restore valid SQL and create JRXML.
+5. Apply `group by department`, `remove patient name`, and `أضف التاريخ` separately. Confirm the change note and Undo restore the prior plan.
+6. With no schema export, confirm the no-schema choices appear. Load a schema export from the button. With an active report, select Use current report fields and confirm the lineage limitation is explained.
+7. Run the CLI plan-only and generation examples above. Confirm plan-only prints JSON and generation writes only JRXML; verify no SQL is executed.
+
+Phase 2 delivery is limited to planning and UI/CLI authoring. The bundled fallback SQL and current-report-only fields do not support editable, newly drafted SQL without catalog table lineage. SQL lint is advisory; server-side validation enforces a single catalog-bound SELECT, exact output fields, permitted tables, and required tenant predicates.
+
+## Report-Maker RAG Phase 3: optional language model
+
+Model features are disabled by default. The offline planner and retrieval remain available without a model service or network connection. Use these flags with the web app or `--describe`:
+
+```bash
+# Local OpenAI-compatible chat endpoint (for example, Ollama)
+python3 hmis_jrxml_studio_5.py --describe "doctor income by department" --plan-only --llm-url http://127.0.0.1:11434/v1 --llm-model local-model
+
+# Optional semantic ranking. The endpoint must expose an embeddings route.
+python3 hmis_jrxml_studio_5.py --describe "doctor income by department" --plan-only --llm-url http://127.0.0.1:11434/v1 --llm-embed-model embedding-model
+
+# Remote endpoints require an explicit opt-in
+python3 hmis_jrxml_studio_5.py --describe "doctor income by department" --plan-only --llm-url https://llm.example/v1 --llm-model model-name --llm-allow-remote
+```
+
+The API key is read only from `REPORT_MAKER_LLM_KEY`. The application does not log or save the key or full prompt. A model receives the request and up to 40 retrieved table/column names, types, and comments. It receives no query results, sample rows, credentials, or JDBC URLs. The UI displays a notice whenever chat or embedding model transmission is enabled. RAG POST requests retain the shared security checks.
+
+Model output must be JSON. Plans are checked against retrieved catalog identifiers. Model SQL is restricted to a single comment-free `SELECT`, retrieved catalog tables and columns, accepted join keys, declared parameters, and required `HSCD = $P{hscd}` filters. Invalid JSON, validation failures, timeouts, endpoint errors, and unusable responses fall back to the offline planner. SQL generation still uses the existing catalog-grounded authoring path. Generated SQL is review-only and never executed automatically.
+
+`--llm-embed-model` enables semantic reranking only when explicitly supplied. It sends the request and retrieved metadata to the endpoint's embeddings route. Vectors are cached at `studio_data/rag_embeddings.json` or below the configured `--work-dir`, keyed by catalog metadata hash. Embedding scores are combined with BM25, which retains the larger weight. In `--read-only` web mode, vectors are not written to disk.
+
+### Phase 3 manual checks
+
+1. Start without LLM flags. Confirm offline planning works and no model notice appears.
+2. Configure a local OpenAI-compatible endpoint. Confirm the UI notice appears and inspect endpoint logs for the request and retrieved metadata only.
+3. Return invalid JSON, an unknown identifier, unsafe SQL, a missing tenant predicate, an unapproved join, and an undeclared parameter in separate runs. Confirm fallback to the offline plan.
+4. Stop the endpoint or force a timeout. Confirm fallback without exposing exception details in the UI.
+5. Try a remote URL without `--llm-allow-remote`. Confirm transmission is refused and offline planning remains available. Use remote opt-in only with a trusted endpoint.
+6. Enable embeddings and confirm retrieved ordering can change and vectors are cached. Repeat with `--read-only` and confirm no cache file is written.
+7. Confirm SQL is never executed by planning, linting, or report creation.
+
+Phase 4 has started with request-term-to-column memory. After a user edits a plan and successfully creates JRXML, the app stores normalized report terms and selected catalog identifiers in `studio_data/rag_memory.json` (or the configured `--work-dir`). It does not store the full request or data values. Learned mappings add a capped retrieval boost. Mapping terms are limited to general report vocabulary and terms present in the selected catalog field's metadata. The file is created empty with schema version 1 and populated by qualifying report creation.
+
+The remaining Phase 4 work is to add UI controls to view and delete mappings, `--rag-eval FILE` with precision, recall, and table accuracy in offline/model modes, and an editable 15-request English/Arabic example corpus.
