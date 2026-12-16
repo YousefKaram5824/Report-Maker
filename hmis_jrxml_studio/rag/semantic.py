@@ -1,0 +1,226 @@
+"""Deterministic semantic metadata for normalized HMIS catalog records.
+
+The semantic layer is additive: raw catalog identifiers and source metadata remain
+unchanged, while this module supplies stable roles and presentation hints for later
+profile resolution.
+"""
+import re
+from typing import Iterable
+
+from .text import normalize_text
+
+
+_ROLE_RULES = (
+    ("tenant_key", ("hscd", "tenant", "tenant_id", "hospital_code")),
+    ("hospital_code", ("hospital_code", "hospital_id", "hosp_code")),
+    ("hospital_name", ("hospital_name", "hospital", "hospital_nm", "hosp_name")),
+    ("patient_name", ("patient_name", "patient_nm", "patname", "pat_nm")),
+    ("medical_number", ("medical_number", "medical_no", "medical_id", "mrn", "patient_id", "patid")),
+    ("account_number", ("account_number", "account_no", "account_id", "acct_no")),
+    ("doctor_code", ("doctor_code", "doctor_id", "doctor_no", "drcd", "dr_id")),
+    ("doctor_name", ("doctor_name", "doctor_nm", "physician_name", "drnm", "dr_nm")),
+    ("clinic_code", ("clinic_code", "clinic_id", "clinic_no", "clcd", "cl_id")),
+    ("clinic_name", ("clinic_name", "clinic_nm", "service_name", "clnm", "cl_nm")),
+    ("resource_code", ("resource_code", "resource_id", "resource_no")),
+    ("resource_name", ("resource_name", "resource_nm")),
+    ("department_code", ("department_code", "department_id", "department_no", "dept_code", "depcd", "dpcd")),
+    ("department_name", ("department_name", "department_nm", "dept_name", "depnm", "dpnm")),
+    ("pharmacy", ("pharmacy", "pharmacy_code", "pharmacy_id")),
+    ("warehouse", ("warehouse", "warehouse_code", "warehouse_id")),
+    ("drug", ("drug", "drug_code", "drug_id", "medicine", "medication")),
+    ("batch", ("batch", "batch_no", "lot", "lot_no")),
+    ("expiry_date", ("expiry_date", "expiration_date", "expiry", "expire_date")),
+    ("financial_category", ("financial_category", "finance_category", "category_code", "category_name")),
+    ("insurance_company", ("insurance_company", "insurer", "insurance")),
+    ("payer", ("payer", "payor")),
+    ("net_amount", ("net_amount", "net_amt", "netamnt", "net")),
+    ("gross_amount", ("gross_amount", "gross_amt", "grossamnt", "gross")),
+    ("discount", ("discount", "discount_amount", "discount_amt")),
+    ("tax", ("tax", "tax_amount", "tax_amt", "vat")),
+    ("amount", ("amount", "amt", "charge", "charge_amount", "fee", "price", "cost", "revenue", "income")),
+    ("quantity", ("quantity", "qty", "count_qty")),
+    ("appointment_date", ("appointment_date", "appointment_dt", "booking_date")),
+    ("appointment_time", ("appointment_time", "appointment_tm", "booking_time")),
+    ("visit_date", ("visit_date", "visit_dt", "encounter_date", "encounter_dt")),
+    ("admission_date", ("admission_date", "admit_date", "admission_dt")),
+    ("discharge_date", ("discharge_date", "discharge_dt")),
+    ("bed", ("bed", "bed_code", "bed_id")),
+    ("nursing_station", ("nursing_station", "nursing", "ward")),
+    ("transaction", ("transaction", "transaction_id", "transaction_no", "trans_id")),
+    ("transfer_source", ("transfer_source", "source_department", "from_department")),
+    ("transfer_destination", ("transfer_destination", "destination_department", "to_department")),
+    ("date", ("date", "date_id", "datetime", "timestamp", "_dt", "_date")),
+    ("code", ("code", "_cd", "_id", "_no", "number")),
+    ("description", ("description", "desc", "details", "text")),
+    ("status", ("status", "state", "active")),
+    ("count", ("count", "record_count", "total_count")),
+    ("measure", ("measure", "value", "total", "sum")),
+)
+
+_ROLE_ALIASES = {
+    "tenant_key": ["tenant", "hospital code", "hospital tenant", "HSCD"],
+    "hospital_name": ["hospital", "facility", "hospital name"],
+    "patient_name": ["patient", "patient name", "مريض", "اسم المريض"],
+    "medical_number": ["medical number", "medical no", "MRN", "patient number"],
+    "account_number": ["account number", "account no", "account"],
+    "doctor_name": ["doctor", "physician", "doctor name", "طبيب", "الطبيب"],
+    "clinic_name": ["clinic", "service", "clinic name", "عيادة"],
+    "department_name": ["department", "dept", "department name", "قسم", "القسم"],
+    "drug": ["drug", "medicine", "medication", "دواء"],
+    "expiry_date": ["expiry date", "expiration date", "تاريخ الانتهاء"],
+    "amount": ["amount", "charge", "fee", "price", "revenue", "income", "مبلغ", "إيراد"],
+    "net_amount": ["net amount", "net", "صافي"],
+    "gross_amount": ["gross amount", "gross", "إجمالي"],
+    "quantity": ["quantity", "qty", "كمية"],
+    "appointment_date": ["appointment date", "booking date", "موعد"],
+    "visit_date": ["visit date", "encounter date", "تاريخ الزيارة"],
+    "admission_date": ["admission date", "تاريخ الدخول"],
+    "discharge_date": ["discharge date", "تاريخ الخروج"],
+    "status": ["status", "state", "حالة"],
+    "count": ["count", "number", "عدد"],
+}
+
+_MODULE_VOCABULARY = {
+    "outpatient": ("outpatient", "visit", "appointment", "clinic", "encounter"),
+    "patient_accounting": ("account", "billing", "finance", "invoice", "payer", "insurance", "payment"),
+    "pharmacy": ("pharmacy", "drug", "medicine", "medication", "warehouse", "stock", "batch"),
+    "inpatient": ("inpatient", "admission", "discharge", "bed", "nursing", "ward", "transfer"),
+}
+
+_ENTITY_VOCABULARY = {
+    "hospital": ("hospital", "facility", "hosp"),
+    "patient": ("patient", "pat", "mrn", "medical"),
+    "doctor": ("doctor", "physician", "dr"),
+    "clinic": ("clinic", "service"),
+    "department": ("department", "dept", "dpcd", "dpnm"),
+    "pharmacy": ("pharmacy", "drug", "medicine", "medication"),
+    "warehouse": ("warehouse", "stock", "store"),
+    "account": ("account", "billing", "invoice", "payer"),
+    "visit": ("visit", "encounter", "appointment"),
+    "inpatient": ("admission", "discharge", "bed", "ward", "nursing"),
+    "transaction": ("transaction", "transfer", "payment"),
+}
+
+
+def _compact(value: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
+
+
+def _tokens(*values: object) -> set[str]:
+    return set(normalize_text(" ".join(str(x or "") for x in values)))
+
+
+def _detect_module(table: str, comments: str) -> str:
+    tokens = _tokens(table, comments)
+    compact = _compact(table)
+    for module, hints in _MODULE_VOCABULARY.items():
+        for hint in hints:
+            hint_tokens = set(normalize_text(hint))
+            if hint_tokens and hint_tokens <= tokens:
+                return module
+            if _compact(hint) and _compact(hint) in compact:
+                return module
+    return ""
+
+
+def _detect_entity(role: str, column: str, comments: str) -> str:
+    if role:
+        prefix = role.rsplit("_", 1)[0] if "_" in role else role
+        if prefix in _ENTITY_VOCABULARY:
+            return prefix
+    tokens = _tokens(column, comments)
+    compact = _compact(column)
+    for entity, hints in _ENTITY_VOCABULARY.items():
+        if any(set(normalize_text(hint)) <= tokens or (_compact(hint) and _compact(hint) in compact) for hint in hints):
+            return entity
+    return ""
+
+
+def _pair_column(column: str, raw: dict) -> str:
+    explicit = raw.get("PAIRED_COLUMN", raw.get("pairedColumn", raw.get("PAIR_COLUMN", "")))
+    if explicit:
+        return str(explicit).strip().upper()
+    upper = column.upper()
+    if upper.endswith("_L"):
+        return upper[:-2] + "_A"
+    if upper.endswith("_A"):
+        return upper[:-2] + "_L"
+    if upper.endswith("NL"):
+        return upper[:-2] + "NA"
+    if upper.endswith("NA"):
+        return upper[:-2] + "NL"
+    return ""
+
+
+def _label_en(column: str, comment: str, role: str) -> str:
+    if comment.strip():
+        return comment.strip()
+    if role in _ROLE_ALIASES:
+        return _ROLE_ALIASES[role][0].title()
+    value = re.sub(r"(?:_L|_A|NL|NA)$", "", column.upper())
+    parts = re.findall(r"[A-Z]+|[0-9]+", value)
+    return " ".join(part.title() for part in parts) or value
+
+
+def _label_ar(comment: str, role: str) -> str:
+    if comment.strip():
+        return comment.strip()
+    # Do not synthesize Arabic from an English role. Glossary and paired-column
+    # resolution remain available in the plan layer when explicitly configured.
+    return ""
+
+
+def _detect_role(column: str, table: str, comments: str, java_type: str) -> str:
+    compact = _compact(column)
+    tokens = _tokens(column, comments)
+    for role, hints in _ROLE_RULES:
+        if any(hint.startswith("_") and compact.endswith(hint[1:]) for hint in hints):
+            return role
+        if any(_compact(hint) and (_compact(hint) == compact or _compact(hint) in compact) for hint in hints):
+            return role
+        if any(set(normalize_text(hint)) <= tokens for hint in hints if normalize_text(hint)):
+            return role
+    numeric = str(java_type).casefold()
+    if any(x in numeric for x in ("number", "numeric", "decimal", "integer", "long", "double", "float", "bigdecimal")):
+        return "measure"
+    if any(x in compact for x in ("date", "time", "dt", "timestamp")):
+        return "date"
+    if compact.endswith(("cd", "id", "no", "code")):
+        return "code"
+    return ""
+
+
+def enrich_catalog_records(records: Iterable[dict]) -> list[dict]:
+    """Return records with deterministic additive semantic metadata."""
+    items = [dict(record) for record in records]
+    for item in items:
+        raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
+        table = str(item.get("table", "")).upper()
+        column = str(item.get("column", "")).upper()
+        comments = " ".join(str(item.get(key, "")) for key in ("table_comment_en", "column_comment_en", "table_comment_ar", "column_comment_ar"))
+        role = _detect_role(column, table, comments, item.get("java_class") or item.get("type"))
+        pair = _pair_column(column, raw)
+        language = "ar" if column.endswith(("_A", "NA")) else ("en" if column.endswith(("_L", "NL")) else "")
+        module = _detect_module(table, comments)
+        entity = _detect_entity(role, column, comments)
+        aliases = list(dict.fromkeys(_ROLE_ALIASES.get(role, []) + [x for x in (item.get("column_comment_en"), item.get("column_comment_ar")) if x]))
+        item.update({
+            "module": module,
+            "entity": entity,
+            "role": role,
+            "language": language,
+            "pairedColumn": pair,
+            "labelEn": _label_en(column, str(item.get("column_comment_en", "")), role),
+            "labelAr": _label_ar(str(item.get("column_comment_ar", "")), role),
+            "isTenantKey": column.casefold() == "hscd" or role == "tenant_key",
+            "isIdentifier": role.endswith(("_code", "_number")) or role in {"code", "account_number", "medical_number"},
+            "isMeasure": role in {"amount", "net_amount", "gross_amount", "discount", "tax", "quantity", "count", "measure"},
+            "isDate": role.endswith("_date") or role in {"date", "appointment_time"},
+            "aliases": aliases,
+        })
+    keys = {(x.get("table"), x.get("column")) for x in items}
+    for item in items:
+        pair = item.get("pairedColumn", "")
+        if pair and (item.get("table"), pair) not in keys:
+            item["pairedColumn"] = ""
+    return items

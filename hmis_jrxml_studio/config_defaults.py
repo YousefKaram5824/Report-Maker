@@ -69,12 +69,7 @@ DEFAULT_CONFIG = {
     ),
     "parameters": [
         {"name": "hscd", "class": "java.lang.String", "defaultValueExpression": '"01"'},
-        {
-            "name": "make_as",
-            "class": "java.lang.String",
-            "isForPrompting": "false",
-            "defaultValueExpression": '"System User"',
-        },
+        {"name": "make_as", "class": "java.lang.String", "isForPrompting": "false", "defaultValueExpression": '"System User"'},
         {
             "name": "from_date",
             "class": "java.util.Date",

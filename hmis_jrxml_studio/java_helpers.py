@@ -1,6 +1,6 @@
 """Embedded Java source used by preview and database helpers."""
 
-PREVIEW_HELPER_JAVA = r"""
+PREVIEW_HELPER_JAVA = r'''
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.math.BigDecimal;
@@ -86,9 +86,9 @@ public class PreviewHelper {
     System.out.print("{\"pages\":" + print.getPages().size() + ",\"missingGlyphs\":null,\"warnings\":" + warningJson(warnings) + "}");
   }
 }
-"""
+'''
 
-QUERY_HELPER_JAVA = r"""
+QUERY_HELPER_JAVA = r'''
 import java.io.*;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -190,4 +190,4 @@ public class QueryHelper {
     }
   }
 }
-"""
+'''

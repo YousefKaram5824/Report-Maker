@@ -13,7 +13,6 @@ try:
 except ImportError:
     winreg = None
 
-
 def _verify_jdk_dir(jdk_dir):
     """Return Java and javac executable paths when a directory contains a working JDK."""
     if not jdk_dir or not jdk_dir.is_dir():
@@ -25,19 +24,14 @@ def _verify_jdk_dir(jdk_dir):
         return None
     try:
         result = subprocess.run(
-            [str(javac_exe), "-version"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=5,
+            [str(javac_exe), "-version"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5
         )
         if result.returncode == 0:
             return str(java_exe), str(javac_exe)
     except Exception:
         pass
     return None
-
 
 def _jdk8_sort_key(path):
     """Prefer JDK 8 (1.8) with the highest update number when several are installed."""
@@ -46,7 +40,6 @@ def _jdk8_sort_key(path):
     match = re.search(r"(?:1\.8\.0_|jdk-?8u?)(\d+)", name)
     build_num = int(match.group(1)) if match else 0
     return is_jdk8, build_num
-
 
 def find_jdk8():
     """Locate a usable JDK, preferring JDK 8, via environment, registry, and common paths."""
@@ -94,17 +87,13 @@ def find_jdk8():
                             with winreg.OpenKey(key, subkey_name) as subkey:
                                 for value_name in ("JavaHome", "InstallationPath"):
                                     try:
-                                        value, _ = winreg.QueryValueEx(
-                                            subkey, value_name
-                                        )
+                                        value, _ = winreg.QueryValueEx(subkey, value_name)
                                         if value:
                                             candidates.append(Path(value))
                                     except OSError:
                                         pass
                                 try:
-                                    with winreg.OpenKey(
-                                        subkey, r"hotspot\MSI"
-                                    ) as msi_key:
+                                    with winreg.OpenKey(subkey, r"hotspot\MSI") as msi_key:
                                         value, _ = winreg.QueryValueEx(msi_key, "Path")
                                         if value:
                                             candidates.append(Path(value))
@@ -131,9 +120,7 @@ def find_jdk8():
             except OSError:
                 pass
 
-    unique_candidates = list(
-        dict.fromkeys(p.resolve() for p in candidates if p.exists())
-    )
+    unique_candidates = list(dict.fromkeys(p.resolve() for p in candidates if p.exists()))
     unique_candidates.sort(key=_jdk8_sort_key, reverse=True)
     for jdk_path in unique_candidates:
         verified = _verify_jdk_dir(jdk_path)
@@ -141,7 +128,6 @@ def find_jdk8():
             java_exe, javac_exe = verified
             return {"jdk_home": str(jdk_path), "java": java_exe, "javac": javac_exe}
     return None
-
 
 def _collect_jasper_jars(jasper_home):
     """Return JAR files under an iReport or JasperReports installation containing JasperReports."""
@@ -222,9 +208,7 @@ def find_ireport_home(explicit_home=None):
                             display_name, _ = winreg.QueryValueEx(subkey, "DisplayName")
                             if "ireport" not in str(display_name).lower():
                                 continue
-                            install_location, _ = winreg.QueryValueEx(
-                                subkey, "InstallLocation"
-                            )
+                            install_location, _ = winreg.QueryValueEx(subkey, "InstallLocation")
                             if install_location:
                                 candidates.append(Path(install_location))
                     except OSError:
@@ -241,12 +225,8 @@ def find_ireport_home(explicit_home=None):
     for pattern in patterns:
         candidates.extend(Path(match) for match in glob.glob(pattern))
 
-    unique_candidates = list(
-        dict.fromkeys(path.resolve() for path in candidates if path.exists())
-    )
-    unique_candidates.sort(
-        key=lambda path: 1 if "5.6" in path.name else 0, reverse=True
-    )
+    unique_candidates = list(dict.fromkeys(path.resolve() for path in candidates if path.exists()))
+    unique_candidates.sort(key=lambda path: 1 if "5.6" in path.name else 0, reverse=True)
     for folder in unique_candidates:
         jars = _collect_jasper_jars(folder)
         if jars:

@@ -1,145 +1,411 @@
 # HMIS JRXML Studio architecture
 
-**Status:** architecture baseline and staged design proposal  
-**Applies to:** the restored `hmis_jrxml_studio_5.py` tree in this workspace  
-**Runtime:** Python standard library by default; Java/Jasper, JDBC, and model services are optional integrations
+## System purpose
 
-This document maps the system that exists today and defines a low-risk direction for future changes. It does not claim that the proposed package structure has been implemented. This workspace is the restored Version 5 tree; it is not the unavailable `hmis_jrxml_studio_5_1.py` source.
+HMIS JRXML Studio is a single-process Python web application and command-line tool for authoring, restyling, auditing, repairing, previewing, and batch-migrating bilingual JasperReports JRXML files. It targets the DMS Light Mode Spec v9 and supports English-Arabic report presentation, catalog-grounded report planning, review-only SQL drafting, optional JasperReports execution, and local project persistence.
 
-## System boundary and components
+The application is offline-first. Core catalog indexing, report planning, JRXML generation, parsing, auditing, repair, and UI serving use the Python standard library. JasperReports, JDBC, and model-assisted planning are optional integrations.
 
-The architecture is local-first. Users work through the browser editor or command line. Both use report-building and transformation capabilities; the browser adapter adds HTTP policy checks and per-instance application services. Persistent project information and RAG memory live under the configured local work directory. Java/Jasper and model endpoints are optional boundaries, not runtime requirements for offline report authoring.
+## Deployment shape
 
-![Current component architecture](architecture.png)
+The normal deployment is one Python process bound to `127.0.0.1:8765`. The process serves the embedded browser UI and handles JSON API requests. The CLI uses the same entry-point module and package functions without starting the server.
 
-The diagram is generated from [the Mermaid source](architecture.mmd). It represents logical responsibilities, not a claim that every box is already an independent Python package.
+```text
+Browser or CLI
+      |
+      v
+hmis_jrxml_studio_5.py
+  |       |          |
+  |       |          +--> security, runtime, Java/Jasper, database gates
+  |       +-------------> HTTP routes and embedded UI
+  +---------------------> report authoring, RAG, projects, queue, glossary
+                              |
+                              +--> local files under studio_data or --work-dir
+                              +--> optional Java/Jasper/JDBC/model processes
+```
 
-| Area | Current implementation | Responsibility |
-|---|---|---|
-| Entry point and compatibility surface | `hmis_jrxml_studio_5.py` | CLI, public/import façade, report generation and parsing functions, HTTP server and endpoint dispatch. Some application and domain logic still resides here. |
-| Browser adapter | `hmis_jrxml_studio/web_ui.py` | Inline HTML, CSS, and JavaScript for the local report editor and its API calls. |
-| Shared report modules | `authoring.py`, `config_defaults.py`, `fragments.py`, `archetypes.py`, `jasper_compat.py`, `spec_rules.py`, `params_dict.py` | Defaults and reusable report-authoring, JRXML compatibility, rule, and parameter-dictionary logic. |
-| Natural-language planning | `rag/` | Catalog indexing, term normalization, retrieval, plan generation, editing, orchestration, optional model/embedding client, and user-confirmed mapping memory. |
-| Local application services | `projects.py`, `queue.py`, `glossary.py` | Project state and version persistence, serialized report work, and glossary operations. |
-| Security and runtime adapters | `security.py`, `runtime_detection.py`, `java_helpers.py` | Request policy primitives, Java/Jasper discovery, and controlled helper-process integration. |
-| Local data | `studio_data/` and configured work directory | Project records, mapping memory, optional embedding cache, generated samples, audit log, and other configured outputs. |
-| Optional external runtimes | Java/JasperReports, allowlisted JDBC driver, OpenAI-compatible endpoint | Compilation/preview, explicitly requested database operations, and opt-in model-assisted planning or embeddings. |
+The application is not a distributed service. It has no required database server, message broker, frontend build step, or Python dependency outside the standard library for its core path.
 
-The current implementation uses Python's standard library for its web server, JSON handling, filesystem access, and core offline processing. The application is not a multi-user hosted service or a distributed system.
+## Top-level file inventory
 
-## Main request flows
+| Path | Responsibility |
+|---|---|
+| `hmis_jrxml_studio_5.py` | Executable CLI, HTTP server, compatibility façade, report parser/generator, SQL parser/linter, preview and database adapters, route dispatch, and startup configuration. |
+| `README.md` | Primary setup, CLI, API, generator-option, RAG, security, and verification guide. |
+| `CHANGELOG.md` | Phase history and known delivery limitations. |
+| `CONTINUATION_VALIDATION.md` | Validation record for learned-RAG controls, evaluator, corpus, chart limitations, and runtime availability. |
+| `doctor_income_by_department.jrxml` | Example generated JRXML report fixture. |
+| `.gitattributes` | Git attribute configuration. |
+| `.gitignore` | Git ignore rules for generated and local files. |
+| `studio_data/rag_memory.json` | Empty versioned local mapping-memory store used by learned RAG. |
 
-### Browser report generation
+Generated caches such as `__pycache__` and `.pytest_cache` are runtime artifacts and are not part of the source architecture.
 
-1. The browser sends a JSON request to the local HTTP server.
-2. The handler applies request-origin/host checks, token authentication when configured, read-only policy, heavy-route throttling, JSON content-type validation, and the body-size limit before dispatch.
-3. The route dispatcher selects the report, RAG, audit/repair, SQL, runtime, project, or preview operation.
-4. The selected workflow calls report and RAG modules. The handler returns a JSON response to the browser.
-5. Project state, user-edited plans, or other supported artifacts are written to the configured local data directory only when the workflow requires persistence and read-only mode allows it.
+## Entry point and compatibility façade
 
-The exact route and response contracts remain defined by the current entry point. This architecture proposal does not change endpoints, response keys, CLI flags, or the `build_jrxml` output contract.
+### `hmis_jrxml_studio_5.py`
 
-### Natural-language request to JRXML
+This is the stable public entry point. It serves both as an executable script and as an import-compatible module for existing callers.
+
+Its responsibilities are:
+
+- define or re-export default and empty report configurations;
+- load built-in catalog and schema-export data;
+- parse CSV/XLSX parameter and schema inputs;
+- normalize parameters and infer Java classes;
+- parse, lint, synchronize, and validate Oracle-style SQL;
+- parse existing JRXML into report configuration;
+- generate JRXML from configuration;
+- generate deterministic sample data;
+- preview or compile reports through optional Java/Jasper helpers;
+- run controlled JDBC operations through the embedded helper protocol;
+- run RAG planning and generation through the package pipeline;
+- run batch migration and queue workflows;
+- audit and repair JRXML;
+- expose the HTTP server and route handler;
+- parse CLI arguments, configure runtime paths, and start the process.
+
+The file remains large because it preserves historical imports and public function names. New reusable logic belongs in package modules where possible. Existing callers should continue importing functions from this façade.
+
+## Package architecture
+
+### Package root
+
+#### `hmis_jrxml_studio/__init__.py`
+
+Package marker. It does not contain business logic.
+
+### Report configuration and presentation
+
+#### `config_defaults.py`
+
+Stores default report configurations, the empty report shape, default fields, columns, parameters, groups, filters, styles, page dimensions, and other generator inputs. Defaults are the compatibility baseline for new and sample reports.
+
+#### `constants.py`
+
+Contains shared token sets, limits, and small constants used by report processing and RAG logic. It prevents duplicated vocabulary and policy values across modules.
+
+#### `authoring.py`
+
+Contains pure or mostly pure report-authoring transformations:
+
+- page-preset application;
+- column-width estimation and exact content-width allocation;
+- request translation helpers used by SQL drafting;
+- safe identifier handling;
+- conservative catalog join selection;
+- plan-to-SQL drafting;
+- KPI layout transformation;
+- Excel-friendly JRXML transformation;
+- Arabic-Indic digit transformation.
+
+It receives configuration and catalog data and returns transformed copies or review metadata. It does not execute SQL.
+
+#### `archetypes.py`
+
+Loads built-in report archetype definitions and maps an archetype onto already declared fields. Archetypes may organize known fields, but they must not invent uncatalogued fields.
+
+#### `archetypes/*.json`
+
+Declarative archetype definitions:
+
+- `appointment_day_list.json`;
+- `clinic_statistics_summary.json`;
+- `future_appointments.json`;
+- `referral_status.json`;
+- `summary_by_clinic.json`;
+- `totals_detail.json`.
+
+Each file describes a reusable report shape for the archetype loader.
+
+#### `fragments.py`
+
+Loads and validates optional JSON presentation overrides for the shared DMS shell. It handles header, footer, continuation, and no-data fragment data; checks bounds and text constraints; and applies supported overrides to an XML copy.
+
+#### `fragments/*.json`
+
+Packaged example fragment overrides for `header.json`, `footer.json`, `continuation.json`, and `noData.json`. `fragments/.keep` preserves the optional fragment directory in source control. User overrides are loaded from the configured `studio_data/fragments/` directory when enabled.
+
+#### `jasper_compat.py`
+
+Normalizes requested JasperReports target versions, returns target profiles, and supplies compatibility adjustments or warnings. It keeps target-version behavior separate from general JRXML generation.
+
+#### `spec_rules.py`
+
+Defines structural and DMS-specific audit rules, rule metadata, severity, compatibility checks, and rule evaluation helpers used by `audit_jrxml()`.
+
+### Local services and persistence
+
+#### `projects.py`
+
+Implements `ProjectStore` and related path and serialization helpers. It sanitizes project names, keeps project paths inside the configured projects directory, stores report configuration/JRXML/audit versions, maintains bounded history and undo snapshots, and supports autosave recovery.
+
+#### `queue.py`
+
+Implements `ReportQueue` for serialized report work. It tracks waiting, running, delivered, failed, skipped, and cancelled states; caps retained work; handles retries and delivery; and uses run IDs to ignore stale worker results.
+
+#### `glossary.py`
+
+Implements `GlossaryStore`, bilingual term resolution, configuration translation, untranslated-label reporting, CSV import, and UTF-8 CSV export. Glossary terms can originate from the catalog or user edits.
+
+#### `params_dict.py`
+
+Normalizes the parameter dictionary and reports which report fields or expressions use each parameter. It supports parameter labels, Arabic labels, Java classes, defaults, descriptions, and export-oriented structures.
+
+#### `encoding.py`
+
+Provides CSV byte decoding with encoding detection and fallback handling for imported schema, glossary, and parameter files.
+
+### Security and external runtime adapters
+
+#### `security.py`
+
+Contains authentication and request-policy primitives: access-token creation and matching, bearer and session-token checks, security response headers, loopback/non-loopback classification, self-signed certificate creation, token-bucket rate limiting, and local audit logging.
+
+The HTTP handler applies these policies before route dispatch. Read-only mode, host/origin checks, request-size limits, authentication, and rate limits are enforced at the application boundary.
+
+#### `runtime_detection.py`
+
+Discovers valid JDK directories, Java compiler/runtime versions, JasperReports JARs, classpaths, and iReport/Jasper home directories. It reports availability and warnings without silently installing or changing runtimes.
+
+#### `java_helpers.py`
+
+Contains the Java helper source and controlled subprocess integration used for Jasper compilation, PDF preview, and database query support. Credentials and bind values are passed through the established stdin protocol rather than process arguments.
+
+#### `web_ui.py`
+
+Stores the embedded HTML, CSS, and JavaScript application as `WEB_UI_HTML`. The browser UI calls the local JSON API and provides report editing, RAG plan review, SQL review, glossary management, fragment status, project/version controls, queue controls, preview, and runtime status. The RAG review card renders escaped, non-blocking profile-conflict warnings and filtered semantic join evidence alongside plan confidence. Phase 3 adds an offline evaluation panel that submits bounded JSON cases and displays aggregate metrics plus escaped per-case failures.
+
+### Natural-language report planning (`rag/`)
+
+The RAG package is an offline-first catalog-to-plan pipeline. It returns candidates and plans for review. It does not execute generated SQL.
+
+#### `rag/__init__.py`
+
+Exports the main RAG functions: catalog indexing, report-plan construction, retrieval, text normalization, synonym loading, and semantic-record enrichment.
+
+#### `rag/text.py`
+
+Normalizes English and Arabic text, removes Arabic marks, splits compact identifiers, loads synonym groups, and expands request tokens with bilingual aliases.
+
+#### `rag/synonyms.json`
+
+Editable synonym and abbreviation groups used by offline bilingual retrieval and planning.
+
+#### `rag/index.py`
+
+Normalizes raw schema rows into stable catalog records. It preserves raw source data, comments, key references, type information, nullable state, and source location. It also merges current-report fields and caches the result by a content hash.
+
+The index calls `semantic.enrich_catalog_records()` after deduplication. Existing table/column identity and raw records remain unchanged.
+
+#### `rag/semantic.py`
+
+Phase 1 semantic-catalog layer. It adds deterministic metadata to normalized records: module and entity hints, semantic roles, English and Arabic labels, English/Arabic language-branch detection, `_L`/`_A` and `NL`/`NA` pair detection, role aliases, and tenant-key, identifier, measure, and date flags.
+
+It recognizes compact HMIS identifiers using column names and bilingual comments, and uses explicit module/entity vocabularies for outpatient, inpatient, pharmacy, accounting, hospital, patient, doctor, clinic, department, and transaction concepts. It only retains a paired-column reference when the paired field exists in the same table. The layer is additive and does not replace raw identifiers.
+
+#### `rag/retrieve.py`
+
+Ranks catalog records using offline lexical/BM25-style signals and character-trigram similarity. It combines exact matches, table/column matches, comments, semantic roles/aliases/labels, glossary matches, and learned mapping boosts. Measure and date metadata add small intent-specific signals. Low-scoring records are returned as suggestions rather than silently selected fields.
+
+#### `rag/plan.py`
+
+Builds the deterministic bilingual `ReportPlan`. It chooses tables, columns, groups, measures, filters, joins, sort order, limits, titles, warnings, unresolved terms, confidence, and suggestions. It detects common HMIS intents such as doctor, department, patient, date, hospital, visit, amount, and count. Phase 2 prefers semantically matching roles and consumes `labelEn`/`labelAr` while retaining comment and glossary fallbacks.
+
+The plan remains catalog-grounded. Missing Arabic labels are marked for translation rather than filled from English automatically.
+
+#### `rag/profile.py`
+
+Resolves stable table profiles from semantic module, entity, role, and field metadata. It emits module, entity, and overall confidence values with reasons. It emits conservative join hints only for matching allowlisted identifier roles such as department, doctor, patient, account, hospital, and transaction keys. Tenant-only HSCD joins are excluded from semantic hints and remain explicitly weak in the SQL planner.
+
+#### `rag/edit.py`
+
+Applies bounded follow-up edits such as grouping, removing a field, or adding a date. It validates edited fields against the indexed catalog and merges edits without allowing arbitrary identifiers.
+
+#### `rag/engine.py`
+
+Coordinates the RAG workflow: validate the request, merge schema rows and current configuration, build the normalized catalog index, load glossary terms and synonyms, retrieve candidates, apply optional learned boosts, build the offline plan, optionally apply embeddings or model planning, apply user plan edits, draft review-only SQL, validate edited SQL against the plan/catalog/parameters/tenant rules, and return state for plan review or report generation.
+
+#### `rag/llm.py`
+
+Implements optional OpenAI-compatible chat and embedding calls. Model features are disabled unless configured. It validates model plans against retrieved identifiers, allowed joins, declared parameters, single-SELECT rules, and required `HSCD = $P{hscd}` filters. It never sends credentials, JDBC URLs, query results, or sample rows.
+
+#### `rag/memory.py`
+
+Stores value-free request-term-to-catalog mappings after qualifying report creation. It normalizes and allowlists terms, saves atomically, applies capped retrieval boosts, and supports deletion by stable index or mapping key.
+
+#### `rag/eval.py`
+
+Loads the editable evaluation corpus and scores plans using precision, recall, table accuracy, table precision, and table recall. It supports offline and optional model-mode comparisons.
+
+#### `rag/eval_history.py`
+
+Persists bounded aggregate-only evaluation runs atomically, limits history to 20 runs and 512 KiB, drops per-case results, and computes deltas between two saved summaries.
+
+#### `examples/rag_eval_15.json`
+
+Editable bilingual evaluation cases containing 15 English and Arabic requests with expected table and column identifiers.
+
+## HTTP architecture
+
+`StudioRequestHandler` in `hmis_jrxml_studio_5.py` is the HTTP adapter. It validates the request before dispatch, applies authentication and write policy, and calls package or façade functions.
+
+The current route families are:
+
+| Family | Routes |
+|---|---|
+| Report generation and repair | `/api/generate`, `/api/fix`, `/api/fix-order-by`, `/api/diff`, `/api/bundle-zip` |
+| Parsing and SQL | `/api/parse-jrxml`, `/api/parse-sql`, `/api/lint-sql`, `/api/sql-draft`, `/api/validate-jasper` |
+| Schema and catalog | `/api/catalog`, `/api/parse-schema`, `/api/parse-params-sheet`, `/api/apply-params-sheet`, `/api/archetypes`, `/api/archetype/apply`, `/api/auto-width` |
+| RAG | `/api/rag-plan`, `/api/rag-generate`, `/api/rag-eval`, `/api/rag-eval/corpus`, `/api/rag-eval/history`, `/api/rag-eval/history/delete`, `/api/rag-eval/compare`, `/api/rag-eval/analytics`, `/api/rag-memory`, `/api/rag-memory/delete` |
+| Preview and runtime | `/api/preview`, `/api/sample-data/generate`, `/api/compile-jasper`, `/api/runtime` |
+| Database | `/api/db/introspect`, `/api/db/sample-rows` |
+| Projects | `/api/project/list`, `/api/project/save`, `/api/project/load`, `/api/project/delete`, `/api/project/autosave`, `/api/project/autosave/recover`, `/api/project/history`, `/api/project/restore-version`, `/api/project/compare-version`, `/api/project/undo`, `/api/project/redo`, `/api/project/push-undo` |
+| Queue | `/api/queue/add`, `/api/queue/status`, `/api/queue/item`, `/api/queue/mark-delivered`, `/api/queue/retry`, `/api/queue/cancel`, `/api/queue/skip` |
+| Glossary and parameters | `/api/glossary`, `/api/glossary/import`, `/api/glossary/export`, `/api/glossary/seed-from-catalog`, `/api/params-dict`, `/api/params-dict/export`, `/api/params-dict/used-by` |
+| Fragments and session | `/api/fragments`, `/api/fragment-overrides`, `/api/logout` |
+
+The existing response shapes and route paths are compatibility contracts. New profile features should extend existing responses where possible rather than replacing them.
+
+`POST /api/rag-plan` and `/api/rag-generate` include additive `profiles`, `profileConflicts`, `semanticJoinHints`, `joinNotes`, and filtered `joinEvidence` fields. Existing plan, generation, audit, and configuration fields remain unchanged. Profile conflicts are advisory warnings. The handler tests also cover authenticated `/api/catalog` success and missing-bearer rejection. Phase 4 evaluation summaries add pass/fail/error counts and an English/Arabic/mixed language breakdown without changing existing evaluator fields.
+
+## Core report-generation flow
 
 ```mermaid
 sequenceDiagram
   actor User
-  participant UI as Browser UI or CLI
-  participant Adapter as HTTP/CLI adapter
-  participant RAG as Offline RAG workflow
-  participant Catalog as Catalog and schema metadata
-  participant Plan as Plan and validation
-  participant Review as User review/edit
-  participant Builder as JRXML builder
-  participant Memory as Local mapping memory
+  participant UI as Browser or CLI
+  participant HTTP as Entry point adapter
+  participant RAG as RAG engine
+  participant Catalog as Catalog index
+  participant Plan as ReportPlan and validators
+  participant SQL as Review-only SQL drafter
+  participant Builder as JRXML authoring
+  participant Audit as Audit and repair
+  participant Store as Project or queue store
 
-  User->>UI: Describe requested report
-  UI->>Adapter: Request + optional configuration/schema
-  Adapter->>RAG: Validate and dispatch
-  RAG->>Catalog: Normalize terms and retrieve candidate fields
-  Catalog-->>RAG: Ranked metadata only
-  RAG->>Plan: Build and validate report plan
-  opt Model assistance explicitly enabled
-    RAG->>RAG: Send permitted request/schema metadata to configured endpoint
-  end
-  Plan-->>UI: Proposed plan / configuration
-  UI-->>User: Show fields, grouping, filters, and choices
-  User->>UI: Accept or edit plan
-  UI->>Adapter: Generate using reviewed plan
-  Adapter->>Builder: Build JRXML from configuration
-  Builder-->>UI: JRXML and audit result
-  opt User edited mapping and generation succeeded
-    Adapter->>Memory: Store normalized terms and catalog identifiers
-  end
+  User->>UI: Describe or edit report
+  UI->>HTTP: Validated request
+  HTTP->>RAG: Build plan and retrieve catalog fields
+  RAG->>Catalog: Normalize and rank metadata
+  Catalog-->>RAG: Candidates and semantic records
+  RAG->>Plan: Build bilingual ReportPlan
+  Plan->>SQL: Draft catalog-grounded SQL
+  SQL-->>UI: SQL and warnings for review
+  User->>UI: Confirm or edit plan and SQL
+  UI->>HTTP: Generate request
+  HTTP->>Builder: Build JRXML from reviewed configuration
+  Builder->>Audit: Audit generated XML
+  Audit-->>HTTP: JRXML, audit, warnings
+  HTTP->>Store: Persist only when requested and allowed
+  HTTP-->>UI: Download, preview, queue, or save result
 ```
 
-The flow is advisory: SQL drafting produces text for review. The application must not execute generated SQL automatically. Database operations are separate, explicit workflows and remain behind the configured runtime, driver, and network eligibility gates.
+SQL remains review-only. Planning, linting, and report creation do not execute it. Database operations are separate explicit routes behind runtime, driver, bind-address, authentication, and read-only gates.
 
-## Security and privacy boundaries
+## Data contracts
 
-The HTTP handler is the web trust boundary. For write requests, the current path checks origin/host policy, authentication, read-only mode, rate limits, JSON content type, body size, UTF-8 decoding, and JSON structure before route dispatch. Database routes have additional bind-address and HTTPS/explicit-LAN constraints. Keep the same protections on any added endpoint and preserve the generic client-error behavior.
+### Normalized catalog record
 
-The process boundary is separate from the HTTP boundary. Java helper invocation uses the configured local runtime and controlled input channels. Database access requires an allowlisted driver and an explicitly requested endpoint operation. The application must not turn planning output into an automatic database command.
+The base record contains `table`, `column`, `type`, `java_class`, English and Arabic comments, `key_references`, `nullable`, `source`, and `raw`. Phase 1 adds `module`, `entity`, `role`, `language`, `pairedColumn`, `labelEn`, `labelAr`, `isTenantKey`, `isIdentifier`, `isMeasure`, `isDate`, and `aliases`.
 
-The model boundary is opt-in. Offline retrieval and deterministic planning are the default. If enabled, the LLM client may send the report request and retrieved schema metadata only under the configured endpoint/remote-allowance rules. Query result rows, sample rows, credentials, and JDBC URLs must never be sent to a model. The mapping memory stores normalized request terms and catalog identifiers rather than complete prompts or report data values.
+### ReportPlan
 
-Read-only mode is an application-wide operational policy: it blocks disk writes, Java execution, and database connections. Any new side effect should use the same policy rather than relying on a UI control.
+The plan remains a dictionary-shaped compatibility object with `title_en`, `title_ar`, `tables`, `columns`, `measures`, `groups`, `filters`, `joins`, `sort`, `limit`, review-only `sql`, `unresolved_terms`, `warnings`, `confidence`, and `suggestions`.
 
-## Data ownership and persistence
+Each selected field retains catalog table and column identifiers. Labels are display metadata.
 
-| Data | Owner | Persistence and handling |
+### JRXML configuration
+
+The configuration contains report titles, query text, parameters, fields, columns, groups, filters, styles, page settings, KPI/layout options, chart declarations, fragment settings, and optional runtime/export options. `build_jrxml()` transforms this configuration into DMS-oriented bilingual JRXML.
+
+### Local persistence
+
+| Data | Location | Policy |
 |---|---|---|
-| Report configuration and generated JRXML | Authoring workflow | Held in request/configuration state; persisted only through project or export features. |
-| Project snapshots and versions | `ProjectStore` | Local files under the configured work directory. |
-| Mapping memory | `rag/memory.py` | Versioned JSON at `studio_data/rag_memory.json` by default. Contains normalized terms and identifiers; ranking boosts are capped. |
-| Embedding cache | Optional RAG embedding path | Local cache under the configured work directory; used only when an embedding model is configured. |
-| Catalog and schema metadata | Retrieval/indexing workflow | Supplied from local catalog or schema inputs. Treat metadata as potentially sensitive and include only what the user permits when remote model assistance is enabled. |
-| Query results and sample rows | Database/sample-data workflows | Remain within the relevant local operation and response path. Never include them in model calls. |
-| Credentials and JDBC URLs | Database adapter | Used only for the database operation. Do not persist in project memory, logs, or model payloads. |
-| Audit log | Security/audit subsystem | Local rotating log when enabled; avoid logging secrets, full query results, or request bodies. |
+| RAG mapping memory | `studio_data/rag_memory.json` or configured work directory | Versioned, value-free, atomically saved. |
+| RAG evaluation history | `studio_data/rag_eval_history.json` or configured work directory | Aggregate-only, versioned, atomically saved, max 20 runs / 512 KiB. |
+| Projects and versions | Configured work directory | Sanitized names, bounded version and undo history. |
+| Fragment overrides | `studio_data/fragments/` | Optional, schema-validated JSON. |
+| Samples | `studio_data/samples/` | Deterministic generated data, sandboxed names. |
+| Queue data and delivery files | Configured work directory | Bounded queue state and temporary compiled bytes. |
+| Embedding cache | Configured work directory when enabled | Not written in read-only mode. |
+| Audit log | Configured local log path when enabled | Must not contain secrets or full sensitive payloads. |
 
-The exact work-directory setting can change the physical location of these artifacts. Treat local files as user data: validate paths, restrict writes to their designated directories, and preserve compatibility for existing persisted formats.
+## External integration boundaries
 
-## Runtime and deployment model
+### Java/JasperReports
 
-The normal deployment is a single local Python process bound to loopback. The browser UI is served by that process. Offline report parsing, retrieval, planning, and JRXML generation do not require an external service. Java/Jasper is needed only for related compilation or rendering operations. JDBC operations are optional and require a supported runtime and configured driver. Remote model use is disabled unless explicitly configured and permitted.
+Java and JasperReports are optional. `runtime_detection.py` discovers the environment. `java_helpers.py` performs controlled helper execution. `jasper_compat.py` reports target/runtime compatibility. Without a compatible JasperReports distribution, core authoring and auditing still operate, but compilation and PDF rendering are unavailable.
 
-Binding the UI to a network interface changes the trust boundary. Database operations on non-loopback binds require HTTPS or the explicit LAN override described in the usage guide. The LAN override permits sensitive traffic over cleartext HTTP and should be avoided on untrusted networks.
+### JDBC
 
-## Target package boundaries
+Database operations require an allowlisted JDBC driver and Oracle-style URL validation. Non-loopback access requires HTTPS or an explicit LAN override. Credentials remain in controlled helper input and are not written to project state or sent to model endpoints.
 
-The entry point should remain a stable compatibility façade while new logic moves into small, testable standard-library modules over time. A future layout can evolve toward:
+### OpenAI-compatible model endpoint
 
-```text
-hmis_jrxml_studio/
-  domain/          report configuration, JRXML rules, pure transformations
-  application/     generation, audit/repair, RAG planning use cases
-  adapters/        HTTP handlers and CLI argument-to-use-case mapping
-  infrastructure/  file stores, queue, Java/Jasper, JDBC and model clients
-  rag/             catalog retrieval, planning, validation and mapping memory
-  web_ui.py        browser presentation assets
-hmis_jrxml_studio_5.py  compatibility exports and process startup
-studio_data/      user-owned local runtime data; never imported as code
-```
+Model and embedding calls are opt-in. Offline planning remains the default. Only the request and permitted catalog metadata may cross the model boundary. Invalid, unsafe, unavailable, or unapproved model results fall back to the offline planner.
 
-This is a target boundary map, not a required immediate directory rewrite. Keep package dependencies flowing inward: adapters call application services; application services depend on domain rules and explicit infrastructure interfaces; domain functions do not import HTTP, filesystem stores, Java helpers, or model clients. Inject stores and optional integrations at startup rather than reading process globals from core logic.
+## Test and fixture architecture
 
-## Design constraints
+### Tests
 
-- **Offline first:** deterministic local behavior remains complete for core authoring. Model support stays optional and off by default.
-- **Stable compatibility:** preserve existing function signatures, endpoint paths, response keys, CLI flags, and generated JRXML for existing configurations.
-- **Explicit side effects:** generation, persistence, Java execution, and database access are distinct operations with visible policy checks.
-- **No implicit SQL execution:** generated or edited SQL is reviewable text, never an execution instruction.
-- **Minimal data exposure:** model calls receive only permitted request/schema metadata. Sensitive runtime values stay local.
-- **Small standard-library modules:** retain the no-new-dependency constraint and keep the script as a façade rather than adding further unrelated features to it.
-- **Backward-compatible persistence:** version JSON data, tolerate known prior forms when practical, and write changes atomically where supported.
+- `tests/test_studio.py`: legacy Version 4 compatibility tests. The restored workspace does not contain the historical `hmis_jrxml_studio_4.py` implementation.
+- `tests/test_studio_fix_round3.py`: empty-context, database bind policy, LAN warning, and runtime checks.
+- `tests/test_studio_fix_round4.py`: bind protocol, runtime response, repair robustness, default audits, and documentation checks.
+- `tests/test_studio_v5_phase1.py`: Version 5 generation, audit metadata, fixes, CLI behavior, and defaults.
+- `tests/test_studio_v5_phase2_preview_db.py`: preview, sample-data, and database-policy checks.
+- `tests/test_studio_v5_phase2_target.py`: Jasper target-version compatibility checks.
+- `tests/test_rag_semantic_phase2.py`: focused Phase 2 semantic ranking, role selection, bilingual labels, missing-Arabic behavior, and additive metadata checks.
+- `tests/test_rag_profile_phase2.py`: profile grouping, semantic identifier hints, explicit-key priority, conservative SQL-join behavior, authenticated `/api/rag-plan`, `/api/rag-generate`, `/api/catalog`, `/api/sql-draft`, `/api/runtime`, and `/api/rag-memory` response evidence, missing-token rejection, value-free memory behavior, deletion and read-only policy, advisory conflict diagnostics, and RAG UI diagnostics strings.
+- `tests/test_rag_phase3.py`: evaluator metric correctness, empty-case handling, and separate offline/model summary behavior.
+- `tests/test_rag_phase4.py`: aggregate-only evaluation history, bounded retention, comparison deltas, and authenticated history routes.
 
-## Staged evolution
+### Golden files
 
-1. **Stabilize contracts.** Record current request/response shapes, public imports, CLI flags, generated-output behavior, and persisted data formats before moving code.
-2. **Extract use cases.** Move cohesive report-generation, audit/repair, and RAG workflows into package modules while leaving compatibility wrappers in the entry point.
-3. **Isolate adapters.** Reduce HTTP route methods to request validation, use-case invocation, and response mapping. Keep security checks centralized and applied before dispatch.
-4. **Define infrastructure seams.** Pass project, glossary, queue, model, and runtime dependencies explicitly. Keep optional integrations replaceable and disabled unless configured.
-5. **Validate each change narrowly.** Compare JRXML golden output and API/CLI contracts for each extraction. Preserve offline operation and the existing user-data formats.
+`golden/default_config.input.jrxml` and `golden/default_config.expected.jrxml` cover default generation. `golden/minimal_parsed.input.jrxml` and `golden/minimal_parsed.expected.jrxml` cover minimal parsing and regeneration. `--check golden` compares output, while `--golden-update golden` rewrites expected files.
 
-No implementation refactor was made as part of this architecture document. The source tree remains the authoritative description of what is currently implemented; the target structure and migration stages are recommendations.
+## Documentation files
+
+- `docs/README.md`: documentation index.
+- `docs/USAGE_AND_ARCHITECTURE.md`: user/developer guide with CLI, Python, API, runtime, and restoration notes.
+- `docs/architecture.mmd`: editable Mermaid component diagram.
+- `docs/architecture.png`: rendered architecture diagram.
+- `docs/phase1-semantic-catalog.md`: Phase 1 semantic-layer checkpoint.
+- `docs/phase2-semantic-resolution.md`: Phase 2 semantic-aware retrieval and plan-resolution checkpoint.
+- `docs/phase3-rag-evaluation.md`: Phase 3 offline RAG evaluation API checkpoint.
+- `docs/phase4-evaluation-analytics.md`: Phase 4 bilingual evaluation analytics checkpoint.
+- `docs/phase5-evaluation-history.md`: Phase 5 bounded evaluation history and comparison checkpoint.
+- `docs/phase6-advanced-evaluation-analytics.md`: Phase 6 trend and language-aware evaluation analytics checkpoint.
+- `docs/phase7-configurable-evaluation-insights.md`: Phase 7 preparation for allowlisted metric selection and bounded trend visualization.
+- `docs/ARCHITECTURE.md`: this current-state file-by-file inventory.
+
+## Security invariants
+
+- Generated SQL is never executed automatically.
+- Only catalog-backed tables and columns may be selected for new report plans.
+- Tables exposing `HSCD` require the `$P{hscd}` tenant predicate.
+- Read-only mode blocks writes, Java execution, and database access.
+- Host/origin, authentication, request-size, and rate-limit checks remain before route dispatch.
+- Model calls do not receive credentials, JDBC URLs, query results, or sample rows.
+- Project and sample paths remain inside configured directories.
+- Unsupported chart rendering remains explicit. Bar and pie configurations produce audit findings rather than silently emitting unsupported JRXML.
+
+## Current validation boundary
+
+The Phase 0 baseline recorded 65 passing and 11 known archive/baseline failures under `python3 -m pytest tests --ignore=tests/test_studio.py` in the original task environment. In the recovered sandbox used for the Phase 1 semantic-catalog checkpoint, `pytest` was not installed, so only Python compilation and representative semantic smoke checks were run.
+
+The Phase 1 smoke check verified case-insensitive `HSCD` tenant detection, `DMDRNL`/`DMDRNA` paired-column detection, comment-based `doctor_name` role detection, date detection for `VISIT_DT`, measure detection for `NET_AMT`, and preservation of the raw source row.
+
+JasperReports compilation, PDF rendering, browser interaction, and JDBC connectivity require configured external runtimes and were not validated in the recovered sandbox.
+
+## Evolution rules
+
+1. Keep `hmis_jrxml_studio_5.py` as the compatibility façade.
+2. Add semantic metadata rather than replacing raw catalog identifiers.
+3. Keep `ReportPlan` keys and API response keys backward-compatible.
+4. Keep profile and presentation logic separate.
+5. Preserve offline operation when optional runtimes and model services are unavailable.
+6. Keep SQL reviewable and never execute it implicitly.
+7. Add tests or smoke checks for each new catalog role, pair convention, and security invariant.
+8. Update this document when a new source file, persistence format, route family, or external integration is introduced.

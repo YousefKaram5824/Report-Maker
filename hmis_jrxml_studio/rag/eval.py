@@ -1,5 +1,4 @@
 """Evaluation helpers for offline and optional model-assisted RAG planning."""
-
 import json
 from pathlib import Path
 
@@ -41,6 +40,24 @@ def _plan_columns(plan):
     return values
 
 
+def _language_bucket(request):
+    """Classify a request for aggregate reporting without changing planning."""
+    text = str(request or "")
+    has_arabic = any("\u0600" <= char <= "\u06ff" for char in text)
+    has_latin = any(("a" <= char.lower() <= "z") for char in text)
+    if has_arabic and has_latin:
+        return "mixed"
+    return "ar" if has_arabic else "en"
+
+
+def _annotate_result(result):
+    result["language"] = _language_bucket(result.get("request", ""))
+    result["passed"] = not result.get("error") and all(
+        result.get(key, 0.0) >= 1.0 for key in ("precision", "recall", "tableAccuracy")
+    )
+    return result
+
+
 def score_plan(plan, expected_tables, expected_columns):
     predicted_tables = _plan_tables(plan)
     predicted_columns = _plan_columns(plan)
@@ -48,9 +65,9 @@ def score_plan(plan, expected_tables, expected_columns):
     columns = _names(expected_columns, {"table.column"})
     table_tp = len(predicted_tables & tables)
     column_tp = len(predicted_columns & columns)
-    table_precision = table_tp / len(predicted_tables) if predicted_tables else 0.0
+    table_precision = table_tp / len(predicted_tables) if predicted_tables else (1.0 if not tables else 0.0)
     table_recall = table_tp / len(tables) if tables else 1.0
-    precision = column_tp / len(predicted_columns) if predicted_columns else 0.0
+    precision = column_tp / len(predicted_columns) if predicted_columns else (1.0 if not columns else 0.0)
     recall = column_tp / len(columns) if columns else 1.0
     return {
         "precision": round(precision, 4),
@@ -83,32 +100,34 @@ def evaluate_cases(cases, planner, model_planner=None):
                 result["request"] = request
                 result["error"] = ""
             except Exception as exc:
-                result = {
-                    "request": request,
-                    "precision": 0.0,
-                    "recall": 0.0,
-                    "tableAccuracy": 0.0,
-                    "error": str(exc),
-                }
-            modes[mode].append(result)
+                result = {"request": request, "precision": 0.0, "recall": 0.0, "tableAccuracy": 0.0, "error": str(exc)}
+            modes[mode].append(_annotate_result(result))
     summary = {}
     for mode, rows in modes.items():
         if not rows:
-            summary[mode] = {
-                "cases": 0,
-                "precision": 0.0,
-                "recall": 0.0,
-                "tableAccuracy": 0.0,
-                "results": [],
-            }
+            summary[mode] = {"cases": 0, "passed": 0, "failed": 0, "errors": 0, "precision": 0.0, "recall": 0.0, "tableAccuracy": 0.0, "languageBreakdown": {}, "results": []}
             continue
+        language_rows = {}
+        for row in rows:
+            language_rows.setdefault(row["language"], []).append(row)
+        language_breakdown = {}
+        for language, language_items in language_rows.items():
+            language_breakdown[language] = {
+                "cases": len(language_items),
+                "passed": sum(1 for item in language_items if item.get("passed")),
+                "failed": sum(1 for item in language_items if not item.get("passed")),
+                "precision": round(sum(item.get("precision", 0.0) for item in language_items) / len(language_items), 4),
+                "recall": round(sum(item.get("recall", 0.0) for item in language_items) / len(language_items), 4),
+            }
         summary[mode] = {
             "cases": len(rows),
+            "passed": sum(1 for item in rows if item.get("passed")),
+            "failed": sum(1 for item in rows if not item.get("passed")),
+            "errors": sum(1 for item in rows if item.get("error")),
             "precision": round(sum(x["precision"] for x in rows) / len(rows), 4),
             "recall": round(sum(x["recall"] for x in rows) / len(rows), 4),
-            "tableAccuracy": round(
-                sum(x["tableAccuracy"] for x in rows) / len(rows), 4
-            ),
+            "tableAccuracy": round(sum(x["tableAccuracy"] for x in rows) / len(rows), 4),
+            "languageBreakdown": language_breakdown,
             "results": rows,
         }
     return summary

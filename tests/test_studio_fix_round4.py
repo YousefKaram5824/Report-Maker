@@ -70,25 +70,14 @@ class Round4Section1BindProtocolTests(unittest.TestCase):
             with real_temporary_directory() as temp_path:
                 temp_context.__enter__.return_value = temp_path
                 temp_context.__exit__.return_value = False
-                with patch.object(
-                    studio.tempfile, "TemporaryDirectory", return_value=temp_context
-                ), patches[0], patches[1], patches[2], patches[3]:
+                with patch.object(studio.tempfile, "TemporaryDirectory", return_value=temp_context), patches[0], patches[1], patches[2], patches[3]:
                     result = studio.query_database(
-                        "sample-rows",
-                        "jdbc:oracle:thin:@db",
-                        "db-user",
-                        "never-log-this-password",
-                        query,
-                        10,
-                        driver_jar="ojdbc.jar",
-                        test_bind=test_bind,
+                        "sample-rows", "jdbc:oracle:thin:@db", "db-user", "never-log-this-password",
+                        query, 10, driver_jar="ojdbc.jar", test_bind=test_bind,
                     )
                 temp_contents = "".join(
-                    open(
-                        os.path.join(root, name), encoding="utf-8", errors="replace"
-                    ).read()
-                    for root, _dirs, files in os.walk(temp_path)
-                    for name in files
+                    open(os.path.join(root, name), encoding="utf-8", errors="replace").read()
+                    for root, _dirs, files in os.walk(temp_path) for name in files
                 )
         finally:
             studio.LOGGER.removeHandler(log_handler)
@@ -106,15 +95,11 @@ class Round4Section1BindProtocolTests(unittest.TestCase):
         self.assertEqual(len(kwargs["input"].splitlines()), 8)
         lines = kwargs["input"].splitlines()
         self.assertEqual(lines[0], "sample-rows")
-        self.assertEqual(
-            lines[4], base64.b64encode(b"SELECT ? FROM dual").decode("ascii")
-        )
+        self.assertEqual(lines[4], base64.b64encode(b"SELECT ? FROM dual").decode("ascii"))
         self.assertEqual(lines[5], "10")
         self.assertEqual(lines[6], "")
         bind_type, bind_value = lines[7].split(":")
-        self.assertEqual(
-            base64.b64decode(bind_type).decode("utf-8"), "java.lang.String"
-        )
+        self.assertEqual(base64.b64decode(bind_type).decode("utf-8"), "java.lang.String")
         self.assertEqual(base64.b64decode(bind_value).decode("utf-8"), special)
         self.assertNotIn("never-log-this-password", argv)
         self.assertNotIn("never-log-this-password", kwargs.get("env", {}))
@@ -157,10 +142,7 @@ class Round4Section2RuntimeTests(unittest.TestCase):
         bindir.mkdir(parents=True, exist_ok=True)
         for executable in ("java", "javac"):
             path = bindir / executable
-            path.write_text(
-                "#!/bin/sh\necho '" + executable + " " + version + "' >&2\n",
-                encoding="utf-8",
-            )
+            path.write_text("#!/bin/sh\necho '" + executable + " " + version + "' >&2\n", encoding="utf-8")
             path.chmod(0o755)
         return home
 
@@ -172,37 +154,22 @@ class Round4Section2RuntimeTests(unittest.TestCase):
             for name in ("jasperreports-5.6.0.jar", "jasperreports-6.20.6.jar"):
                 (jasper / name).touch()
             jdk = self._fake_jdk(root / "jdk", "17.0.2")
-            paths = {
-                "java": str(jdk / "bin" / "java"),
-                "javac": str(jdk / "bin" / "javac"),
-            }
+            paths = {"java": str(jdk / "bin" / "java"), "javac": str(jdk / "bin" / "javac")}
             studio._RUNTIME_CACHE.clear()
-            with patch.object(
-                studio.shutil, "which", side_effect=lambda name: paths.get(name)
-            ):
+            with patch.object(studio.shutil, "which", side_effect=lambda name: paths.get(name)):
                 runtime = studio.detect_jasper_runtime(str(jasper))
             self.assertEqual(runtime["jasperVersion"], "6.20.6")
             self.assertTrue(runtime["jasperJar"].endswith("jasperreports-6.20.6.jar"))
             self.assertEqual(runtime["javaMajor"], 17)
-            self.assertTrue(
-                any(
-                    "jasperreports-5.6.0.jar" in warning
-                    for warning in runtime["warnings"]
-                )
-            )
+            self.assertTrue(any("jasperreports-5.6.0.jar" in warning for warning in runtime["warnings"]))
             self.assertNotIn("jasperreports-5.6.0.jar", runtime["jars"])
 
     def test_java_major_parses_legacy_javac_version_style(self):
         with tempfile.TemporaryDirectory() as td:
             jdk = self._fake_jdk(Path(td) / "jdk8", "1.8.0_402")
-            paths = {
-                "java": str(jdk / "bin" / "java"),
-                "javac": str(jdk / "bin" / "javac"),
-            }
+            paths = {"java": str(jdk / "bin" / "java"), "javac": str(jdk / "bin" / "javac")}
             studio._RUNTIME_CACHE.clear()
-            with patch.object(
-                studio.shutil, "which", side_effect=lambda name: paths.get(name)
-            ):
+            with patch.object(studio.shutil, "which", side_effect=lambda name: paths.get(name)):
                 runtime = studio.detect_jasper_runtime(td)
             self.assertEqual(runtime["javaMajor"], 8)
 
@@ -218,84 +185,34 @@ class Round4Section2RuntimeTests(unittest.TestCase):
             root = Path(td)
             existing = self._fake_jdk(root / "existing-jdk", "17.0.1")
             explicit = self._fake_jdk(root / "explicit-jdk", "21.0.1")
-            fallback = {
-                "jdk_home": str(root / "fallback"),
-                "java": "fallback-java",
-                "javac": "fallback-javac",
-            }
-            with patch.dict(
-                os.environ,
-                {
-                    "JAVA_HOME": str(existing),
-                    "PATH": "original-path",
-                    "JASPER_HOME": "",
-                },
-            ), patch.object(studio, "find_jdk8", return_value=fallback), patch.object(
-                studio, "find_ireport_home", return_value=None
-            ):
+            fallback = {"jdk_home": str(root / "fallback"), "java": "fallback-java", "javac": "fallback-javac"}
+            with patch.dict(os.environ, {"JAVA_HOME": str(existing), "PATH": "original-path", "JASPER_HOME": ""}), \
+                 patch.object(studio, "find_jdk8", return_value=fallback), \
+                 patch.object(studio, "find_ireport_home", return_value=None):
                 kept = studio.auto_configure_jasper_environment()
                 self.assertEqual(kept["jdk"]["jdk_home"], str(existing))
                 self.assertEqual(os.environ["JAVA_HOME"], str(existing))
-                selected = studio.auto_configure_jasper_environment(
-                    explicit_java_home=str(explicit)
-                )
+                selected = studio.auto_configure_jasper_environment(explicit_java_home=str(explicit))
                 self.assertEqual(selected["jdk"]["jdk_home"], str(explicit))
                 self.assertEqual(os.environ["JAVA_HOME"], str(explicit))
 
     def test_target_runtime_warnings_compare_families_and_java_note(self):
-        self.assertTrue(
-            studio.check_target_against_runtime(
-                "7.x", {"jasperVersion": "6.20.6", "javaMajor": 17}
-            )
-        )
-        self.assertTrue(
-            studio.check_target_against_runtime(
-                "6.x", {"jasperVersion": "7.0.3", "javaMajor": 17}
-            )
-        )
-        self.assertTrue(
-            any(
-                "Verify the Java requirement" in x
-                for x in studio.check_target_against_runtime(
-                    "7.x", {"jasperVersion": "7.0.3", "javaMajor": 17}
-                )
-            )
-        )
-        self.assertEqual(
-            studio.check_target_against_runtime(
-                "6.x", {"jasperVersion": "6.20.6", "javaMajor": 8}
-            ),
-            [],
-        )
-        self.assertEqual(
-            studio.check_target_against_runtime(
-                "7.x", {"jasperVersion": "7.0.3", "javaMajor": None}
-            ),
-            [],
-        )
+        self.assertTrue(studio.check_target_against_runtime("7.x", {"jasperVersion": "6.20.6", "javaMajor": 17}))
+        self.assertTrue(studio.check_target_against_runtime("6.x", {"jasperVersion": "7.0.3", "javaMajor": 17}))
+        self.assertTrue(any("Verify the Java requirement" in x for x in studio.check_target_against_runtime("7.x", {"jasperVersion": "7.0.3", "javaMajor": 17})))
+        self.assertEqual(studio.check_target_against_runtime("6.x", {"jasperVersion": "6.20.6", "javaMajor": 8}), [])
+        self.assertEqual(studio.check_target_against_runtime("7.x", {"jasperVersion": "7.0.3", "javaMajor": None}), [])
 
     def test_target_warnings_are_exposed_by_compile_preview_and_audit(self):
-        runtime = {
-            "available": False,
-            "jasperVersion": "6.20.6",
-            "javaMajor": 17,
-            "warnings": [],
-            "jars": [],
-        }
+        runtime = {"available": False, "jasperVersion": "6.20.6", "javaMajor": 17, "warnings": [], "jars": []}
         with patch.object(studio, "detect_jasper_runtime", return_value=runtime):
-            compiled = studio.compile_jrxml_to_jasper(
-                "<jasperReport/>", target_jasper_version="7.x"
-            )
-            previewed = studio.preview_report(
-                "<jasperReport/>", [], target_jasper_version="7.x"
-            )
+            compiled = studio.compile_jrxml_to_jasper("<jasperReport/>", target_jasper_version="7.x")
+            previewed = studio.preview_report("<jasperReport/>", [], target_jasper_version="7.x")
             audited_xml = studio.build_jrxml(studio.DEFAULT_CONFIG)
             audited = studio.audit_jrxml(audited_xml, target_jasper_version="7.x")
         self.assertTrue(compiled["targetWarnings"])
         self.assertTrue(previewed["targetWarnings"])
-        target_check = next(
-            item for item in audited["checks"] if item["name"] == "target_compat"
-        )
+        target_check = next(item for item in audited["checks"] if item["name"] == "target_compat")
         self.assertIn("runtime", target_check["detail"].lower())
         self.assertTrue(target_check["targetWarnings"])
 
@@ -307,20 +224,12 @@ class Round4Section2RuntimeTests(unittest.TestCase):
                 self.jasper_home_override = ""
                 self.allow_db_over_lan = False
 
-        cached = {
-            "available": True,
-            "jars": [],
-            "warnings": [],
-            "jasperVersion": "6.20.6",
-        }
-        with patch.object(
-            studio, "detect_jasper_runtime", return_value=cached
-        ), patch.object(studio, "_allowed_jdbc_jars", return_value=["ojdbc.jar"]):
+        cached = {"available": True, "jars": [], "warnings": [], "jasperVersion": "6.20.6"}
+        with patch.object(studio, "detect_jasper_runtime", return_value=cached), \
+             patch.object(studio, "_allowed_jdbc_jars", return_value=["ojdbc.jar"]):
             get_handler = _Round4HandlerHarness("/api/runtime", Server("0.0.0.0"))
             get_handler.do_GET()
-            post_handler = _Round4HandlerHarness(
-                "/api/runtime", Server("127.0.0.1"), {}
-            )
+            post_handler = _Round4HandlerHarness("/api/runtime", Server("127.0.0.1"), {})
             post_handler.do_POST()
         self.assertFalse(get_handler.response_json()["dbAllowed"])
         self.assertEqual(get_handler.response_json()["jdbcJars"], ["ojdbc.jar"])
@@ -340,7 +249,7 @@ class Round4Section3FixerTests(unittest.TestCase):
         self.assertEqual(result["xml"], xml)
 
     def test_dejavu_rewrites_only_different_values_and_keeps_tags_well_formed(self):
-        xml = "<jasperReport><style fontName=\"Arial\"/><font fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true'/></jasperReport>"
+        xml = '<jasperReport><style fontName="Arial"/><font fontName=\'DejaVu Sans\' pdfFontName=\'DejaVu Sans\' pdfEncoding=\'Identity-H\' isPdfEmbedded=\'true\'/></jasperReport>'
         result = studio.apply_fixes(xml, ["force_dejavu"], verify=False)
         self.assertIn('fontName="DejaVu Sans"', result["xml"])
         self.assertEqual(result["xml"].count("<style"), 1)
@@ -349,22 +258,14 @@ class Round4Section3FixerTests(unittest.TestCase):
         self.assertTrue(result["xml"].rstrip().endswith("</jasperReport>"))
 
     def test_each_non_font_fix_remains_idempotent(self):
-        broken = (
-            '<jasperReport name="x"><parameter name="LANG" class="java.lang.String"/>'
-            "<queryString><![CDATA[SELECT A FROM T]]></queryString>"
-            '<detail><band height="1"><textField><reportElement x="0" y="0" width="10" height="10">'
-            '<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{LANG})]]></printWhenExpression></reportElement>'
-            '<textElement><font fontName="Arial" isItalic="true"/></textElement>'
-            "<textFieldExpression><![CDATA[$F{A} + $F{MISSING} + $P{P1}]]></textFieldExpression>"
-            "</textField></band></detail></jasperReport>"
-        )
-        for fix_id in (
-            "add_nodata",
-            "strip_arabic_italic",
-            "declare_references",
-            "order_by_groups",
-            "lowercase_lang_hscd",
-        ):
+        broken = ('<jasperReport name="x"><parameter name="LANG" class="java.lang.String"/>'
+                  '<queryString><![CDATA[SELECT A FROM T]]></queryString>'
+                  '<detail><band height="1"><textField><reportElement x="0" y="0" width="10" height="10">'
+                  '<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{LANG})]]></printWhenExpression></reportElement>'
+                  '<textElement><font fontName="Arial" isItalic="true"/></textElement>'
+                  '<textFieldExpression><![CDATA[$F{A} + $F{MISSING} + $P{P1}]]></textFieldExpression>'
+                  '</textField></band></detail></jasperReport>')
+        for fix_id in ("add_nodata", "strip_arabic_italic", "declare_references", "order_by_groups", "lowercase_lang_hscd"):
             with self.subTest(fix_id=fix_id):
                 once = studio.apply_fixes(broken, [fix_id], verify=False)["xml"]
                 twice = studio.apply_fixes(once, [fix_id], verify=False)["xml"]
@@ -383,29 +284,15 @@ class Round4Section4RobustnessTests(unittest.TestCase):
     def test_catalog_index_matches_agreement_conflict_missing_and_absent_behavior(self):
         catalog = {
             "tables": {
-                "A": {
-                    "columns": [
-                        {"name": "AGREE", "javaClass": "java.lang.Long"},
-                        {"name": "CONFLICT", "javaClass": "java.lang.Long"},
-                        {"name": "MISSING", "javaClass": "java.lang.Boolean"},
-                    ]
-                },
-                "B": {
-                    "columns": [
-                        {"name": "AGREE", "javaClass": "java.lang.Long"},
-                        {"name": "CONFLICT", "javaClass": "java.lang.String"},
-                        {"name": "MISSING", "javaClass": ""},
-                    ]
-                },
+                "A": {"columns": [{"name": "AGREE", "javaClass": "java.lang.Long"}, {"name": "CONFLICT", "javaClass": "java.lang.Long"}, {"name": "MISSING", "javaClass": "java.lang.Boolean"}]},
+                "B": {"columns": [{"name": "AGREE", "javaClass": "java.lang.Long"}, {"name": "CONFLICT", "javaClass": "java.lang.String"}, {"name": "MISSING", "javaClass": ""}]},
             }
         }
         with patch.object(studio, "load_builtin_catalog", return_value=catalog):
             self.assertEqual(studio.guess_java_type("AGREE"), "java.lang.Long")
             self.assertEqual(studio.guess_java_type("CONFLICT"), "java.lang.String")
             self.assertEqual(studio.guess_java_type("MISSING"), "java.lang.String")
-            self.assertEqual(
-                studio.guess_java_type("NOT_IN_CATALOG"), "java.lang.String"
-            )
+            self.assertEqual(studio.guess_java_type("NOT_IN_CATALOG"), "java.lang.String")
 
     def test_catalog_index_answers_100_calls_on_120k_columns_under_half_second(self):
         catalog = self._large_catalog()
@@ -420,15 +307,13 @@ class Round4Section4RobustnessTests(unittest.TestCase):
 
     def test_ipv4_mapped_ipv6_is_normalized_for_loopback_detection(self):
         self.assertTrue(studio.is_loopback_bind(_Round4FakeServer("::ffff:127.0.0.1")))
-        self.assertFalse(
-            studio.is_loopback_bind(_Round4FakeServer("::ffff:192.168.1.5"))
-        )
+        self.assertFalse(studio.is_loopback_bind(_Round4FakeServer("::ffff:192.168.1.5")))
 
     def test_ui_runtime_refresh_contains_db_allowed_gate_and_explanation(self):
         html = studio.WEB_UI_HTML
         self.assertIn("const dbAllowed = Boolean(d.dbAllowed)", html)
-        self.assertIn('hasJdbcDriver && dbAllowed ? "block" : "none"', html)
-        self.assertIn('hasJdbcDriver && !dbAllowed ? "block" : "none"', html)
+        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
+        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
         self.assertIn("localhost-bound Studio", html)
         self.assertIn("--allow-db-over-lan", html)
 
@@ -437,17 +322,11 @@ class Round4Section5DefaultsTests(unittest.TestCase):
     def test_no_personal_name_and_system_user_defaults(self):
         root = Path(studio.__file__).parent
         source_files = [Path(studio.__file__)] + list(root.glob("*.py"))
-        self.assertFalse(
-            any("Yousef" in path.read_text(encoding="utf-8") for path in source_files)
-        )
+        self.assertFalse(any("Yousef" in path.read_text(encoding="utf-8") for path in source_files))
         self.assertIn("System User", studio.DEFAULT_CONFIG["printedByExpr"])
-        make_as = [
-            p for p in studio.DEFAULT_CONFIG["parameters"] if p.get("name") == "make_as"
-        ]
+        make_as = [p for p in studio.DEFAULT_CONFIG["parameters"] if p.get("name") == "make_as"]
         self.assertTrue(make_as)
-        self.assertTrue(
-            all(p.get("defaultValueExpression") == '"System User"' for p in make_as)
-        )
+        self.assertTrue(all(p.get("defaultValueExpression") == '"System User"' for p in make_as))
 
     def test_row_num_currently_audits_without_a_declared_field(self):
         xml = studio.build_jrxml(studio.DEFAULT_CONFIG)
@@ -458,17 +337,10 @@ class Round4Section5DefaultsTests(unittest.TestCase):
 
     def test_orphan_comments_are_at_their_owning_definitions(self):
         constants_text = Path(constants.__file__).read_text(encoding="utf-8")
-        compat_text = (
-            Path(studio.__file__).parent / "hmis_jrxml_studio" / "jasper_compat.py"
-        ).read_text(encoding="utf-8")
+        compat_text = (Path(studio.__file__).parent / "hmis_jrxml_studio" / "jasper_compat.py").read_text(encoding="utf-8")
         entry_text = Path(studio.__file__).read_text(encoding="utf-8")
-        self.assertLess(
-            constants_text.index("Two em-spaces"), constants_text.index("PAIR_GAP")
-        )
-        self.assertLess(
-            compat_text.index("Version-target facts"),
-            compat_text.index("JASPER_TARGETS"),
-        )
+        self.assertLess(constants_text.index("Two em-spaces"), constants_text.index("PAIR_GAP"))
+        self.assertLess(compat_text.index("Version-target facts"), compat_text.index("JASPER_TARGETS"))
         self.assertIn("hmis_jrxml_studio/constants.py", entry_text)
 
 
@@ -518,9 +390,7 @@ class Round4Section6DocumentationTests(unittest.TestCase):
             text=True,
         )
         flags = sorted(set(re.findall(r"--[a-z][a-z0-9-]*", help_text)))
-        readme = (Path(studio.__file__).parent / "README.md").read_text(
-            encoding="utf-8"
-        )
+        readme = (Path(studio.__file__).parent / "README.md").read_text(encoding="utf-8")
         for flag in flags:
             with self.subTest(flag=flag):
                 self.assertIn(flag, readme)

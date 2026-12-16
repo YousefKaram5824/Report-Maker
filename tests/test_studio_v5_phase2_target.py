@@ -19,15 +19,7 @@ class JasperTargetTests(unittest.TestCase):
         return re.sub(r'uuid="[^"]+"', 'uuid="UUID"', xml)
 
     def test_target_table_is_internally_consistent(self):
-        required = {
-            "family",
-            "label",
-            "verified",
-            "parser",
-            "accepts_legacy_jrxml",
-            "adjustments",
-            "compatibility",
-        }
+        required = {"family", "label", "verified", "parser", "accepts_legacy_jrxml", "adjustments", "compatibility"}
         self.assertIn("auto", APP.JASPER_TARGETS)
         for name, profile in APP.JASPER_TARGETS.items():
             self.assertTrue(required.issubset(profile), name)
@@ -67,12 +59,7 @@ class JasperTargetTests(unittest.TestCase):
         audit = APP.audit_jrxml(xml, target_jasper_version="7.x")
         check = next(x for x in audit["checks"] if x["name"] == "target_compat")
         self.assertTrue(check["passed"])
-        self.assertTrue(
-            any(
-                i["construct"] == "legacy_jrxml_format" and i["status"] == "verified"
-                for i in check["issues"]
-            )
-        )
+        self.assertTrue(any(i["construct"] == "legacy_jrxml_format" and i["status"] == "verified" for i in check["issues"]))
         self.assertEqual(check["severity"], "warning")
 
     def test_aliases_and_invalid_target(self):
@@ -84,27 +71,13 @@ class JasperTargetTests(unittest.TestCase):
     def test_section5_jasper_home_resolution_is_contained(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td).resolve()
-            self.assertTrue(
-                APP.is_allowed_jasper_home(str(root / "nested" / ".."), [str(root)])
-            )
-            self.assertFalse(
-                APP.is_allowed_jasper_home(
-                    str(root.parent / (root.name + "-outside")), [str(root)]
-                )
-            )
+            self.assertTrue(APP.is_allowed_jasper_home(str(root / "nested" / ".."), [str(root)]))
+            self.assertFalse(APP.is_allowed_jasper_home(str(root.parent / (root.name + "-outside")), [str(root)]))
 
     def test_section5_help_uses_current_application(self):
-        result = subprocess.run(
-            [sys.executable, str(APP_PATH), "--help"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        result = subprocess.run([sys.executable, str(APP_PATH), "--help"], capture_output=True, text=True, check=True)
         self.assertIn("--work-dir", result.stdout)
-        self.assertNotIn(
-            "Phase 1 Quality Gates",
-            APP_PATH.read_text(encoding="utf-8").split("\n", 4)[2],
-        )
+        self.assertNotIn("Phase 1 Quality Gates", APP_PATH.read_text(encoding="utf-8").split("\n", 4)[2])
 
     def test_verify_jdk_requires_java_and_working_javac(self):
         with tempfile.TemporaryDirectory() as td:
@@ -138,9 +111,7 @@ class JasperTargetTests(unittest.TestCase):
             self.assertEqual(len(result["jars"]), 2)
             self.assertIn(os.pathsep, result["classpath"])
 
-    def test_windows_classpath_compacts_large_folders_without_adding_filtered_jars(
-        self,
-    ):
+    def test_windows_classpath_compacts_large_folders_without_adding_filtered_jars(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             dependencies = root / "dependencies"
@@ -171,22 +142,14 @@ class JasperTargetTests(unittest.TestCase):
             jdk_home = Path(td) / "jdk8"
             jasper_home = Path(td) / "iReport-5.6.0"
             jdk_info = {"jdk_home": str(jdk_home), "java": "java", "javac": "javac"}
-            ireport_info = {
-                "jasper_home": str(jasper_home),
-                "jars": ["jasperreports.jar"],
-                "classpath": "jasperreports.jar",
-            }
+            ireport_info = {"jasper_home": str(jasper_home), "jars": ["jasperreports.jar"], "classpath": "jasperreports.jar"}
             with mock.patch.dict(
                 APP.os.environ,
                 {"PATH": "old-path", "JAVA_HOME": "", "JASPER_HOME": ""},
                 clear=False,
-            ), mock.patch.object(
-                APP, "find_jdk8", return_value=jdk_info
-            ), mock.patch.object(
+            ), mock.patch.object(APP, "find_jdk8", return_value=jdk_info), mock.patch.object(
                 APP, "find_ireport_home", return_value=ireport_info
-            ), mock.patch(
-                "builtins.print"
-            ):
+            ), mock.patch("builtins.print"):
                 result = APP.auto_configure_jasper_environment()
                 self.assertEqual(result["jdk"], jdk_info)
                 self.assertEqual(result["ireport"], ireport_info)
@@ -221,9 +184,7 @@ class JasperTargetTests(unittest.TestCase):
             APP, "auto_configure_jasper_environment", side_effect=configure
         ), mock.patch.object(
             APP, "ThreadingHTTPServer", FakeServer
-        ), mock.patch(
-            "builtins.print"
-        ):
+        ), mock.patch("builtins.print"):
             APP.main()
 
         self.assertEqual(events[0], ("configured", None))
