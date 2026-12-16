@@ -1,8 +1,8 @@
-# Phase 7 preparation: configurable evaluation insights
+# Phase 7: configurable evaluation insights
 
 ## Objective
 
-Phase 7 will make the bounded Phase 6 evaluation analytics more useful for repeated offline RAG quality review. It will add configurable metric selection and a small client-side trend visualization while preserving the existing aggregate-only history model.
+Phase 7 makes the bounded Phase 6 evaluation analytics more useful for repeated offline RAG quality review. It adds configurable metric selection and a small client-side trend visualization while preserving the existing aggregate-only history model.
 
 ## Planned scope
 
@@ -16,7 +16,7 @@ Phase 7 will make the bounded Phase 6 evaluation analytics more useful for repea
 
 Phase 7 will not persist request text, schema values, per-case evaluator rows, chart images, browser state, or arbitrary user-supplied metric expressions. It will not execute SQL or call an external model. It will not expand the 20-run or 512 KiB history bounds.
 
-## Proposed API contract
+## API contract
 
 The existing route remains the compatibility entry point:
 
@@ -25,7 +25,7 @@ GET /api/rag-eval/analytics
 GET /api/rag-eval/analytics?metric=precision
 ```
 
-The optional `metric` value must be one of the allowlisted aggregate metrics. Invalid values should return a bounded client error or fall back to the default metric according to the established route convention. The response must continue to include `runs`, `latest`, `best`, and the full existing `trend` objects. An additive `selectedMetric` and/or `series` field may identify the requested visualization series.
+The optional `metric` value must be one of the allowlisted aggregate metrics. Invalid values return a bounded client error. The response continues to include `runs`, `latest`, `best`, and the full existing `trend` objects, and now adds `selectedMetric` and `series` for the requested visualization.
 
 ## Security and privacy invariants
 
@@ -35,14 +35,13 @@ The optional `metric` value must be one of the allowlisted aggregate metrics. In
 - Run names and UI labels must remain escaped before insertion into embedded HTML.
 - Read-only mode continues to permit analytics reads while blocking history mutation.
 
-## Implementation order
+## Implementation
 
-1. Extract a small metric allowlist and selector helper in `rag/eval_history.py`.
-2. Extend the analytics route additively and retain the current default response.
-3. Add a no-dependency UI chart with accessible table fallback.
-4. Add route, selector, bound, escaping, and UI regression tests.
-5. Update architecture, changelog, and this checkpoint after implementation.
+1. Added an allowlisted metric selector in `rag/eval_history.py`.
+2. Extended the authenticated analytics route with `?metric=` while retaining the default response.
+3. Added a no-dependency SVG trend line and escaped tabular fallback to the embedded UI.
+4. Added selector and UI regression coverage.
 
-## Current baseline
+## Validation
 
-Phase 6 is complete: the focused compatibility suite passes 31 tests, Python compilation passes, and the clean project archive contains 86 files. Phase 7 implementation should begin from that validated baseline.
+The Phase 7 focused suite covers allowlisted metric selection, additive series output, invalid metrics, bounded history, authenticated history behavior, and UI controls. Python compilation and the complete focused Phase 2–6 compatibility suite are run after implementation.

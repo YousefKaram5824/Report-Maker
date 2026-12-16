@@ -51,11 +51,53 @@
 - Added UI controls for trend analytics and language comparison display.
 - Added the Phase 6 checkpoint at `docs/phase6-advanced-evaluation-analytics.md`.
 
-## Report-Maker RAG upgrade — Phase 7: configurable evaluation insights (prepared)
+## Report-Maker RAG upgrade — Phase 7: configurable evaluation insights
 
-- Defined the next implementation boundary for allowlisted metric selection and bounded trend visualization.
+- Added allowlisted `metric` selection to authenticated evaluation analytics with additive `selectedMetric` and `series` fields.
+- Added a no-dependency SVG trend visualization and escaped tabular fallback to the evaluation UI.
+- Added regression coverage for metric selection, invalid metrics, additive series output, and UI controls.
 - Preserved aggregate-only persistence, authenticated analytics access, language-aware comparison, and the 20-run / 512 KiB history limits.
-- Added the Phase 7 preparation checkpoint at `docs/phase7-configurable-evaluation-insights.md`.
+- Added the Phase 7 checkpoint at `docs/phase7-configurable-evaluation-insights.md`.
+
+## Report-Maker RAG upgrade — Phase 8: evaluation quality gates
+
+- Added bounded aggregate quality gates in `rag/eval_quality.py` for precision, recall, table accuracy, and passed/case counts.
+- Added authenticated `POST /api/rag-eval/quality-gates` with optional retained-run baseline regression detection.
+- Added UI baseline selection, threshold controls, pass/fail rendering, and aggregate-only JSON export.
+- Added regression coverage for thresholds, invalid metrics, privacy, baseline regression, and UI controls.
+- Preserved authenticated access, read-only policy, language-aware analytics, and the 20-run / 512 KiB history limits.
+- Added the Phase 8 checkpoint at `docs/phase8-evaluation-quality-gates.md`.
+
+## Report-Maker RAG upgrade — Phase 9: CI quality validation
+
+- Added repeatable `--rag-quality-threshold METRIC=VALUE` options to the existing `--rag-eval` CLI mode.
+- Added aggregate-only `--rag-quality-json-out FILE` artifacts with deterministic JSON ordering.
+- Added quality-gate exit status `3`, while malformed CLI input continues to use argparse's error status.
+- Added CLI regression coverage for passing gates, failing gates, threshold bounds, and privacy.
+- Preserved offline-first behavior, aggregate-only output, existing CLI/API compatibility, and all Phase 8 security and retention limits.
+- Added the Phase 9 checkpoint at `docs/phase9-ci-quality-validation.md`.
+
+## Report-Maker RAG upgrade — Phase 10: reproducible evaluation provenance
+
+- Added deterministic corpus SHA-256, basename-only input identity, case count, contract version, and sorted threshold metadata to CLI quality artifacts.
+- Added digest-sensitivity and privacy regression coverage while preserving Phase 9 exit statuses and aggregate-only output.
+- Added the Phase 10 checkpoint at `docs/phase10-reproducible-evaluation-provenance.md`.
+
+## Report-Maker RAG upgrade — Phase 11: quality-artifact verification
+
+- Added `--rag-quality-verify FILE` for offline verification against a supplied `--rag-eval` corpus.
+- Added contract, basename, corpus digest, case-count, and optional threshold-policy checks.
+- Added quality-artifact drift exit status `4` while preserving existing Phase 9 statuses.
+- Added successful-verification and corpus-drift regression coverage.
+- Preserved aggregate-only artifacts, offline-first behavior, existing CLI compatibility, and no-write verification.
+- Added the Phase 11 checkpoint at `docs/phase11-quality-artifact-verification.md`.
+
+## Report-Maker RAG upgrade — Phase 12: quality-artifact comparison
+
+- Added `--rag-quality-compare LEFT RIGHT` for deterministic aggregate artifact comparison.
+- Added metric deltas, corpus/contract/threshold compatibility checks, and regression status `5`.
+- Added privacy and comparison regression coverage while preserving all prior CLI statuses and artifact fields.
+- Added the Phase 12 checkpoint at `docs/phase12-quality-artifact-comparison.md`.
 - Added the Phase 3 checkpoint at `docs/phase3-rag-evaluation.md`.
 - Added the Phase 2 checkpoint at `docs/phase2-semantic-resolution.md`.
 

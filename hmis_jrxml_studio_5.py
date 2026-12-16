@@ -136,6 +136,7 @@ from hmis_jrxml_studio.rag.index import build_catalog_index
 from hmis_jrxml_studio.rag.engine import prepare_rag_state
 from hmis_jrxml_studio.rag.eval import evaluate_cases, load_cases
 from hmis_jrxml_studio.rag.eval_history import analytics as eval_history_analytics, compare_runs, delete_runs, load_history, save_run
+from hmis_jrxml_studio.rag.eval_quality import aggregate_summary, compare_quality_artifacts, evaluate_quality_gates, parse_threshold_specs, provenance, verify_quality_artifact
 from hmis_jrxml_studio.rag.memory import delete_mappings, learn_mappings, load_memory
 from hmis_jrxml_studio.rag.plan import build_report_plan
 from hmis_jrxml_studio.rag.profile import resolve_table_profiles, semantic_join_hints
@@ -4055,7 +4056,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/rag-eval/history":
             self._send_json({"runs": load_history(self.server.work_dir)})
         elif path == "/api/rag-eval/analytics":
-            self._send_json(eval_history_analytics(self.server.work_dir))
+            metric = parse_qs(urlparse(self.path).query).get("metric", ["precision"])[0]
+            self._send_json(eval_history_analytics(self.server.work_dir, metric))
         elif path == "/api/project/list":
             self._send_json({"projects": self.server.project_store.list_projects()})
         elif path == "/api/project/autosave/recover":
@@ -4217,6 +4219,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(delete_runs(self.server.work_dir, data.get("ids", [])))
         elif path == "/api/rag-eval/compare":
             self._send_json(compare_runs(self.server.work_dir, data.get("leftId", ""), data.get("rightId", "")))
+        elif path == "/api/rag-eval/quality-gates":
+            self._send_json(evaluate_quality_gates(self.server.work_dir, data.get("runId"), data.get("summary"), data.get("thresholds"), data.get("baselineId")))
         elif path == "/api/sql-draft":
             catalog_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
             draft = draft_sql(data.get("request", ""), catalog_rows, data.get("groups", []), lambda sql: lint_oracle_sql(sql, data.get("groups"), data.get("fields"), data.get("parameters")), terms=self.server.glossary_store.get().get("terms", []))
@@ -4568,12 +4572,23 @@ def main():
     parser.add_argument("--llm-allow-remote", action="store_true", help="Allow transmitting request and retrieved schema metadata to a non-localhost endpoint")
     parser.add_argument("--llm-embed-model", default="", help="Optional embeddings model; enables semantic reranking and local metadata-vector caching")
     parser.add_argument("--rag-eval", metavar="FILE", help="Evaluate offline RAG plans from a JSON case list")
+    parser.add_argument("--rag-quality-threshold", action="append", default=[], metavar="METRIC=VALUE", help="Add an aggregate RAG quality gate; repeatable (for example precision=0.80)")
+    parser.add_argument("--rag-quality-json-out", metavar="FILE", help="Write an aggregate-only RAG quality JSON artifact")
+    parser.add_argument("--rag-quality-verify", metavar="FILE", help="Verify a Phase 10 aggregate quality artifact against --rag-eval input")
+    parser.add_argument("--rag-quality-compare", nargs=2, metavar=("LEFT", "RIGHT"), help="Compare two aggregate RAG quality artifacts")
     args = parser.parse_args()
     global JASPER_HOME_OVERRIDE, PARAMS_DIR_OVERRIDE, WORK_DIR_OVERRIDE, SPEC_RULES
     WORK_DIR_OVERRIDE = str(Path(args.work_dir or Path(__file__).with_name("studio_data")).resolve())
     cache_root = Path(WORK_DIR_OVERRIDE)
     llm_settings = {"url": args.llm_url, "model": args.llm_model, "embed_model": args.llm_embed_model, "allow_remote": args.llm_allow_remote, "cache_path": str(cache_root / "rag_embeddings.json")}
     if args.spec_rules: SPEC_RULES=load_spec_rules(args.spec_rules)
+    if args.rag_quality_compare:
+        try:
+            comparison = compare_quality_artifacts(args.rag_quality_compare[0], args.rag_quality_compare[1])
+        except (OSError, ValueError, TypeError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(comparison, ensure_ascii=False, indent=2, sort_keys=True))
+        sys.exit(0 if comparison["compatible"] and not comparison["regressed"] else 5)
     if args.rag_eval:
         if any((args.describe is not None, args.input_jrxml, args.batch_dir, args.audit_only, args.check, args.golden_update, args.output)):
             parser.error("--rag-eval cannot be combined with report generation, audit, batch, or golden modes")
@@ -4582,14 +4597,42 @@ def main():
             schema_rows = parse_schema_export(args.schema)["rows"] if args.schema else builtin_catalog_rows("", 20000)
         except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as exc:
             parser.error("could not read RAG evaluation input: %s" % exc)
+        if args.rag_quality_verify:
+            try:
+                expected = parse_threshold_specs(args.rag_quality_threshold) if args.rag_quality_threshold else None
+                verification = verify_quality_artifact(args.rag_quality_verify, args.rag_eval, expected)
+            except (OSError, ValueError, TypeError) as exc:
+                parser.error(str(exc))
+            print(json.dumps(verification, ensure_ascii=False, indent=2, sort_keys=True))
+            sys.exit(0 if verification["valid"] else 4)
         def offline(request):
             return rag_plan_report(request, schema_rows=schema_rows, llm_settings={})["plan"]
         model = None
         if args.llm_model:
             def model(request):
                 return rag_plan_report(request, schema_rows=schema_rows, llm_settings=llm_settings)["plan"]
-        print(json.dumps(evaluate_cases(cases, offline, model), ensure_ascii=False, indent=2))
+        if args.rag_quality_json_out and not args.rag_quality_threshold:
+            parser.error("--rag-quality-json-out requires at least one --rag-quality-threshold")
+        try:
+            thresholds = parse_threshold_specs(args.rag_quality_threshold)
+        except ValueError as exc:
+            parser.error(str(exc))
+        evaluation = evaluate_cases(cases, offline, model)
+        if thresholds:
+            offline_summary = evaluation.get("offline", {})
+            quality = evaluate_quality_gates(WORK_DIR_OVERRIDE, summary=offline_summary, thresholds=thresholds)
+            artifact = {"evaluation": {"offline": aggregate_summary(offline_summary)}, "provenance": provenance(args.rag_eval, len(cases), thresholds), "quality": quality}
+            output = json.dumps(artifact, ensure_ascii=False, indent=2, sort_keys=True)
+            print(output)
+            if args.rag_quality_json_out:
+                output_path = Path(args.rag_quality_json_out)
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(output + "\n", encoding="utf-8")
+            sys.exit(0 if quality["passed"] else 3)
+        print(json.dumps(evaluation, ensure_ascii=False, indent=2))
         sys.exit(0)
+    if args.rag_quality_threshold or args.rag_quality_json_out or args.rag_quality_verify or args.rag_quality_compare:
+        parser.error("RAG quality options require --rag-eval")
     if args.describe is not None:
         if not args.describe.strip():
             parser.error("--describe requires a non-empty request")

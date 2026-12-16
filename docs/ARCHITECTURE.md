@@ -242,6 +242,16 @@ Loads the editable evaluation corpus and scores plans using precision, recall, t
 
 Persists bounded aggregate-only evaluation runs atomically, limits history to 20 runs and 512 KiB, drops per-case results, and computes deltas between two saved summaries.
 
+#### `rag/eval_quality.py`
+
+Evaluates allowlisted aggregate thresholds for a saved run or current summary, optionally compares against a retained baseline, and returns bounded gate and regression metadata without exposing per-case data.
+
+The module also parses deterministic CLI `metric=value` thresholds and projects evaluator output to aggregate-only fields for CI artifacts.
+
+Phase 10 adds deterministic basename-only corpus provenance and SHA-256 artifact metadata through the same module.
+
+Phase 12 adds aggregate artifact comparison, compatibility checks, and regression classification through the same module.
+
 #### `examples/rag_eval_15.json`
 
 Editable bilingual evaluation cases containing 15 English and Arabic requests with expected table and column identifiers.
@@ -257,7 +267,7 @@ The current route families are:
 | Report generation and repair | `/api/generate`, `/api/fix`, `/api/fix-order-by`, `/api/diff`, `/api/bundle-zip` |
 | Parsing and SQL | `/api/parse-jrxml`, `/api/parse-sql`, `/api/lint-sql`, `/api/sql-draft`, `/api/validate-jasper` |
 | Schema and catalog | `/api/catalog`, `/api/parse-schema`, `/api/parse-params-sheet`, `/api/apply-params-sheet`, `/api/archetypes`, `/api/archetype/apply`, `/api/auto-width` |
-| RAG | `/api/rag-plan`, `/api/rag-generate`, `/api/rag-eval`, `/api/rag-eval/corpus`, `/api/rag-eval/history`, `/api/rag-eval/history/delete`, `/api/rag-eval/compare`, `/api/rag-eval/analytics`, `/api/rag-memory`, `/api/rag-memory/delete` |
+| RAG | `/api/rag-plan`, `/api/rag-generate`, `/api/rag-eval`, `/api/rag-eval/corpus`, `/api/rag-eval/history`, `/api/rag-eval/history/delete`, `/api/rag-eval/compare`, `/api/rag-eval/analytics`, `/api/rag-eval/quality-gates`, `/api/rag-memory`, `/api/rag-memory/delete` |
 | Preview and runtime | `/api/preview`, `/api/sample-data/generate`, `/api/compile-jasper`, `/api/runtime` |
 | Database | `/api/db/introspect`, `/api/db/sample-rows` |
 | Projects | `/api/project/list`, `/api/project/save`, `/api/project/load`, `/api/project/delete`, `/api/project/autosave`, `/api/project/autosave/recover`, `/api/project/history`, `/api/project/restore-version`, `/api/project/compare-version`, `/api/project/undo`, `/api/project/redo`, `/api/project/push-undo` |
@@ -377,7 +387,14 @@ Model and embedding calls are opt-in. Offline planning remains the default. Only
 - `docs/phase4-evaluation-analytics.md`: Phase 4 bilingual evaluation analytics checkpoint.
 - `docs/phase5-evaluation-history.md`: Phase 5 bounded evaluation history and comparison checkpoint.
 - `docs/phase6-advanced-evaluation-analytics.md`: Phase 6 trend and language-aware evaluation analytics checkpoint.
-- `docs/phase7-configurable-evaluation-insights.md`: Phase 7 preparation for allowlisted metric selection and bounded trend visualization.
+- `docs/phase7-configurable-evaluation-insights.md`: Phase 7 allowlisted metric selection and bounded trend visualization checkpoint.
+- `docs/phase8-evaluation-quality-gates.md`: Phase 8 preparation for bounded thresholds and baseline regression quality gates.
+- `docs/phase9-ci-quality-validation.md`: Phase 9 reproducible CLI and CI quality validation checkpoint.
+- `docs/phase10-reproducible-evaluation-provenance.md`: Phase 10 deterministic corpus provenance checkpoint.
+- `docs/phase11-quality-artifact-verification.md`: Phase 11 offline quality-artifact and policy-drift verification checkpoint.
+- `docs/phase12-quality-artifact-comparison.md`: Phase 12 aggregate quality-artifact comparison checkpoint.
+- `docs/project-phase1-12-report.md`: consolidated Phase 1–12 delivery, validation, and remaining-work report.
+- `docs/code-quality-test-coverage-audit.md`: current code-quality, regression-suite, coverage, security, and archive audit.
 - `docs/ARCHITECTURE.md`: this current-state file-by-file inventory.
 
 ## Security invariants

@@ -10,6 +10,7 @@ _SCHEMA_VERSION = 1
 _MAX_RUNS = 20
 _MAX_BYTES = 512 * 1024
 _LOCK = threading.RLock()
+ANALYTICS_METRICS = ("precision", "recall", "tableAccuracy", "passed", "failed", "errors", "cases")
 
 
 def history_path(work_dir):
@@ -115,9 +116,13 @@ def compare_runs(work_dir, left_id, right_id):
     return {"left": left, "right": right, "delta": delta, "languageDelta": language_delta}
 
 
-def analytics(work_dir):
-    """Return aggregate trend data without exposing stored request text."""
+def analytics(work_dir, metric="precision"):
+    """Return aggregate trend data and one allowlisted visualization series."""
+    metric = str(metric or "precision").strip()
+    if metric not in ANALYTICS_METRICS:
+        raise ValueError("metric must be one of: " + ", ".join(ANALYTICS_METRICS))
     runs = load_history(work_dir)
     trend = [{"id": run["id"], "name": run["name"], "createdAt": run["createdAt"], "mode": run["mode"], "cases": run["summary"].get("cases", 0), "passed": run["summary"].get("passed", 0), "failed": run["summary"].get("failed", 0), "precision": run["summary"].get("precision", 0), "recall": run["summary"].get("recall", 0), "tableAccuracy": run["summary"].get("tableAccuracy", 0)} for run in runs]
     best = max(runs, key=lambda run: (float(run["summary"].get("precision", 0)), float(run["summary"].get("recall", 0))), default=None)
-    return {"runs": len(runs), "latest": trend[-1] if trend else None, "best": {"id": best["id"], "name": best["name"], "precision": best["summary"].get("precision", 0), "recall": best["summary"].get("recall", 0)} if best else None, "trend": trend}
+    series = [{"id": point["id"], "name": point["name"], "createdAt": point["createdAt"], "value": point.get(metric, 0)} for point in trend]
+    return {"runs": len(runs), "latest": trend[-1] if trend else None, "best": {"id": best["id"], "name": best["name"], "precision": best["summary"].get("precision", 0), "recall": best["summary"].get("recall", 0)} if best else None, "trend": trend, "selectedMetric": metric, "series": series}
