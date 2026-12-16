@@ -1,4 +1,23 @@
+## Workspace clear — JasperReports PDF preview cleanup
 
+- Extend the existing Clear Workspace action to remove both rendered English and Arabic JasperReports PDF previews, clear preview status and warnings, close the warning details, and restore preview controls to their defaults.
+- Invalidate in-flight PDF preview requests on empty-workspace rendering so stale responses cannot repopulate cleared preview frames.
+- Add standard-library regression tests for cleanup and stale-response guards.
+
+## JRXML upload layout — bilingual physical-column pairing
+
+- Merge English and Arabic detail expressions rendered at the same x-position and width into one physical column, preserve the explicit Arabic field counterpart, retain the row-number cell, and order parsed columns by source x-position.
+- Classify negated English-language header branches as Arabic; preserve neutral row-number symbols such as `#` in both header variants and exclude symbol-only labels from untranslated-text audit warnings.
+- Add standard-library regressions for paired patient/nationality fields, source order, row-number retention, and neutral-symbol auditing.
+
+
+
+## JRXML upload parsing — bilingual title and label recovery
+
+- Recover literal Java-string text-field expressions for report titles and column headers in addition to static-text elements; do not evaluate arbitrary JRXML expressions.
+- Read title candidates from title and page-header bands and associate bilingual column headers with all matching rendered cells.
+- Add a conservative Arabic label fallback for the well-known `USER_ID` parameter; unknown missing translations remain visible for manual/glossary correction.
+- Add a standard-library regression test for bilingual titles, text-field column headers, and `USER_ID` labels.
 
 ## Report-Maker RAG upgrade — Phase 2: semantic retrieval and plan resolution
 

@@ -1620,6 +1620,23 @@ def parse_oracle_sql(sql_text: str) -> dict:
     return {"queryString":original,"parameters":params,"fields":fields,"orderBy":order,"filters":filters_from_parameters(params,fields),"columns":columns_from_fields(fields),"groups":groups_from_order(order,fields),"changeNotes":notes}
 
 
+def _literal_jrxml_text(expression: str) -> str:
+    """Decode text only when a JRXML expression is a single Java string literal."""
+    if not expression:
+        return ""
+    match = re.fullmatch(r'\s*"((?:\\.|[^"\\])*)"\s*', expression, re.S)
+    if not match:
+        return ""
+    value = re.sub(
+        r"\\u([0-9a-fA-F]{4})",
+        lambda found: chr(int(found.group(1), 16)),
+        match.group(1),
+    )
+    escapes = {"\\": "\\", '"': '"', "n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f"}
+    value = re.sub(r'\\([\\"nrtbf])', lambda found: escapes[found.group(1)], value)
+    return html_unescape(value)
+
+
 def parse_existing_jrxml(xml_text: str) -> dict:
     """
     Parses an existing .jrxml file, preserving queryString, parameters, fields,
@@ -1644,13 +1661,20 @@ def parse_existing_jrxml(xml_text: str) -> dict:
 
     title_texts = []
     title_el = root.find("title")
-    if title_el is not None:
-        for st in title_el.iter("staticText"):
+    for section_name in ("title", "pageHeader"):
+        section = root.find(section_name)
+        if section is None:
+            continue
+        for st in section.iter("staticText"):
             t_node = st.find("text")
             if t_node is not None and t_node.text and t_node.text.strip():
-                txt = t_node.text.strip()
+                txt = html_unescape(t_node.text.strip())
                 if txt.lower() not in ("summary", "الملخص"):
                     title_texts.append(txt)
+        for text_field in section.iter("textField"):
+            txt = _literal_jrxml_text(text_field.findtext("textFieldExpression") or "")
+            if txt and txt.lower() not in ("summary", "الملخص"):
+                title_texts.append(txt)
 
     logo_path = ""
     if title_el is not None:
@@ -1875,7 +1899,12 @@ def parse_existing_jrxml(xml_text: str) -> dict:
                         expr_key = "exprAr" if target == "labelAr" else "exprEn"
                         filter_item[expr_key] = value
         if filter_item["labelAr"] == filter_item["labelEn"]:
-            parse_warnings.append("Filter %s Arabic label could not be recovered" % param_name)
+            if param_name.casefold() == "user_id":
+                if filter_item["labelEn"].strip().casefold() in ("", "id", "user_id"):
+                    filter_item["labelEn"] = "User ID"
+                filter_item["labelAr"] = "معرّف المستخدم"
+            else:
+                parse_warnings.append("Filter %s Arabic label could not be recovered" % param_name)
     if filter_order:
         rank = {name: index for index, name in enumerate(filter_order)}
         inferred_filters.sort(key=lambda item: rank.get(item.get("parameter", ""), len(rank)))
@@ -1893,19 +1922,32 @@ def parse_existing_jrxml(xml_text: str) -> dict:
                 if expression is None or not expression.text:
                     continue
                 expr = expression.text.strip()
-                names = re.findall(r"\$F\{([A-Za-z0-9_]+)\}", expr)
-                if not names:
-                    continue
-                en = next((n for n in names if not n.endswith("_A")), names[0])
-                ar = next(
-                    (n for n in names if n.endswith("_A")),
-                    (en[:-2] + "_A" if en.endswith("_L") else en),
-                )
-                if en.endswith("_A") and any(n.endswith("_L") for n in names):
-                    en = next(n for n in names if n.endswith("_L"))
-                if en.endswith("_A") and en[:-2] + "_L" in {f["name"] for f in fields}:
-                    ar, en = en, en[:-2] + "_L"
                 rep = element.find("reportElement")
+                if rep is None:
+                    continue
+                branch_expr = rep.findtext("printWhenExpression") or ""
+                if re.search(r'!\s*"L"\.equalsIgnoreCase\(\$P\{lang\}\)', branch_expr, re.I):
+                    language_branch = "ar"
+                elif re.search(r'"L"\.equalsIgnoreCase\(\$P\{lang\}\)', branch_expr, re.I):
+                    language_branch = "en"
+                else:
+                    language_branch = ""
+                names = re.findall(r"\$F\{([A-Za-z0-9_]+)\}", expr)
+                is_report_count = bool(re.search(r"\$V\{REPORT_COUNT\}", expr, re.I))
+                if not names and not is_report_count:
+                    continue
+                if is_report_count and not names:
+                    en = ar = "REPORT_COUNT"
+                else:
+                    en = next((n for n in names if not n.endswith("_A")), names[0])
+                    ar = next(
+                        (n for n in names if n.endswith("_A")),
+                        (en[:-2] + "_A" if en.endswith("_L") else en),
+                    )
+                    if en.endswith("_A") and any(n.endswith("_L") for n in names):
+                        en = next(n for n in names if n.endswith("_L"))
+                    if en.endswith("_A") and en[:-2] + "_L" in {f["name"] for f in fields}:
+                        ar, en = en, en[:-2] + "_L"
                 fmt = "text"
                 pat = element.attrib.get("pattern", "")
                 if "HH:mm" in pat:
@@ -1927,31 +1969,69 @@ def parse_existing_jrxml(xml_text: str) -> dict:
                             int(rep.attrib.get("width", 80)) if rep is not None else 80
                         ),
                         "_x": int(rep.attrib.get("x", 0)) if rep is not None else 0,
+                        "_languageBranch": language_branch,
                         "format": fmt,
                         "isNumeric": fmt in ("money", "number"),
-                        "isRowNum": en.upper() in ("ROW_NUM", "ROWNUM"),
+                        "isRowNum": is_report_count or en.upper() in ("ROW_NUM", "ROWNUM"),
                     },
                 )
                 if ar != en:
                     item["fieldAr"] = ar
                 rendered_sections.append(section.tag)
+    cells_by_position = {}
+    for col in rendered.values():
+        position = (col.get("_x", 0), col.get("width", 80))
+        cells_by_position.setdefault(position, []).append(col)
+    physical_columns = []
+    for cell_group in cells_by_position.values():
+        row_number = next((col for col in cell_group if col.get("isRowNum")), None)
+        english_cell = next((col for col in cell_group if col.get("_languageBranch") == "en"), None)
+        arabic_cell = next((col for col in cell_group if col.get("_languageBranch") == "ar"), None)
+        if row_number is not None:
+            physical_columns.append(row_number)
+        elif english_cell is not None and arabic_cell is not None and english_cell is not arabic_cell and english_cell["field"] != arabic_cell["field"]:
+            merged_cell = dict(english_cell)
+            merged_cell["fieldAr"] = arabic_cell["field"]
+            physical_columns.append(merged_cell)
+            physical_columns.extend(
+                col for col in cell_group if col is not english_cell and col is not arabic_cell
+            )
+        else:
+            physical_columns.extend(cell_group)
+    physical_columns.sort(key=lambda col: (col.get("_x", 0), col.get("width", 80)))
+    rendered = {index: col for index, col in enumerate(physical_columns)}
     header_nodes = []
     column_header = root.find("columnHeader")
-    if column_header is not None: header_nodes.extend(column_header.findall(".//staticText"))
+    if column_header is not None:
+        header_nodes.extend(column_header.findall(".//staticText"))
+        header_nodes.extend(column_header.findall(".//textField"))
     if groups:
         inner = root.findall("group")[-1].find("groupHeader")
-        if inner is not None: header_nodes.extend(inner.findall(".//staticText"))
-    for st in header_nodes:
-        txt_el = st.find("text"); rep = st.find("reportElement")
-        if txt_el is None or not txt_el.text or rep is None: continue
-        txt = txt_el.text.strip(); sx = int(rep.attrib.get("x", 0)); sw = int(rep.attrib.get("width", 0))
+        if inner is not None:
+            header_nodes.extend(inner.findall(".//staticText"))
+            header_nodes.extend(inner.findall(".//textField"))
+    for header_node in header_nodes:
+        rep = header_node.find("reportElement")
+        if rep is None:
+            continue
+        if header_node.tag == "staticText":
+            txt_el = header_node.find("text")
+            txt = html_unescape(txt_el.text.strip()) if txt_el is not None and txt_el.text else ""
+        else:
+            txt = _literal_jrxml_text(header_node.findtext("textFieldExpression") or "")
+        if not txt:
+            continue
+        sx = int(rep.attrib.get("x", 0)); sw = int(rep.attrib.get("width", 0))
         pwe = rep.find("printWhenExpression"); ptxt = pwe.text if pwe is not None and pwe.text else ""
-        is_ar = '!?"L".equalsIgnoreCase($P{lang})' in ptxt or bool(re.search(r"[\u0600-\u06FF]", txt))
+        is_ar = bool(re.search(r'!\s*"L"\.equalsIgnoreCase\(\$P\{lang\}\)', ptxt, re.I)) or bool(re.search(r"[\u0600-\u06FF]", txt))
         for col in rendered.values():
             cx, cw = col.get("_x", 0), col.get("width", 80)
             if max(sx, cx) < min(sx + sw, cx + cw):
-                col["headerAr" if is_ar else "headerEn"] = txt
-                break
+                if col.get("isRowNum") and not re.search(r"[A-Za-z\u0600-\u06FF]", txt):
+                    col["headerEn"] = txt
+                    col["headerAr"] = txt
+                else:
+                    col["headerAr" if is_ar else "headerEn"] = txt
     for col in rendered.values(): col.pop("_x", None)
     source_columns = list(rendered.values()) or columns_from_fields(fields)
     row_mode = (

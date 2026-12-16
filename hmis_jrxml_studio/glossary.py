@@ -113,7 +113,7 @@ def untranslated_labels(config):
         for item in config.get(section, []):
             for key in keys:
                 value = str(item.get(key, ""))
-                if value and not ARABIC_RE.search(value):
+                if value and re.search(r"[A-Za-z]", value) and not ARABIC_RE.search(value):
                     labels.append({"section": section, "label": value, "code": "AR_LABEL_NOT_TRANSLATED", "severity": "warning"})
     return labels
 

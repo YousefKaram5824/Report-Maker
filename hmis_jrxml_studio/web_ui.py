@@ -753,6 +753,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     let loadedReports = [];
     let activeReportIndex = -1;
     let latestJrxml = "";
+    let pdfPreviewGenerationId = 0;
     let generateTimer = null;
     let generateSequence = 0;
     let schemaRows = [];
@@ -1037,7 +1038,28 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       }
     }
 
+    function clearPdfPreview() {
+      pdfPreviewGenerationId += 1;
+      ["L", "A"].forEach(lang => {
+        const frame = document.getElementById("pdfPreview" + lang);
+        if (frame) { frame.removeAttribute("src"); frame.style.display = "none"; }
+      });
+      const status = document.getElementById("pdfPreviewStatus");
+      const warning = document.getElementById("pdfPreviewWarning");
+      const warningDetails = document.getElementById("pdfWarningDetails");
+      const rows = document.getElementById("pdfPreviewRows");
+      const language = document.getElementById("pdfPreviewLang");
+      const openLanguage = document.getElementById("pdfOpenLang");
+      if (status) status.textContent = "";
+      if (warning) warning.textContent = "";
+      if (warningDetails) warningDetails.open = false;
+      if (rows) rows.value = "10";
+      if (language) language.value = "both";
+      if (openLanguage) openLanguage.value = "L";
+    }
+
     function renderEmptyWorkspace() {
+      clearPdfPreview();
       hasActiveReport = false;
       latestJrxml = "";
       updateReportStatus(null);
@@ -1120,6 +1142,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
 
     async function generatePdfPreview() {
+      const requestId = ++pdfPreviewGenerationId;
       const status = document.getElementById("pdfPreviewStatus");
       const warning = document.getElementById("pdfPreviewWarning");
       if (!latestJrxml) { if (status) status.textContent = "Generate the JRXML first."; return; }
@@ -1129,6 +1152,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const rows = Number(document.getElementById("pdfPreviewRows").value || 10);
         const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
         const sd = await sample.json();
+        if (requestId !== pdfPreviewGenerationId) return;
         if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
         const previewXml = latestJrxml;
         const pageSize = document.getElementById("pdfPageSize").value;
@@ -1136,13 +1160,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
         const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:resizedXml, sampleData:sd.rows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
         const d = await pr.json();
+        if (requestId !== pdfPreviewGenerationId) return;
         if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
         ["L","A"].forEach(k => { const el=document.getElementById("pdfPreview"+k); const item=d.outputs && d.outputs[k]; if(item){el.src="data:application/pdf;base64,"+item.pdfBase64;el.style.display="block";} else {el.removeAttribute("src");el.style.display="none";} });
         const arabic = d.outputs && d.outputs.A;
         if (warning) { const messages=(d.warnings||[]).concat(d.targetWarnings||[]).map(x=>typeof x==="string"?x:(x.message||JSON.stringify(x))); if(arabic&&arabic.missingGlyphs===true)messages.push("Arabic preview reports missing glyphs / square characters; verify DejaVu Sans and Identity-H in the runtime."); warning.textContent=[...new Set(messages)].join("\n")||"No preview or target warnings."; }
         else if (warning && arabic && arabic.missingGlyphs === null) warning.textContent = "Arabic glyph status is unknown; inspect extracted text if square characters appear and verify DejaVu Sans / Identity-H.";
         if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms)`;
-      } catch (e) { if (status) status.textContent = e.message || "Preview failed"; }
+      } catch (e) { if (requestId === pdfPreviewGenerationId && status) status.textContent = e.message || "Preview failed"; }
     }
 
     function refreshFieldSuggestions() {

@@ -1,0 +1,229 @@
+{
+  "source": "pasted_file_AUSZd9_fin_crdt_lst_nat_j.jrxml",
+  "columnCount": 12,
+  "columns": [
+    {
+      "field": "REPORT_COUNT",
+      "fieldAr": "REPORT_COUNT",
+      "headerEn": "#",
+      "headerAr": "#",
+      "isRowNum": true
+    },
+    {
+      "field": "THBILN",
+      "fieldAr": "THBILN",
+      "headerEn": "Bill No.",
+      "headerAr": "رقم الفاتورة",
+      "isRowNum": false
+    },
+    {
+      "field": "THMEDN",
+      "fieldAr": "THMEDN",
+      "headerEn": "Med. No.",
+      "headerAr": "الرقم الطبي",
+      "isRowNum": false
+    },
+    {
+      "field": "THACTN",
+      "fieldAr": "THACTN",
+      "headerEn": "Account No.",
+      "headerAr": "رقم الحساب",
+      "isRowNum": false
+    },
+    {
+      "field": "PBPTNL",
+      "fieldAr": "PBPTNA",
+      "headerEn": "Patient Name",
+      "headerAr": "اسم المريض",
+      "isRowNum": false
+    },
+    {
+      "field": "THFCCD",
+      "fieldAr": "THFCCD",
+      "headerEn": "Fin. Cat.",
+      "headerAr": "الفئة المالية",
+      "isRowNum": false
+    },
+    {
+      "field": "THIOP",
+      "fieldAr": "THIOP",
+      "headerEn": "Type",
+      "headerAr": "النوع",
+      "isRowNum": false
+    },
+    {
+      "field": "THDATE",
+      "fieldAr": "THDATE",
+      "headerEn": "Date",
+      "headerAr": "التاريخ",
+      "isRowNum": false
+    },
+    {
+      "field": "NATIONALITY_ENG",
+      "fieldAr": "NATIONALITY_AR",
+      "headerEn": "Nationality",
+      "headerAr": "الجنسية",
+      "isRowNum": false
+    },
+    {
+      "field": "THCSDS",
+      "fieldAr": "THCSDS",
+      "headerEn": "Pat.Cont.Dis.",
+      "headerAr": "خصم عقد المريض",
+      "isRowNum": false
+    },
+    {
+      "field": "THPTAM",
+      "fieldAr": "THPTAM",
+      "headerEn": "Pat. Part",
+      "headerAr": "حصة المريض",
+      "isRowNum": false
+    },
+    {
+      "field": "THTTPR",
+      "fieldAr": "THTTPR",
+      "headerEn": "Total Price",
+      "headerAr": "السعر الإجمالي",
+      "isRowNum": false
+    }
+  ],
+  "parserWarnings": [],
+  "audit": {
+    "passed": true,
+    "checks": [
+      {
+        "name": "Well-Formed XML Schema",
+        "passed": true,
+        "detail": "Parsed cleanly with ElementTree.",
+        "ruleId": "XML_WELL_FORMED",
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Non-empty queryString",
+        "passed": true,
+        "detail": "SQL query is present.",
+        "ruleId": "query_string_present",
+        "severity": "warning",
+        "fixAvailable": false
+      },
+      {
+        "name": "Unique Element UUIDs",
+        "passed": true,
+        "detail": "99 UUIDs checked; 0 duplicates.",
+        "ruleId": "UUID_UNIQUE",
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Lowercase Parameters (lang, hscd)",
+        "passed": true,
+        "detail": "Declared parameters: USER_ID, fin_cat, from_date, hscd, lang, nationality_code, patient_type, to_date, user_code",
+        "ruleId": "LOWERCASE_PARAMS",
+        "severity": "error",
+        "fixAvailable": "lowercase_lang_hscd"
+      },
+      {
+        "name": "DejaVu Sans Identity-H Embedded Font",
+        "passed": true,
+        "detail": "Verified 87 <font> tags; 0 non-compliant.",
+        "ruleId": "FONT_DEJAVU",
+        "severity": "error",
+        "fixAvailable": "force_dejavu"
+      },
+      {
+        "name": "Zero Italic on Arabic Text (No Square Glyphs)",
+        "passed": true,
+        "detail": "0 Arabic elements with isItalic='true'.",
+        "ruleId": "ARABIC_NOT_ITALIC",
+        "severity": "error",
+        "fixAvailable": "strip_arabic_italic"
+      },
+      {
+        "name": "Mandatory <noData> Section",
+        "passed": true,
+        "detail": "whenNoDataType='NoDataSection', <noData> present=True.",
+        "ruleId": "NODATA_PRESENT",
+        "severity": "error",
+        "fixAvailable": "add_nodata"
+      },
+      {
+        "name": "Schema-Safe Style Placement",
+        "passed": true,
+        "detail": "0 <textField> tags with illegal direct style attribute.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Expression Symbol Resolution",
+        "passed": true,
+        "detail": "No undeclared symbols.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Declared Field References",
+        "passed": true,
+        "detail": "All $F references are declared.",
+        "ruleId": "DECLARED_FIELDS",
+        "severity": "error",
+        "fixAvailable": "declare_references"
+      },
+      {
+        "name": "Declared Parameter References",
+        "passed": true,
+        "detail": "All $P references are declared.",
+        "ruleId": "DECLARED_PARAMS",
+        "severity": "error",
+        "fixAvailable": "declare_references"
+      },
+      {
+        "name": "EN/AR Twin Non-Mirrored Geometry Parity",
+        "passed": true,
+        "detail": "36 EN elements matched 1:1 in (x, y, w, h) with 36 AR twins.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Band Element Overlap Detection",
+        "passed": true,
+        "detail": "No unintended sibling overlaps.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Table Width Budget Check",
+        "passed": true,
+        "detail": "Rendered elements stay within columnWidth=802.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "Optional javac Expression Verification",
+        "passed": true,
+        "detail": "javac not found; optional compilation check skipped.",
+        "ruleId": null,
+        "severity": "error",
+        "fixAvailable": false
+      },
+      {
+        "name": "target_compat",
+        "passed": true,
+        "detail": "Target auto/current runtime: no target-specific changes applied.",
+        "ruleId": "target_compat",
+        "severity": "info",
+        "fixAvailable": false,
+        "target": "auto",
+        "issues": [],
+        "targetWarnings": []
+      }
+    ],
+    "errors": 0,
+    "warnings": 0
+  }
+}
