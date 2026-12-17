@@ -979,6 +979,65 @@ def check_target_against_runtime(target, runtime) -> list:
     return warnings
 
 
+def _jrxml_for_runtime_compile(xml_text: str) -> str:
+    """Drop generated explicit group-count declarations that shadow Jasper's built-in counters.
+
+    ``build_jrxml`` output is intentionally left untouched for compatibility. JasperReports
+    already exposes ``<groupName>_COUNT`` for each group, so the duplicate user declaration
+    can be removed from a temporary compile/preview copy while its expressions remain valid.
+    Only the generated Count/Group/Boolean.TRUE pattern is eligible for removal.
+    """
+    try:
+        root = _xml_root(xml_text)
+    except (ET.ParseError, TypeError, ValueError):
+        return xml_text
+    group_names = {
+        group.attrib.get("name", "")
+        for group in root.findall("group")
+        if group.attrib.get("name")
+    }
+    removable = set()
+    for variable in root.findall("variable"):
+        name = variable.attrib.get("name", "")
+        group_name = name[:-6] if name.endswith("_COUNT") else ""
+        expression = variable.find("variableExpression")
+        if (
+            group_name in group_names
+            and variable.attrib.get("calculation") == "Count"
+            and variable.attrib.get("resetType") == "Group"
+            and variable.attrib.get("resetGroup") == group_name
+            and expression is not None
+            and (expression.text or "").strip() == "Boolean.TRUE"
+        ):
+            removable.add(name)
+    if not removable:
+        return xml_text
+
+    pattern = re.compile(r"<variable\b[^>]*>.*?</variable\s*>", re.S)
+    spans = []
+    for match in pattern.finditer(xml_text):
+        block = match.group(0)
+        try:
+            element = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", block, count=1))
+        except ET.ParseError:
+            continue
+        if element.tag == "variable" and element.attrib.get("name") in removable:
+            start, end = match.span()
+            line_start = xml_text.rfind("\n", 0, start) + 1
+            if not xml_text[line_start:start].strip():
+                start = line_start
+            while end < len(xml_text) and xml_text[end] in " \t":
+                end += 1
+            if end < len(xml_text) and xml_text[end] == "\r":
+                end += 1
+            if end < len(xml_text) and xml_text[end] == "\n":
+                end += 1
+            spans.append((start, end))
+    for start, end in reversed(spans):
+        xml_text = xml_text[:start] + xml_text[end:]
+    return xml_text
+
+
 def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "", target_jasper_version="auto") -> dict:
     """Compile JRXML through JasperReports when javac/java and local JARs are available."""
     runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
@@ -989,7 +1048,7 @@ def compile_jrxml_to_jasper(xml_text: str, jasper_home: str = "", target_jasper_
     helper = "import net.sf.jasperreports.engine.JasperCompileManager; public class CompileHelper { public static void main(String[] a) throws Exception { JasperCompileManager.compileReportToFile(a[0], a[1]); } }"
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "report.jrxml"; out = Path(td) / "report.jasper"; java = Path(td) / "CompileHelper.java"
-        write_xml_utf8(src, xml_text); java.write_text(helper, encoding="utf-8")
+        write_xml_utf8(src, _jrxml_for_runtime_compile(xml_text)); java.write_text(helper, encoding="utf-8")
         try:
             javac = subprocess.run([runtime["javac"], "-encoding", "UTF-8", "-cp", cp, str(java)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         except subprocess.TimeoutExpired:
@@ -1100,7 +1159,7 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
     started = time.time(); outputs = {}
     with tempfile.TemporaryDirectory() as td:
         jrxml = Path(td) / "report.jrxml"; data_file = Path(td) / ("sample.csv" if data_type == "csv" else "sample.json"); prop_file = Path(td) / "params.properties"
-        write_xml_utf8(jrxml, xml_text); data_file.write_bytes(raw)
+        write_xml_utf8(jrxml, _jrxml_for_runtime_compile(xml_text)); data_file.write_bytes(raw)
         prop_file.write_text("\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in params.items() if k != "lang"), encoding="utf-8")
         compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
         if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime, "targetWarnings": target_warnings}
@@ -1150,6 +1209,18 @@ def _prepare_jdbc_query(query, test_bind):
         query = query[:start] + query[end:]
         clean = strip_sql_comments_and_literals(query)
 
+    if ";" in clean:
+        return None, None, {"ok": False, "status": 400, "error": "Only one SQL statement is allowed per database request."}
+
+    if first.group(1).upper() == "WITH":
+        verbs = ("SELECT", "INSERT", "UPDATE", "DELETE", "MERGE")
+        positions = [(find_top_level_keyword(clean, verb, 4), verb) for verb in verbs]
+        positions = [(pos, verb) for pos, verb in positions if pos >= 0]
+        if not positions or min(positions)[1] != "SELECT":
+            return None, None, {"ok": False, "status": 400, "error": "WITH queries must end in a SELECT statement."}
+    if re.search(r"\bFOR\s+UPDATE\b", clean, re.IGNORECASE):
+        return None, None, {"ok": False, "status": 400, "error": "Row-locking SELECT queries are not allowed."}
+
     binds = test_bind if isinstance(test_bind, dict) else {}
     ordered = []
     replacements = []
@@ -1178,6 +1249,8 @@ def _prepare_jdbc_query(query, test_bind):
 
 
 def query_database(mode: str, jdbc_url: str, user: str, password: str, query: str, row_limit=50, driver_jar="", driver_class="", jasper_home="", test_bind=None) -> dict:
+    if mode not in {"introspect", "sample-rows"}:
+        return {"ok": False, "status": 400, "error": "Unsupported database operation."}
     if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
         return {"ok": False, "status": 400, "error": "JDBC URL is not allowed."}
     prepared_query, ordered_binds, validation_error = _prepare_jdbc_query(query, test_bind)
@@ -3872,7 +3945,7 @@ def audit_jrxml(xml_text: str, spec_rules=None, target_jasper_version="auto", ru
         target_detail += " Detected runtime: " + "; ".join(runtime_target_warnings)
     if runtime_info.get("jasperVersion"):
         target_detail += " Detected JasperReports runtime %s." % runtime_info["jasperVersion"]
-    add_check("target_compat", True, target_detail)
+    add_check("target_compat", not target_issues, target_detail)
     checks[-1].update({"ruleId": "target_compat", "severity": "warning" if target_issues else "info", "fixAvailable": False, "target": profile["target"], "issues": target_issues, "targetWarnings": runtime_target_warnings})
 
     evaluated_ids={c.get("ruleId") for c in checks}

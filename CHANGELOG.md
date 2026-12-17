@@ -1,3 +1,16 @@
+## JasperReports compile path — group counter collision fix
+
+- Added a conservative compile/preview-only JRXML preparation step that removes generated explicit `<groupName>_COUNT` declarations matching JasperReports' built-in counters while retaining the counter references.
+- Applied the same preparation to optional runtime compilation and PDF preview; `build_jrxml` output remains unchanged.
+- Added standard-library regression coverage for nested group counters, idempotency, and output preservation. The adjusted grouped fixture compiled and rendered through the app on JasperReports 6.20.6; separate `DEFAULT_CONFIG` expression/path issues remain documented.
+
+## JasperReports runtime validation — Priority 1 (partial)
+
+- Recorded isolated runtime results for JasperReports 6.20.6 PDF preview/rendering, Arabic/font behavior, no-data output, pagination, and XLSX export, plus legacy JRXML rejection on 7.0.0 and 7.1.1.
+- Documented the group counter collision (subsequently fixed in the compile/preview path) and the untested JasperReports Studio 7-converted JRXML path; Priority 1 remains open.
+- Corrected audit reporting so target compatibility issues are counted as warnings while overall audit success continues to depend on errors; generated JRXML output remains unchanged.
+- Added regression coverage for warning totals and overall-pass semantics; details and evidence are in `docs/jasperreports-runtime-validation.md`.
+
 ## Workspace clear — JasperReports PDF preview cleanup
 
 - Extend the existing Clear Workspace action to remove both rendered English and Arabic JasperReports PDF previews, clear preview status and warnings, close the warning details, and restore preview controls to their defaults.

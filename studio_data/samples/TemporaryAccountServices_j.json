@@ -39,11 +39,8 @@
     "SEACTV": "Seactv 1",
     "FCFCNA": "Fcfcna 1",
     "FCFCNL": "Fcfcnl 1",
-    "NAME_LATIN": "Name Latin 1",
-    "NAME_ARABIC": "Name Arabic 1",
-    "USER_NAME_ENG": "User Name Eng 1",
-    "USER_NAME_AR": "User Name Ar 1",
-    "tot_ins": 10.5
+    "ICICNL": "Icicnl 1",
+    "ICICNA": "Icicna 1"
   },
   {
     "THDATE": "2026-01-02T10:00:00",
@@ -85,11 +82,8 @@
     "SEACTV": "Seactv 2",
     "FCFCNA": "Fcfcna 2",
     "FCFCNL": "Fcfcnl 2",
-    "NAME_LATIN": "Name Latin 2",
-    "NAME_ARABIC": "Name Arabic 2",
-    "USER_NAME_ENG": "User Name Eng 2",
-    "USER_NAME_AR": "User Name Ar 2",
-    "tot_ins": 21.0
+    "ICICNL": "Icicnl 2",
+    "ICICNA": "Icicna 2"
   },
   {
     "THDATE": "2026-01-03T10:00:00",
@@ -131,11 +125,8 @@
     "SEACTV": "Seactv 3",
     "FCFCNA": "Fcfcna 3",
     "FCFCNL": "Fcfcnl 3",
-    "NAME_LATIN": "Name Latin 3",
-    "NAME_ARABIC": "Name Arabic 3",
-    "USER_NAME_ENG": "User Name Eng 3",
-    "USER_NAME_AR": "User Name Ar 3",
-    "tot_ins": 31.5
+    "ICICNL": "Icicnl 3",
+    "ICICNA": "Icicna 3"
   },
   {
     "THDATE": "2026-01-04T10:00:00",
@@ -177,11 +168,8 @@
     "SEACTV": "Seactv 4",
     "FCFCNA": "Fcfcna 4",
     "FCFCNL": "Fcfcnl 4",
-    "NAME_LATIN": "Name Latin 4",
-    "NAME_ARABIC": "Name Arabic 4",
-    "USER_NAME_ENG": "User Name Eng 4",
-    "USER_NAME_AR": "User Name Ar 4",
-    "tot_ins": 42.0
+    "ICICNL": "Icicnl 4",
+    "ICICNA": "Icicna 4"
   },
   {
     "THDATE": "2026-01-05T10:00:00",
@@ -223,11 +211,8 @@
     "SEACTV": "Seactv 5",
     "FCFCNA": "Fcfcna 5",
     "FCFCNL": "Fcfcnl 5",
-    "NAME_LATIN": "Name Latin 5",
-    "NAME_ARABIC": "Name Arabic 5",
-    "USER_NAME_ENG": "User Name Eng 5",
-    "USER_NAME_AR": "User Name Ar 5",
-    "tot_ins": 52.5
+    "ICICNL": "Icicnl 5",
+    "ICICNA": "Icicna 5"
   },
   {
     "THDATE": "2026-01-06T10:00:00",
@@ -269,11 +254,8 @@
     "SEACTV": "Seactv 6",
     "FCFCNA": "Fcfcna 6",
     "FCFCNL": "Fcfcnl 6",
-    "NAME_LATIN": "Name Latin 6",
-    "NAME_ARABIC": "Name Arabic 6",
-    "USER_NAME_ENG": "User Name Eng 6",
-    "USER_NAME_AR": "User Name Ar 6",
-    "tot_ins": 63.0
+    "ICICNL": "Icicnl 6",
+    "ICICNA": "Icicna 6"
   },
   {
     "THDATE": "2026-01-07T10:00:00",
@@ -315,11 +297,8 @@
     "SEACTV": "Seactv 7",
     "FCFCNA": "Fcfcna 7",
     "FCFCNL": "Fcfcnl 7",
-    "NAME_LATIN": "Name Latin 7",
-    "NAME_ARABIC": "Name Arabic 7",
-    "USER_NAME_ENG": "User Name Eng 7",
-    "USER_NAME_AR": "User Name Ar 7",
-    "tot_ins": 73.5
+    "ICICNL": "Icicnl 7",
+    "ICICNA": "Icicna 7"
   },
   {
     "THDATE": "2026-01-08T10:00:00",
@@ -361,11 +340,8 @@
     "SEACTV": "Seactv 8",
     "FCFCNA": "Fcfcna 8",
     "FCFCNL": "Fcfcnl 8",
-    "NAME_LATIN": "Name Latin 8",
-    "NAME_ARABIC": "Name Arabic 8",
-    "USER_NAME_ENG": "User Name Eng 8",
-    "USER_NAME_AR": "User Name Ar 8",
-    "tot_ins": 84.0
+    "ICICNL": "Icicnl 8",
+    "ICICNA": "Icicna 8"
   },
   {
     "THDATE": "2026-01-09T10:00:00",
@@ -407,11 +383,8 @@
     "SEACTV": "Seactv 9",
     "FCFCNA": "Fcfcna 9",
     "FCFCNL": "Fcfcnl 9",
-    "NAME_LATIN": "Name Latin 9",
-    "NAME_ARABIC": "Name Arabic 9",
-    "USER_NAME_ENG": "User Name Eng 9",
-    "USER_NAME_AR": "User Name Ar 9",
-    "tot_ins": 94.5
+    "ICICNL": "Icicnl 9",
+    "ICICNA": "Icicna 9"
   },
   {
     "THDATE": "2026-01-10T10:00:00",
@@ -453,10 +426,7 @@
     "SEACTV": "Seactv 10",
     "FCFCNA": "Fcfcna 10",
     "FCFCNL": "Fcfcnl 10",
-    "NAME_LATIN": "Name Latin 10",
-    "NAME_ARABIC": "Name Arabic 10",
-    "USER_NAME_ENG": "User Name Eng 10",
-    "USER_NAME_AR": "User Name Ar 10",
-    "tot_ins": 105.0
+    "ICICNL": "Icicnl 10",
+    "ICICNA": "Icicna 10"
   }
 ]

@@ -682,7 +682,30 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <div><strong>Arabic</strong><embed id="pdfPreviewA" type="application/pdf" style="width:100%;height:520px;border:1px solid #d8dee8;display:none;"></div>
           </div>
         </div>
-        <div id="dbTools" class="panel" style="margin-top:14px;display:none;"><div class="panel-title">Oracle / JDBC tools</div><div class="muted">An allowlisted JDBC driver was detected. Database introspection endpoints are available.</div></div>
+        <div id="dbTools" class="panel" style="margin-top:14px;display:none;">
+          <div class="panel-title">Oracle / JDBC data tools</div>
+          <div class="muted">Credentials are kept only in this page and sent to the local Studio for each request. The app accepts SELECT queries only, starts a read-only transaction, and limits results to 200 rows. Database values stay out of model requests.</div>
+          <div class="row-3" style="margin-top:8px;">
+            <div class="field"><label for="dbJdbcUrl">JDBC URL (SID)</label><input id="dbJdbcUrl" value="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb" autocomplete="off"></div>
+            <div class="field"><label for="dbUsername">Username</label><input id="dbUsername" value="HMIS" autocomplete="username"></div>
+            <div class="field"><label for="dbPassword">Password (not saved)</label><input id="dbPassword" type="password" autocomplete="current-password"></div>
+          </div>
+          <div class="row-3">
+            <div class="field"><label for="dbDriverJar">Oracle JDBC driver JAR</label><select id="dbDriverJar"></select></div>
+            <div class="field"><label for="dbDriverClass">Driver class</label><input id="dbDriverClass" value="oracle.jdbc.driver.OracleDriver" autocomplete="off"></div>
+            <div class="field"><label for="dbRowLimit">Maximum rows (1–200)</label><input id="dbRowLimit" type="number" min="1" max="200" value="50"></div>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 8px;">
+            <button type="button" onclick="testOracleConnection()">Test connection</button>
+            <button type="button" onclick="browseOracleSchema()">Browse HMIS tables / columns</button>
+            <button type="button" onclick="runOracleSelect()">Run SELECT</button>
+            <button type="button" onclick="clearOracleResults()">Clear results</button>
+          </div>
+          <div class="field"><label for="dbSql">SQL query — only SELECT / WITH SELECT is allowed</label><textarea id="dbSql" rows="7" spellcheck="false" placeholder="Example: SELECT * FROM YOUR_TABLE WHERE ROWNUM &lt;= 50"></textarea></div>
+          <div id="dbStatus" class="muted" role="status" aria-live="polite" style="margin:6px 0;"></div>
+          <div id="dbResultSummary" class="muted" style="margin:4px 0;"></div>
+          <div id="dbResult" class="data-table-wrap" style="max-height:420px;overflow:auto;"></div>
+        </div>
         <div id="dbToolsBlockedNote" class="muted" style="margin-top:8px;display:none;">Database tools need a localhost-bound Studio, or start with <code>--allow-db-over-lan</code> to enable them over the LAN.</div>
       </div>
 
@@ -1132,13 +1155,102 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if (p) {
           setRuntimeExplanation(d);
         }
-        const hasJdbcDriver = (d.jdbcJars || []).length > 0;
+        const jdbcJars = d.jdbcJars || [];
+        const hasJdbcDriver = jdbcJars.length > 0;
+        const driverSelect = document.getElementById("dbDriverJar");
+        if (driverSelect) {
+          const preferred = jdbcJars.find(x => /ojdbc7\.jar$/i.test(String(x))) || jdbcJars.find(x => /ojdbc|oracle/i.test(String(x))) || jdbcJars[0];
+          driverSelect.innerHTML = jdbcJars.map(x => `<option value="${escHtml(x)}" ${x === preferred ? "selected" : ""}>${escHtml(String(x).split(/[\\/]/).pop())}</option>`).join("");
+        }
         const dbAllowed = Boolean(d.dbAllowed);
         const db = document.getElementById("dbTools");
         if (db) db.style.display = hasJdbcDriver && dbAllowed ? "block" : "none";
         const dbBlockedNote = document.getElementById("dbToolsBlockedNote");
         if (dbBlockedNote) dbBlockedNote.style.display = hasJdbcDriver && !dbAllowed ? "block" : "none";
       } catch (e) {}
+    }
+
+    function oracleDbPayload(extra = {}) {
+      const limit = Math.max(1, Math.min(200, Number(document.getElementById("dbRowLimit").value || 50)));
+      return {
+        jdbcUrl: document.getElementById("dbJdbcUrl").value.trim(),
+        username: document.getElementById("dbUsername").value.trim(),
+        password: document.getElementById("dbPassword").value,
+        driverJar: document.getElementById("dbDriverJar").value,
+        driverClass: document.getElementById("dbDriverClass").value.trim(),
+        limit,
+        ...extra,
+      };
+    }
+
+    async function postOracleDb(path, payload) {
+      const response = await fetch(`/api/db/${path}`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload), cache:"no-store"});
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || `Database request failed (${response.status})`);
+      return result;
+    }
+
+    function setOracleDbStatus(text, kind = "muted") {
+      const el = document.getElementById("dbStatus");
+      if (el) { el.className = kind; el.textContent = text; }
+    }
+
+    async function testOracleConnection() {
+      const payload = oracleDbPayload({sql:"SELECT 1 AS CONNECTION_TEST FROM DUAL", limit:1});
+      if (!payload.jdbcUrl || !payload.username || !payload.password || !payload.driverJar || !payload.driverClass) {
+        setOracleDbStatus("Enter the JDBC URL, username, password, and detected Oracle driver first.", "muted"); return;
+      }
+      setOracleDbStatus("Testing Oracle connection…");
+      try {
+        const result = await postOracleDb("introspect", payload);
+        setOracleDbStatus(`Connection test passed (${(result.columns || []).length} result column). Each action opens a fresh database session.`, "muted");
+      } catch (e) { setOracleDbStatus(e.message || "Connection test failed.", "muted"); }
+    }
+
+    async function browseOracleSchema() {
+      const sql = "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM USER_TAB_COLUMNS ORDER BY TABLE_NAME, COLUMN_ID";
+      const payload = oracleDbPayload({sql, limit:200});
+      if (!payload.password) { setOracleDbStatus("Enter the database password to browse the HMIS schema.", "muted"); return; }
+      setOracleDbStatus("Reading up to 200 HMIS table/column metadata rows…");
+      try {
+        const result = await postOracleDb("sample-rows", payload);
+        renderOracleResults(result, "Schema results (first 200 rows at most)");
+        setOracleDbStatus("Schema metadata loaded. Nothing was sent to a model.", "muted");
+      } catch (e) { setOracleDbStatus(e.message || "Schema request failed.", "muted"); }
+    }
+
+    async function runOracleSelect() {
+      const sql = document.getElementById("dbSql").value.trim();
+      const payload = oracleDbPayload({sql});
+      if (!sql) { setOracleDbStatus("Enter a SELECT query first.", "muted"); return; }
+      if (!payload.password) { setOracleDbStatus("Enter the database password before running the query.", "muted"); return; }
+      if (!window.confirm("Run this SELECT against the configured Oracle database? Results may contain real patient or business data.")) return;
+      setOracleDbStatus("Running SELECT…");
+      try {
+        const result = await postOracleDb("sample-rows", payload);
+        renderOracleResults(result, "Query results (limited to the selected maximum)");
+        setOracleDbStatus("SELECT completed. Results remain in this page and are not sent to any model.", "muted");
+      } catch (e) { setOracleDbStatus(e.message || "SELECT failed.", "muted"); }
+    }
+
+    function renderOracleResults(result, label) {
+      const columns = result.columns || [];
+      const rows = result.rows || [];
+      const summary = document.getElementById("dbResultSummary");
+      const target = document.getElementById("dbResult");
+      if (summary) summary.textContent = `${label}: ${rows.length} row(s), ${columns.length} column(s).`;
+      if (!target) return;
+      if (!columns.length) { target.textContent = "No columns returned."; return; }
+      const names = columns.map(c => typeof c === "string" ? c : c.name);
+      target.innerHTML = `<table class="data-table"><thead><tr>${names.map(n => `<th>${escHtml(n)}</th>`).join("")}</tr></thead><tbody>${rows.map(row => `<tr>${names.map(n => `<td>${escHtml(row[n])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+    }
+
+    function clearOracleResults() {
+      const result = document.getElementById("dbResult");
+      const summary = document.getElementById("dbResultSummary");
+      if (result) result.textContent = "";
+      if (summary) summary.textContent = "";
+      setOracleDbStatus("Results cleared from the page.", "muted");
     }
 
     async function generatePdfPreview() {

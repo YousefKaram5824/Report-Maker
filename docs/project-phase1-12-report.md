@@ -291,15 +291,13 @@ The test suite intentionally prints a traceback for the existing oversized evalu
 
 ## Remaining work
 
-### Priority 1 — validate optional JasperReports runtime behavior
+### Priority 1 — validate optional JasperReports runtime behavior (partially validated)
 
-A compatible JDK and JasperReports installation are still required to validate the external runtime path. The following work remains:
+Runtime probes were completed with JasperReports 6.20.6, 7.0.0, and 7.1.1 in an isolated temporary Maven harness. The 6.20.6 Credit List JRXML compiled and rendered English/Arabic PDF, no-data output, a 150-row six-page PDF, and a ZIP-valid XLSX export. Arabic glyph rendering was visually checked using a temporary DejaVu Sans font-extension JAR. These results are test-fixture-specific; the project does not bundle JasperReports or fonts.
 
-- Compile representative generated JRXML files with a real JasperReports runtime.
-- Render PDF and preview outputs.
-- Validate fonts, Arabic shaping, bilingual visibility, page breaks, no-data sections, and export behavior.
-- Test target-version compatibility across supported JasperReports versions.
-- Record runtime-specific findings in the validation documentation.
+Priority 1 is **not complete**. The app's compile/preview path now removes JasperReports' duplicate generated group-count declarations from a temporary compile copy; generated `build_jrxml` output and the count expressions remain unchanged. A grouped fixture compiled and rendered through the app on 6.20.6. The untouched `DEFAULT_CONFIG` still encounters separate compile issues (`V_KPI_SUM_ROW_NUM` and the default Windows logo path expression). Legacy JRXML is rejected by JasperReports 7.0.0 and 7.1.1 as expected for the v7 format break; a Studio 7-converted template has not been positively compiled or rendered. Exact minor-version coverage and production-font behavior also remain unverified. The audit counts target incompatibilities as visible warnings without changing generated JRXML.
+
+See [JasperReports runtime validation](jasperreports-runtime-validation.md) for environment, evidence, compatibility sources, and remaining work. The remaining validation includes fixing the separate `DEFAULT_CONFIG` issues, testing a Studio 7-converted template, and verifying production fonts before closing this priority.
 
 ### Priority 2 — validate JDBC and database policy paths
 

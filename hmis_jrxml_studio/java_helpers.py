@@ -101,23 +101,34 @@ public class QueryHelper {
     if (s == null) return "";
     return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
   }
+  private static byte[] decode64(String value) throws IOException {
+    final String alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    ByteArrayOutputStream out=new ByteArrayOutputStream(); int acc=0, bits=0;
+    for (int i=0;i<value.length();i++) {
+      char ch=value.charAt(i); if(ch=='=') break;
+      int digit=alphabet.indexOf(ch); if(digit<0) throw new IOException("Invalid base64 input");
+      acc=(acc<<6)|digit; bits+=6;
+      if(bits>=8){ bits-=8; out.write((acc>>bits)&255); acc &= (1<<bits)-1; }
+    }
+    return out.toByteArray();
+  }
   private static String javaClass(int t) {
     switch (t) {
       case Types.INTEGER: case Types.BIGINT: case Types.SMALLINT: case Types.TINYINT: return "java.lang.Long";
       case Types.NUMERIC: case Types.DECIMAL: case Types.FLOAT: case Types.DOUBLE: case Types.REAL: return "java.math.BigDecimal";
-      case Types.DATE: case Types.TIME: case Types.TIMESTAMP: case Types.TIMESTAMP_WITH_TIMEZONE: return "java.sql.Timestamp";
+      case Types.DATE: case Types.TIME: case Types.TIMESTAMP: return "java.sql.Timestamp";
       case Types.BOOLEAN: case Types.BIT: return "java.lang.Boolean";
       default: return "java.lang.String";
     }
   }
-  private static List<String[]> parseBinds(String line) {
+  private static List<String[]> parseBinds(String line) throws IOException {
     List<String[]> out=new ArrayList<String[]>();
     if (line == null || line.isEmpty()) return out;
     for (String pair : line.split(",", -1)) {
       String[] parts=pair.split(":", 2);
       if (parts.length != 2) throw new IllegalArgumentException("Malformed bind pair");
-      String type=new String(Base64.getDecoder().decode(parts[0]), StandardCharsets.UTF_8);
-      String value=new String(Base64.getDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+      String type=new String(decode64(parts[0]), StandardCharsets.UTF_8);
+      String value=new String(decode64(parts[1]), StandardCharsets.UTF_8);
       out.add(new String[]{type, value});
     }
     return out;
@@ -154,12 +165,14 @@ public class QueryHelper {
     BufferedReader r=new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
     String mode=r.readLine(), url=r.readLine(), user=r.readLine(), password=r.readLine();
     String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), bindLine=r.readLine();
-    String query=new String(Base64.getDecoder().decode(query64), StandardCharsets.UTF_8);
+    String query=new String(decode64(query64), StandardCharsets.UTF_8);
     List<String[]> binds=parseBinds(bindLine);
     int limit=Integer.parseInt(limitLine == null || limitLine.isEmpty() ? "50" : limitLine);
     if (driver != null && !driver.isEmpty()) Class.forName(driver);
     try (Connection c=DriverManager.getConnection(url, user, password)) {
       c.setReadOnly(true);
+      c.setAutoCommit(false);
+      try (Statement transaction=c.createStatement()) { transaction.execute("SET TRANSACTION READ ONLY"); }
       String sql=query.trim();
       if (mode.equals("introspect")) {
         try (PreparedStatement st=c.prepareStatement(sql)) {

@@ -110,6 +110,40 @@ class Phase2PreviewDbTests(unittest.TestCase):
         result = studio.query_database("introspect", "jdbc:postgresql://db", "u", "p", "SELECT 1")
         self.assertEqual(result.get("status"), 400)
 
+    def test_query_validation_rejects_multiple_statements_but_ignores_literal_semicolon(self):
+        _, _, err = studio._prepare_jdbc_query("SELECT 1 FROM DUAL; DELETE FROM T", {})
+        self.assertEqual(err.get("status"), 400)
+        prepared, binds, err = studio._prepare_jdbc_query("SELECT 'A;B' AS VALUE FROM DUAL;", {})
+        self.assertIsNone(err)
+        self.assertEqual(prepared, "SELECT 'A;B' AS VALUE FROM DUAL")
+        self.assertEqual(binds, [])
+
+    def test_query_validation_rejects_write_cte_and_row_locks(self):
+        for sql in (
+            "WITH X AS (SELECT 1 FROM DUAL) DELETE FROM T",
+            "SELECT ID FROM T FOR UPDATE",
+        ):
+            with self.subTest(sql=sql):
+                _, _, err = studio._prepare_jdbc_query(sql, {})
+                self.assertEqual(err.get("status"), 400)
+
+    def test_database_mode_and_oracle_read_only_transaction_are_restricted(self):
+        result = studio.query_database("update", "jdbc:oracle:thin:@db", "u", "p", "SELECT 1 FROM DUAL")
+        self.assertEqual(result.get("status"), 400)
+        self.assertIn('transaction.execute("SET TRANSACTION READ ONLY")', studio.QUERY_HELPER_JAVA)
+        self.assertIn("decode64", studio.QUERY_HELPER_JAVA)
+        self.assertNotIn("Base64.getDecoder", studio.QUERY_HELPER_JAVA)
+        self.assertNotIn("TIMESTAMP_WITH_TIMEZONE", studio.QUERY_HELPER_JAVA)
+
+    def test_oracle_database_panel_exposes_actions_without_persisting_credentials(self):
+        html = studio.WEB_UI_HTML
+        for control in ('id="dbJdbcUrl"', 'id="dbUsername"', 'id="dbPassword"', 'id="dbDriverJar"', 'id="dbSql"'):
+            self.assertIn(control, html)
+        self.assertIn("testOracleConnection()", html)
+        self.assertIn("browseOracleSchema()", html)
+        self.assertIn("runOracleSelect()", html)
+        self.assertIn("SET TRANSACTION READ ONLY", studio.QUERY_HELPER_JAVA)
+
 
 if __name__ == "__main__":
     unittest.main()

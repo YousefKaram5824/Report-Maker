@@ -39,6 +39,26 @@ class JasperTargetTests(unittest.TestCase):
         self.assertNotIn("JasperReports target", first)
         self.assertEqual(APP.target_jasper_adjustments(cfg)["warnings"], [])
 
+    def test_group_count_collision_is_removed_only_from_compile_copy(self):
+        xml = APP.build_jrxml(APP.copy.deepcopy(APP.DEFAULT_CONFIG))
+        self.assertEqual(self.canonical(xml), self.canonical(APP.build_jrxml(APP.copy.deepcopy(APP.DEFAULT_CONFIG))))
+        self.assertIn('<variable name="GRP_DEPT_COUNT"', xml)
+        self.assertIn('<variable name="GRP_DOCTOR_COUNT"', xml)
+        self.assertIn('$V{GRP_DEPT_COUNT}', xml)
+        self.assertIn('$V{GRP_DOCTOR_COUNT}', xml)
+
+        compile_xml = APP._jrxml_for_runtime_compile(xml)
+        root = APP._xml_root(compile_xml)
+
+        self.assertIsNone(root.find('./variable[@name="GRP_DEPT_COUNT"]'))
+        self.assertIsNone(root.find('./variable[@name="GRP_DOCTOR_COUNT"]'))
+        self.assertIn('<group name="GRP_DEPT"', compile_xml)
+        self.assertIn('<group name="GRP_DOCTOR"', compile_xml)
+        self.assertIn('$V{GRP_DEPT_COUNT}', compile_xml)
+        self.assertIn('$V{GRP_DOCTOR_COUNT}', compile_xml)
+        self.assertIn('<variable name="V_GRP_ROW_NUM"', compile_xml)
+        self.assertEqual(APP._jrxml_for_runtime_compile(compile_xml), compile_xml)
+
     def test_six_target_is_explicit_and_verified_for_legacy_format(self):
         cfg = APP.copy.deepcopy(APP.DEFAULT_CONFIG)
         cfg["targetJasperVersion"] = "6.20.6"
@@ -46,9 +66,11 @@ class JasperTargetTests(unittest.TestCase):
         self.assertIn("JasperReports target 6.20.6", xml)
         audit = APP.audit_jrxml(xml, target_jasper_version="6.20.6")
         check = next(x for x in audit["checks"] if x["name"] == "target_compat")
-        self.assertTrue(check["passed"])
+        self.assertFalse(check["passed"])
+        self.assertEqual(check["severity"], "warning")
         self.assertEqual(check["target"], "6.20.6")
         self.assertIn("unverified", check["detail"])
+        self.assertGreaterEqual(audit["warnings"], 1)
 
     def test_seven_target_warns_without_silent_rewrite(self):
         cfg = APP.copy.deepcopy(APP.DEFAULT_CONFIG)
@@ -58,9 +80,15 @@ class JasperTargetTests(unittest.TestCase):
         self.assertIn("<queryString>", xml)
         audit = APP.audit_jrxml(xml, target_jasper_version="7.x")
         check = next(x for x in audit["checks"] if x["name"] == "target_compat")
-        self.assertTrue(check["passed"])
+        self.assertFalse(check["passed"])
         self.assertTrue(any(i["construct"] == "legacy_jrxml_format" and i["status"] == "verified" for i in check["issues"]))
         self.assertEqual(check["severity"], "warning")
+        self.assertGreaterEqual(audit["warnings"], 1)
+        self.assertEqual(
+            audit["errors"],
+            sum(1 for item in audit["checks"] if not item.get("passed") and item.get("severity", "error") == "error"),
+        )
+        self.assertEqual(audit["passed"], audit["errors"] == 0)
 
     def test_aliases_and_invalid_target(self):
         self.assertEqual(APP.normalize_target_jasper_version("7"), "7.x")
