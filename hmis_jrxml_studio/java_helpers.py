@@ -156,8 +156,14 @@ public class QueryHelper {
   }
   public static void main(String[] args) {
     try { run(); }
+    catch (SQLException ex) {
+      // Report the driver's error code/message (never credentials) so connection problems are diagnosable.
+      String msg = ex.getMessage() == null ? "" : ex.getMessage().replace("\r", " ").replace("\n", " ").trim();
+      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ") sqlcode=" + ex.getErrorCode() + " sqlstate=" + ex.getSQLState() + " message=" + msg);
+      System.exit(2);
+    }
     catch (Exception ex) {
-      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ")");
+      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ") message=" + (ex instanceof ClassNotFoundException ? String.valueOf(ex.getMessage()) : ""));
       System.exit(2);
     }
   }

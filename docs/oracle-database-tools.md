@@ -26,3 +26,15 @@ The application-side checks and read-only transaction reduce risk, but they are 
 ## Verification limits
 
 The project tests validate SQL gates, payload handling, credential non-disclosure, and Java helper compilation without contacting the database. To verify the live connection, run the Studio on the Windows machine and use **Test connection** there; the development sandbox does not have access to the user's private LAN database.
+
+## Checking the connection from a remote machine (`--db-check`)
+
+If the computer you work on is not on the database's network, copy this folder to a computer that is (for example the one you reach by remote desktop) and run, in PowerShell:
+
+```powershell
+python hmis_jrxml_studio_5.py --db-check --jdbc-url "jdbc:oracle:thin:@192.168.1.60:1521:jwebdb" --db-user HMIS --driver-jar "C:\path\to\ojdbc7.jar"
+```
+
+It asks for the password (or reads `HMIS_DB_PASSWORD`) and never stores it. Stages reported: Java, JDK compiler, driver jar, TCP reachability of host:port, and the Oracle login (`SELECT 1 FROM DUAL`). On failure it prints the ORA code and a fix hint (for example ORA-12505 means the listener expects a service name: use `jdbc:oracle:thin:@//HOST:1521/SERVICE`). Without `--driver-jar` it lists `ojdbc*.jar` files it finds. Only Python and a JDK are required, not a JasperReports runtime.
+
+The Studio's own database panel now also runs the TCP check first and returns the ORA code and hint instead of a generic failure message.

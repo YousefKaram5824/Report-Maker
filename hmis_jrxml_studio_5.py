@@ -109,6 +109,7 @@ from hmis_jrxml_studio.jasper_compat import (
     target_jasper_adjustments,
 )
 from hmis_jrxml_studio.java_helpers import PREVIEW_HELPER_JAVA, QUERY_HELPER_JAVA
+from hmis_jrxml_studio.db_diagnostics import tcp_preflight, classify_helper_error, run_connection_check, format_report as format_db_check_report, find_driver_jars
 from hmis_jrxml_studio.encoding import decode_csv_bytes
 from hmis_jrxml_studio.runtime_detection import (
     _build_jasper_classpath as _build_jasper_classpath,
@@ -1293,7 +1294,15 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
             run = subprocess.run([runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired: return {"ok": False, "error": "database query timed out", "runtime": runtime}
         except OSError as exc: return {"ok": False, "error": "database runtime could not start: %s" % exc, "runtime": runtime}
-        if run.returncode != 0: return {"ok": False, "error": "database operation failed", "runtime": runtime}
+        if run.returncode != 0:
+            info = classify_helper_error(run.stderr, password)
+            net = tcp_preflight(jdbc_url, 3.0)
+            if net.get("ok") is False:
+                return {"ok": False, "error": "database host unreachable: " + net["detail"], "errorCode": net.get("code"), "hint": "Run the Studio on a computer on the same network as the database.", "runtime": runtime}
+            failure = {"ok": False, "error": "database operation failed" + (": " + info["detail"] if info.get("detail") else ""), "runtime": runtime}
+            for key in ("oraCode", "meaning", "hint"):
+                if info.get(key) is not None: failure[key] = info[key]
+            return failure
         try: payload = json.loads(run.stdout or "{}")
         except json.JSONDecodeError: return {"ok": False, "error": "database helper returned invalid metadata", "runtime": runtime}
         payload.update({"ok": True, "runtime": runtime})
@@ -4708,6 +4717,11 @@ def main():
     parser.add_argument("--spec-rules", help="Override data-driven Spec v9 rules JSON")
     parser.add_argument("--check", nargs="?", const="golden", metavar="DIR", help="Check committed golden JRXML outputs")
     parser.add_argument("--golden-update", metavar="DIR", help="Regenerate golden expected JRXML files")
+    parser.add_argument("--db-check", action="store_true", help="Test the Oracle JDBC connection step by step (run on a machine that can reach the database)")
+    parser.add_argument("--jdbc-url", default="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb", help="JDBC URL for --db-check")
+    parser.add_argument("--db-user", default="", help="Database user for --db-check")
+    parser.add_argument("--driver-jar", default="", help="Path to ojdbc jar for --db-check")
+    parser.add_argument("--driver-class", default="", help="JDBC driver class for --db-check (default: auto)")
     parser.add_argument("--audit-only", metavar="FILE", help="Audit a JRXML file without generating output")
     parser.add_argument("--target-jasper-version", default="auto", help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x")
     parser.add_argument("--queue", action="store_true", help="Write a serialized queue summary for --batch-dir")
@@ -4820,6 +4834,18 @@ def main():
         sys.exit(0)
     if args.schema or args.out or args.plan_only:
         parser.error("--schema, --out, and --plan-only require --describe")
+    if args.db_check:
+        import getpass
+        password = os.environ.get("HMIS_DB_PASSWORD") or getpass.getpass("Database password (not stored): ")
+        user = args.db_user or input("Database user: ").strip()
+        jar = args.driver_jar
+        if not jar:
+            jars = find_driver_jars([args.jasper_home] if getattr(args, "jasper_home", "") else [])
+            print("No --driver-jar given. ojdbc jars found: " + (", ".join(jars) if jars else "none"))
+            jar = jars[0] if jars else ""
+            if jar: print("Using " + jar)
+        result = run_connection_check(args.jdbc_url, user, password, jar, args.driver_class, getattr(args, "java_home", "") or "")
+        print(format_db_check_report(result)); sys.exit(0 if result["ok"] else 1)
     if args.audit_only:
         result=audit_jrxml(read_xml_text(args.audit_only), target_jasper_version=args.target_jasper_version); print(json.dumps(result,ensure_ascii=False,indent=2)); print("Report-Maker 5: %d ok, %d failed, %d warnings" % (int(bool(result["passed"])), int(not result["passed"]), int(result.get("warnings", 0)))); sys.exit(0 if result["passed"] else 1)
     if args.golden_update:

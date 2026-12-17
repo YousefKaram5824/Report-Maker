@@ -153,3 +153,7 @@ Chart controls remain intentionally disabled for rendering. Configured bar rows 
 ## Verification status
 
 `python3 -m py_compile` passes for the edited Python files. The RAG evaluation command runs against the bundled corpus. The installed regression suite was also run with `python3 -m pytest tests --ignore=tests/test_studio.py`; it reported 65 passed and 22 failed. The failures are retained as known archive/baseline issues unless they are directly caused by this continuation. Java/JasperReports compilation was checked only for environment availability and requires an external compatible runtime.
+
+## Oracle connection check
+
+`--db-check` tests the Oracle JDBC connection step by step with `--jdbc-url`, `--db-user`, `--driver-jar`, and `--driver-class`; the password is prompted for or read from `HMIS_DB_PASSWORD`. See `docs/oracle-database-tools.md`.
