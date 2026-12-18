@@ -3,6 +3,8 @@ import copy
 import math
 import re
 
+from .rag.identifiers import normalize_catalog_identifier, sql_identifier
+
 PAGE_PRESETS = {}
 for size, dims in (("A4", (595, 842)), ("A3", (842, 1191))):
     for orientation in ("portrait", "landscape"):
@@ -100,9 +102,17 @@ def _translate_request(request, terms):
 
 
 def _safe_ident(value):
-    import re
-    text = str(value or "").strip().upper()
-    return text if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", text) else ""
+    return normalize_catalog_identifier(value)
+
+
+def _safe_alias(value):
+    text = str(value or "").strip()
+    if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", text.upper()):
+        return text.upper()
+    cleaned = re.sub(r"[^A-Z0-9_$#]+", "_", text.upper()).strip("_")
+    if not cleaned:
+        return "COLUMN"
+    return "C_" + cleaned if not cleaned[0].isalpha() else cleaned
 
 
 def _join_keys(left_table, right_table, columns_by_table, key_hints, semantic_hints=None):
@@ -201,10 +211,10 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
             parent, keys = connection
             alias = "T%d" % (len(aliases) + 1)
             aliases[table] = alias
-            predicates = ["%s.%s = %s.%s" % (aliases[parent], left, alias, right) for left, right, _reason in keys]
+            predicates = ["%s.%s = %s.%s" % (aliases[parent], sql_identifier(left), alias, sql_identifier(right)) for left, right, _reason in keys]
             if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(table, set()) and not any("HSCD" in pair[:2] for pair in keys):
                 predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
-            joins.append("JOIN %s %s ON %s" % (table, alias, " AND ".join(predicates)))
+            joins.append("JOIN %s %s ON %s" % (sql_identifier(table), alias, " AND ".join(predicates)))
             notes.append("join %s to %s on %s" % (table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
             if any(reason == "weak tenant-only key" for _a, _b, reason in keys):
                 notes.append("weak join uses HSCD only for %s" % table)
@@ -220,13 +230,13 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
     for group in plan.get("groups", []):
         table, col = _safe_ident(group.get("table")), _safe_ident(group.get("column"))
         if table in aliases and col in columns_by_table.get(table, set()):
-            field = _safe_ident(group.get("field") or col)
+            field = _safe_alias(group.get("field") or col)
             if not field:
                 continue
             if field in occupied:
                 field = aliases[table] + "_" + field
             occupied.add(field)
-            select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
+            select_parts.append("%s.%s AS %s" % (aliases[table], sql_identifier(col), field))
             fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
     for measure in plan.get("measures", []):
         table = _safe_ident(measure.get("table"))
@@ -241,7 +251,7 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         elif col in columns_by_table.get(table, set()) and agg in ("sum", "avg", "count"):
             if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE)", col):
                 notes.append("aggregation requested on a column without an amount-like name: %s" % col)
-            expr = "%s(%s.%s)" % (agg.upper(), aliases[table], col)
+            expr = "%s(%s.%s)" % (agg.upper(), aliases[table], sql_identifier(col))
         else:
             continue
         if alias in occupied:
@@ -256,17 +266,17 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
             table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
             if table not in aliases or col not in columns_by_table.get(table, set()) or (table, col) in already:
                 continue
-            field = _safe_ident(item.get("field") or col)
+            field = _safe_alias(item.get("field") or col)
             if not field:
                 continue
             if field in occupied:
                 field = aliases[table] + "_" + field
             occupied.add(field)
-            select_parts.append("%s.%s AS %s" % (aliases[table], col, field))
+            select_parts.append("%s.%s AS %s" % (aliases[table], sql_identifier(col), field))
             fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
     if not select_parts:
         return {"sql": "", "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": [], "confidence": "No valid SELECT fields were available.", "joinNotes": notes, "findings": []}
-    sql = "SELECT " + ", ".join(select_parts) + "\nFROM %s %s" % (root, aliases[root])
+    sql = "SELECT " + ", ".join(select_parts) + "\nFROM %s %s" % (sql_identifier(root), aliases[root])
     if joins:
         sql += "\n" + "\n".join(joins)
     predicates = []
@@ -284,16 +294,16 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         if not re.fullmatch(r"[a-z][a-z0-9_]*", p1):
             continue
         if item.get("operator") == "BETWEEN" and re.fullmatch(r"[a-z][a-z0-9_]*", p2):
-            predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], col, p1, p2))
+            predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], sql_identifier(col), p1, p2))
         elif item.get("operator") == "=" and p1 != "hscd":
-            predicates.append("%s.%s = $P{%s}" % (aliases[table], col, p1))
+            predicates.append("%s.%s = $P{%s}" % (aliases[table], sql_identifier(col), p1))
     if predicates:
         sql += "\nWHERE " + " AND ".join(predicates)
     if plan.get("groups") and plan.get("measures"):
         group_exprs = []
         for field in fields:
             if not field.get("aggregation"):
-                group_exprs.append("%s.%s" % (aliases[field["table"]], field["column"]))
+                group_exprs.append("%s.%s" % (aliases[field["table"]], sql_identifier(field["column"])))
         if group_exprs:
             sql += "\nGROUP BY " + ", ".join(dict.fromkeys(group_exprs))
     explicit_order = []
@@ -303,7 +313,7 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         direction = str(item.get("direction", "ASC")).upper()
         if field in selected_fields and direction in ("ASC", "DESC"):
             explicit_order.append("%s %s" % (field, direction))
-    group_order = ["%s.%s" % (aliases[x["table"]], _safe_ident(x.get("column"))) for x in plan.get("groups", []) if x.get("table") in aliases]
+    group_order = ["%s.%s" % (aliases[x["table"]], sql_identifier(x.get("column"))) for x in plan.get("groups", []) if x.get("table") in aliases]
     order_by = explicit_order or group_order
     if order_by:
         sql += "\nORDER BY " + ", ".join(dict.fromkeys(order_by))

@@ -4,6 +4,7 @@ import json
 import re
 
 from .semantic import enrich_catalog_records
+from .identifiers import normalize_catalog_identifier
 
 _CACHE = {}
 
@@ -18,9 +19,9 @@ def _first(row, names):
 
 def normalize_catalog_row(row):
     row = dict(row or {})
-    table = str(_first(row, ("TABLE_NAME", "TABLE", "table", "table_name"))).strip().upper()
-    column = str(_first(row, ("COLUMN_NAME", "COLUMN", "column", "column_name", "name"))).strip().upper()
-    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", table) or not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", column):
+    table = normalize_catalog_identifier(_first(row, ("TABLE_NAME", "TABLE", "table", "table_name")))
+    column = normalize_catalog_identifier(_first(row, ("COLUMN_NAME", "COLUMN", "column", "column_name", "name")))
+    if not table or not column:
         return None
     refs = []
     ref_table = str(_first(row, ("REFERENCED_TABLE", "FK_TABLE", "REFERENCED_TABLE_NAME", "R_TABLE_NAME"))).strip().upper()

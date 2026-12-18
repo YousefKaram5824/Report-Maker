@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import hmis_jrxml_studio_5 as studio
+from hmis_jrxml_studio.rag.index import build_catalog_index
 
 
 XML = """<jasperReport>
@@ -103,6 +104,46 @@ class Phase2PreviewDbTests(unittest.TestCase):
         ]
         self.assertEqual(ordered, [("java.lang.Long", "7"), ("java.util.Date", "2026-01-01")])
 
+    def test_local_external_driver_jar_with_spaces_is_added_to_java_classpath(self):
+        with tempfile.TemporaryDirectory() as td:
+            jar = Path(td) / "ojdbc7 (1).jar"
+            jar.write_bytes(b"test placeholder")
+            runtime = {"available": True, "javac": "javac", "java": "java", "jars": []}
+            calls = []
+            fake = type("R", (), {"returncode": 0, "stdout": '{"columns":[]}', "stderr": ""})()
+            def fake_run(argv, **kwargs):
+                calls.append((argv, kwargs))
+                return fake
+            with patch.object(studio, "detect_jasper_runtime", return_value=runtime), \
+                 patch.object(studio, "_allowed_jdbc_jars", return_value=[]), \
+                 patch.object(studio, "_compile_java_helper", return_value={"ok": True}), \
+                 patch.object(studio.subprocess, "run", side_effect=fake_run):
+                result = studio.query_database(
+                    "introspect", "jdbc:oracle:thin:@db", "HMIS", "not-in-argv",
+                    "SELECT 1 FROM DUAL", driver_jar=str(jar),
+                    driver_class="oracle.jdbc.driver.OracleDriver",
+                    allow_external_driver_jar=True,
+                )
+            self.assertTrue(result["ok"])
+            argv = calls[-1][0]
+            classpath = argv[argv.index("-cp") + 1]
+            self.assertIn(str(jar.resolve()), classpath)
+            self.assertIn("ojdbc7 (1).jar", classpath)
+
+    def test_external_driver_jar_requires_local_authorization(self):
+        with tempfile.TemporaryDirectory() as td:
+            jar = Path(td) / "ojdbc7 (1).jar"
+            jar.write_bytes(b"test placeholder")
+            runtime = {"available": True, "javac": "javac", "java": "java", "jars": []}
+            with patch.object(studio, "detect_jasper_runtime", return_value=runtime), \
+                 patch.object(studio, "_allowed_jdbc_jars", return_value=[]):
+                result = studio.query_database(
+                    "introspect", "jdbc:oracle:thin:@db", "HMIS", "secret",
+                    "SELECT 1 FROM DUAL", driver_jar=str(jar),
+                )
+            self.assertFalse(result["ok"])
+            self.assertIn("allowlisted JDBC driver JAR not found", result["error"])
+
     def test_query_validation_rejects_direct_substitution_writes_and_non_oracle_urls(self):
         for sql in ("UPDATE T SET A=1", "DELETE FROM T", "SELECT $P!{raw} FROM T"):
             result = studio.query_database("introspect", "jdbc:oracle:thin:@db", "u", "p", sql)
@@ -139,10 +180,26 @@ class Phase2PreviewDbTests(unittest.TestCase):
         html = studio.WEB_UI_HTML
         for control in ('id="dbJdbcUrl"', 'id="dbUsername"', 'id="dbPassword"', 'id="dbDriverJar"', 'id="dbSql"'):
             self.assertIn(control, html)
+        self.assertIn('id="dbDriverJar" list="dbDriverJarOptions" value="C:\\ojdbc7.jar"', html)
+        self.assertIn('id="dbDriverJarOptions"', html)
         self.assertIn("testOracleConnection()", html)
         self.assertIn("browseOracleSchema()", html)
+        self.assertIn('id="browseOracleSchemaBtn"', html)
+        self.assertIn('id="dbCatalogProgress"', html)
+        self.assertIn('postOracleDb("catalog", payload)', html)
+        self.assertIn("schemaRows = metadataRows", html)
+        self.assertIn("up to 20,000 columns", html)
+        self.assertIn("Sample/query rows and credentials are never sent to a model.", html)
         self.assertIn("runOracleSelect()", html)
         self.assertIn("SET TRANSACTION READ ONLY", studio.QUERY_HELPER_JAVA)
+
+    def test_oracle_metadata_row_shape_is_consumable_by_rag_index(self):
+        rows = [{"TABLE_NAME": "DOCTOR_VISITS", "COLUMN_NAME": "NET_AMT", "DATA_TYPE": "NUMBER"}]
+        records = build_catalog_index(rows)
+        record = next(item for item in records if item["table"] == "DOCTOR_VISITS")
+        self.assertEqual(record["column"], "NET_AMT")
+        self.assertEqual(record["type"], "NUMBER")
+        self.assertEqual(record["source"], "catalog")
 
 
 if __name__ == "__main__":

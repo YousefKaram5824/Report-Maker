@@ -247,7 +247,7 @@ class FixRound3Section3Tests(unittest.TestCase):
     def test_both_db_endpoints_are_denied_on_nonloopback_by_default(self):
         server = _FakeServer("10.0.0.8")
         with mock.patch.object(APP, "query_database", return_value={"ok": True}) as query:
-            for path in ("/api/db/introspect", "/api/db/sample-rows"):
+            for path in ("/api/db/introspect", "/api/db/sample-rows", "/api/db/catalog"):
                 handler = _HandlerHarness(path, server, {"password": "never-log"})
                 handler.do_POST()
                 self.assertEqual(handler.status, 403)

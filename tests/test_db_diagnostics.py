@@ -1,8 +1,22 @@
 import unittest
-from hmis_jrxml_studio.db_diagnostics import parse_thin_url, classify_helper_error, tcp_preflight
+import os
+
+from hmis_jrxml_studio.db_diagnostics import (
+    _query_helper_classpath,
+    parse_thin_url,
+    classify_helper_error,
+    tcp_preflight,
+)
 
 
 class DbDiagnosticsTests(unittest.TestCase):
+    def test_helper_classpath_keeps_driver_jar_path_with_spaces(self):
+        helper_dir = r"C:\Users\Administrator\AppData\Local\Temp\query helper"
+        driver_jar = r"C:\Users\Administrator\Documents\ojdbc7 (1).jar"
+        classpath = _query_helper_classpath(helper_dir, driver_jar)
+        self.assertEqual(classpath, helper_dir + os.pathsep + driver_jar)
+        self.assertIn(driver_jar, classpath)
+
     def test_parse_urls(self):
         self.assertEqual(parse_thin_url("jdbc:oracle:thin:@192.168.1.60:1521:jwebdb"), {"host": "192.168.1.60", "port": 1521, "style": "sid"})
         self.assertEqual(parse_thin_url("jdbc:oracle:thin:@//dbhost:1522/JWEB")["style"], "service-name")

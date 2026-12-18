@@ -134,6 +134,7 @@ from hmis_jrxml_studio.archetypes import apply_archetype, list_archetypes
 from hmis_jrxml_studio.authoring import PAGE_PRESETS, apply_arabic_indic_digits, apply_kpi_layout, apply_page_preset, auto_column_widths, auto_column_widths_report, draft_sql, draft_sql_for_plan, excel_friendly_jrxml
 from hmis_jrxml_studio.fragments import apply_fragment_xml, fragment_continuation, fragment_footer, fragment_header, fragment_nodata, load_fragment_overrides
 from hmis_jrxml_studio.rag.index import build_catalog_index
+from hmis_jrxml_studio.rag.oracle_catalog import fetch_oracle_catalog, oracle_catalog_page_query
 from hmis_jrxml_studio.rag.engine import prepare_rag_state
 from hmis_jrxml_studio.rag.eval import evaluate_cases, load_cases
 from hmis_jrxml_studio.rag.eval_history import analytics as eval_history_analytics, compare_runs, delete_runs, load_history, save_run
@@ -1249,7 +1250,7 @@ def _prepare_jdbc_query(query, test_bind):
     return prepared, ordered, None
 
 
-def query_database(mode: str, jdbc_url: str, user: str, password: str, query: str, row_limit=50, driver_jar="", driver_class="", jasper_home="", test_bind=None) -> dict:
+def query_database(mode: str, jdbc_url: str, user: str, password: str, query: str, row_limit=50, driver_jar="", driver_class="", jasper_home="", test_bind=None, allow_external_driver_jar=False) -> dict:
     if mode not in {"introspect", "sample-rows"}:
         return {"ok": False, "status": 400, "error": "Unsupported database operation."}
     if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
@@ -1266,8 +1267,12 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
         return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
     jars = _allowed_jdbc_jars(jasper_home)
     if driver_jar:
-        requested = Path(driver_jar).name
-        jars = [x for x in jars if Path(x).name == requested]
+        requested = Path(driver_jar).expanduser()
+        if requested.is_absolute() and allow_external_driver_jar and requested.suffix.lower() == ".jar" and requested.is_file():
+            jars = [str(requested.resolve())]
+        else:
+            exact = [x for x in jars if Path(x).resolve() == requested.resolve()]
+            jars = exact or [x for x in jars if Path(x).name == requested.name]
     if not jars:
         return {"ok": False, "error": "runtime unavailable: allowlisted JDBC driver JAR not found.", "runtime": runtime}
     try: limit = max(1, min(int(row_limit or 50), 200))
@@ -4138,7 +4143,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def _rate_limit(self, path):
         heavy = {
             "/api/compile-jasper", "/api/preview", "/api/db/introspect",
-            "/api/db/sample-rows", "/api/queue/add", "/api/rag-plan", "/api/rag-generate",
+            "/api/db/sample-rows", "/api/db/catalog", "/api/queue/add", "/api/rag-plan", "/api/rag-generate",
         }
         if path not in heavy:
             return True
@@ -4163,6 +4168,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         exact = {
             "/api/preview", "/api/sample-data/generate", "/api/compile-jasper",
             "/api/db/introspect", "/api/db/sample-rows", "/api/apply-params-sheet",
+            "/api/db/catalog",
             "/api/queue/add", "/api/queue/mark-delivered", "/api/queue/retry",
             "/api/queue/cancel", "/api/project/save", "/api/project/delete",
             "/api/project/autosave",
@@ -4457,8 +4463,24 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             result = generate_sample_data(data.get("xml", ""), data.get("rows", 10), data.get("reportName", "report"), data.get("glossary"), getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
             self._send_json(result)
         elif path in ("/api/db/introspect", "/api/db/sample-rows"):
-            result = query_database("introspect" if path.endswith("introspect") else "sample-rows", data.get("jdbcUrl", ""), data.get("username", data.get("user", "")), data.get("password", ""), data.get("sql", data.get("query", "")), data.get("limit", 50), data.get("driverJar", ""), data.get("driverClass", ""), getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}))
+            peer = self.client_address[0] if self.client_address else ""
+            local_peer = peer in ("127.0.0.1", "::1")
+            result = query_database("introspect" if path.endswith("introspect") else "sample-rows", data.get("jdbcUrl", ""), data.get("username", data.get("user", "")), data.get("password", ""), data.get("sql", data.get("query", "")), data.get("limit", 50), data.get("driverJar", ""), data.get("driverClass", ""), getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}), allow_external_driver_jar=local_peer)
             status = result.get("status", 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
+            self._send_json(result, status)
+        elif path == "/api/db/catalog":
+            peer = self.client_address[0] if self.client_address else ""
+            local_peer = peer in ("127.0.0.1", "::1")
+            def read_page(_offset, page_size, sql, binds):
+                return query_database(
+                    "sample-rows", data.get("jdbcUrl", ""),
+                    data.get("username", data.get("user", "")), data.get("password", ""),
+                    sql, page_size, data.get("driverJar", ""), data.get("driverClass", ""),
+                    getattr(self.server, "jasper_home_override", ""), binds,
+                    allow_external_driver_jar=local_peer,
+                )
+            result = fetch_oracle_catalog(read_page)
+            status = result.get("status", 200 if result.get("ok") else 503)
             self._send_json(result, status)
         else:
             return False
@@ -4590,7 +4612,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         if not (self.headers.get("Content-Type", "").lower().split(";", 1)[0] == "application/json"):
             self.send_error(415, "Unsupported Media Type"); return
-        if path in ("/api/db/introspect", "/api/db/sample-rows") and not (
+        if path in ("/api/db/introspect", "/api/db/sample-rows", "/api/db/catalog") and not (
             is_loopback_bind(self.server) or bool(getattr(self.server, "https_enabled", False)) or bool(getattr(self.server, "allow_db_over_lan", False))
         ):
             self._send_json({"ok": False, "error": "Database tools on a non-loopback bind require HTTPS or --allow-db-over-lan."}, 403)

@@ -141,6 +141,11 @@ def find_driver_jars(extra_dirs=()) -> list:
     return sorted(set(found))
 
 
+def _query_helper_classpath(helper_dir: str, driver_jar: str) -> str:
+    """Build the Java classpath without shell parsing (including paths with spaces)."""
+    return os.pathsep.join((str(helper_dir), str(driver_jar)))
+
+
 def run_connection_check(jdbc_url: str, user: str, password: str, driver_jar: str, driver_class: str = "", java_home: str = "", tcp_timeout: float = 5.0, java_timeout: int = 60) -> dict:
     """Run staged checks and return {ok, stages:[{name, ok, detail, hint?}]}."""
     stages = []
@@ -188,7 +193,7 @@ def run_connection_check(jdbc_url: str, user: str, password: str, driver_jar: st
         import base64
         stdin = "\n".join(["sample-rows", jdbc_url, user, password, base64.b64encode(sql.encode()).decode(), "1", driver_class, ""]) + "\n"
         try:
-            run = subprocess.run([java["java"], "-Dfile.encoding=UTF-8", "-cp", os.pathsep.join([helper_dir, driver_jar]), "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=java_timeout)
+            run = subprocess.run([java["java"], "-Dfile.encoding=UTF-8", "-cp", _query_helper_classpath(helper_dir, driver_jar), "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=java_timeout)
         except subprocess.TimeoutExpired:
             add("Oracle login", False, "Timed out after %ds." % java_timeout, "Network accepted the TCP connection but Oracle did not answer; check the listener.")
             return {"ok": False, "stages": stages}

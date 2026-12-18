@@ -237,7 +237,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
     .tab.active { color: var(--teal); border-bottom-color: var(--teal); }
     .tab-content { flex: 1; overflow: auto; padding: 16px; display: none; }
-    .tab-content.active { display: block; }
+    .tab-content.active { display: block; animation: utility-enter .18s ease both; }
     .desk {
       background-color: #F1F5F9;
       background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
@@ -303,6 +303,21 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .schema-table th { background: var(--tint); color: var(--teal-dark); }
     .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
     .toast { min-width: 240px; max-width: 400px; padding: 10px 13px; border-radius: 8px; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); font-size: 12px; font-weight: 600; }
+    #utilityBackdrop { position:fixed; inset:0; z-index:44; background:rgba(15,23,42,.24); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .16s ease-out,visibility 0s linear .16s; }
+    #utilityBackdrop.open { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .16s ease-out; }
+    #utilityPanel { position:fixed; z-index:46; top:0; right:0; bottom:0; width:min(480px,94vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translate3d(100%,0,0); visibility:hidden; transition:transform .18s cubic-bezier(.2,.7,.25,1),visibility 0s linear .18s; overflow:auto; padding:14px; }
+    #utilityPanel.is-animating { will-change:transform; }
+    #utilityPanel.open { transform:translate3d(0,0,0); visibility:visible; transition:transform .18s cubic-bezier(.2,.7,.25,1),visibility 0s; }
+    .utility-header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:10px; border-bottom:1px solid var(--line); }
+    .utility-header strong { font-size:15px; color:var(--teal-dark); }
+    .utility-nav { display:flex; gap:6px; position:sticky; top:-14px; z-index:3; background:var(--app); padding:10px 0; }
+    .utility-nav button.active { background:var(--teal); color:#fff; border-color:var(--teal); }
+    .utility-section { display:block; animation:utility-enter .12s ease-out both; }
+    .utility-section[hidden] { display:none; }
+    .utility-section .panel { margin:0 0 10px !important; }
+    .utility-section .row-3 { grid-template-columns:minmax(0,1fr); gap:8px; }
+    @keyframes utility-enter { from { opacity:0; } to { opacity:1; } }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
     #drawerBackdrop { position:fixed; inset:0; z-index:39; background:rgba(15,23,42,.28); display:none; }
     #workflowDrawer { position:fixed; z-index:40; top:0; right:0; bottom:0; width:min(540px,92vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translateX(105%); transition:transform .18s ease; overflow:auto; padding:14px; }
     #workflowDrawer.open { transform:translateX(0); }
@@ -361,6 +376,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       .tabs { align-items:flex-start; }
       .tab-group { flex-wrap:wrap; }
       #workflowDrawer { width:min(540px,96vw); }
+      #utilityPanel { width:min(480px,96vw); }
     }
   </style>
 </head>
@@ -644,6 +660,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <button class="tab" data-tab="schema" onclick="switchTab('schema')">TOAD Schema Explorer</button>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
+          <button id="utilityPanelButton" type="button" aria-expanded="false" aria-controls="utilityPanel" onclick="openUtilityPanel('pdf')">Preview &amp; Data Tools</button>
           <label for="previewMode" style="margin:0;">Language:</label>
           <select id="previewMode" style="width:auto;" onchange="renderPreview()">
             <option value="L">English (lang="L")</option>
@@ -664,49 +681,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div id="tab-preview" class="tab-content desk active">
-        <div class="preview-note"><strong>Approximate HTML layout.</strong> This view is a visual guide, not JasperReports output. Use the Real JasperReports PDF preview below to inspect engine-rendered pages.</div>
+        <div class="preview-note"><strong>Approximate HTML layout.</strong> This view is a visual guide, not JasperReports output. Open <strong>Preview &amp; Data Tools</strong> for the engine-rendered PDF preview and Oracle data tools.</div>
         <div id="previewCanvas" class="sheet"></div>
-        <div class="panel" style="margin-top:14px;">
-          <div class="panel-title">Real JasperReports PDF preview / معاينة JasperReports</div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
-            <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
-            <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
-            <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
-            <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
-            <span id="pdfPreviewStatus" class="muted"></span>
-          </div>
-          <details id="pdfWarningDetails" style="margin-top:8px;"><summary>Preview and target warnings</summary><div id="pdfPreviewWarning" class="muted"></div></details>
-          <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
-            <div><strong>English</strong><embed id="pdfPreviewL" type="application/pdf" style="width:100%;height:520px;border:1px solid #d8dee8;display:none;"></div>
-            <div><strong>Arabic</strong><embed id="pdfPreviewA" type="application/pdf" style="width:100%;height:520px;border:1px solid #d8dee8;display:none;"></div>
-          </div>
-        </div>
-        <div id="dbTools" class="panel" style="margin-top:14px;display:none;">
-          <div class="panel-title">Oracle / JDBC data tools</div>
-          <div class="muted">Credentials are kept only in this page and sent to the local Studio for each request. The app accepts SELECT queries only, starts a read-only transaction, and limits results to 200 rows. Database values stay out of model requests.</div>
-          <div class="row-3" style="margin-top:8px;">
-            <div class="field"><label for="dbJdbcUrl">JDBC URL (SID)</label><input id="dbJdbcUrl" value="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb" autocomplete="off"></div>
-            <div class="field"><label for="dbUsername">Username</label><input id="dbUsername" value="HMIS" autocomplete="username"></div>
-            <div class="field"><label for="dbPassword">Password (not saved)</label><input id="dbPassword" type="password" autocomplete="current-password"></div>
-          </div>
-          <div class="row-3">
-            <div class="field"><label for="dbDriverJar">Oracle JDBC driver JAR</label><select id="dbDriverJar"></select></div>
-            <div class="field"><label for="dbDriverClass">Driver class</label><input id="dbDriverClass" value="oracle.jdbc.driver.OracleDriver" autocomplete="off"></div>
-            <div class="field"><label for="dbRowLimit">Maximum rows (1–200)</label><input id="dbRowLimit" type="number" min="1" max="200" value="50"></div>
-          </div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 8px;">
-            <button type="button" onclick="testOracleConnection()">Test connection</button>
-            <button type="button" onclick="browseOracleSchema()">Browse HMIS tables / columns</button>
-            <button type="button" onclick="runOracleSelect()">Run SELECT</button>
-            <button type="button" onclick="clearOracleResults()">Clear results</button>
-          </div>
-          <div class="field"><label for="dbSql">SQL query — only SELECT / WITH SELECT is allowed</label><textarea id="dbSql" rows="7" spellcheck="false" placeholder="Example: SELECT * FROM YOUR_TABLE WHERE ROWNUM &lt;= 50"></textarea></div>
-          <div id="dbStatus" class="muted" role="status" aria-live="polite" style="margin:6px 0;"></div>
-          <div id="dbResultSummary" class="muted" style="margin:4px 0;"></div>
-          <div id="dbResult" class="data-table-wrap" style="max-height:420px;overflow:auto;"></div>
-        </div>
-        <div id="dbToolsBlockedNote" class="muted" style="margin-top:8px;display:none;">Database tools need a localhost-bound Studio, or start with <code>--allow-db-over-lan</code> to enable them over the LAN.</div>
       </div>
 
       <div id="tab-xml" class="tab-content">
@@ -728,6 +704,64 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       </div>
     </section>
   </main>
+
+  <div id="utilityBackdrop" onclick="closeUtilityPanel()" aria-hidden="true"></div>
+  <aside id="utilityPanel" aria-label="Preview and data tools" aria-hidden="true" inert>
+    <div class="utility-header">
+      <div><strong>Preview &amp; Data Tools</strong><div class="muted">Optional tools, kept beside the main workspace.</div></div>
+      <button type="button" onclick="closeUtilityPanel()" aria-label="Close tools panel">Close</button>
+    </div>
+    <nav class="utility-nav" role="tablist" aria-label="Tool sections">
+      <button type="button" id="utilityPdfTab" class="active" role="tab" aria-selected="true" aria-controls="utilityPdfSection" onclick="switchUtilityView('pdf')">PDF Preview</button>
+      <button type="button" id="utilityDbTab" role="tab" aria-selected="false" aria-controls="utilityDbSection" onclick="switchUtilityView('db')">Oracle Data</button>
+    </nav>
+    <section id="utilityPdfSection" class="utility-section active" role="tabpanel" aria-labelledby="utilityPdfTab">
+        <div class="panel">
+          <div class="panel-title">Real JasperReports PDF preview / معاينة JasperReports</div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
+            <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
+            <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
+            <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
+            <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
+            <span id="pdfPreviewStatus" class="muted"></span>
+          </div>
+          <details id="pdfWarningDetails" style="margin-top:8px;"><summary>Preview and target warnings</summary><div id="pdfPreviewWarning" class="muted"></div></details>
+          <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px;">
+            <div><strong>English</strong><embed id="pdfPreviewL" type="application/pdf" style="width:100%;height:360px;border:1px solid #d8dee8;display:none;"></div>
+            <div><strong>Arabic</strong><embed id="pdfPreviewA" type="application/pdf" style="width:100%;height:360px;border:1px solid #d8dee8;display:none;"></div>
+          </div>
+        </div>
+    </section>
+    <section id="utilityDbSection" class="utility-section" role="tabpanel" aria-labelledby="utilityDbTab" hidden>
+        <div id="dbTools" class="panel" style="display:none;">
+          <div class="panel-title">Oracle / JDBC data tools</div>
+          <div class="muted">Credentials are kept only in this page and sent to the local Studio for each request. Database reads use read-only transactions. Ordinary SELECT results are capped at 200 rows; schema metadata is paged locally for RAG indexing, up to 60,000 columns. Sample/query rows and credentials are never sent to a model.</div>
+          <div class="row-3" style="margin-top:8px;">
+            <div class="field"><label for="dbJdbcUrl">JDBC URL (SID)</label><input id="dbJdbcUrl" value="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb" autocomplete="off"></div>
+            <div class="field"><label for="dbUsername">Username</label><input id="dbUsername" value="HMIS" autocomplete="username"></div>
+            <div class="field"><label for="dbPassword">Password (not saved)</label><input id="dbPassword" type="password" autocomplete="current-password"></div>
+          </div>
+          <div class="row-3">
+            <div class="field"><label for="dbDriverJar">Oracle JDBC driver JAR (local file path)</label><input id="dbDriverJar" list="dbDriverJarOptions" value="C:\ojdbc7.jar" placeholder="C:\ojdbc7.jar" autocomplete="off"><datalist id="dbDriverJarOptions"></datalist></div>
+            <div class="field"><label for="dbDriverClass">Driver class</label><input id="dbDriverClass" value="oracle.jdbc.driver.OracleDriver" autocomplete="off"></div>
+            <div class="field"><label for="dbRowLimit">Maximum rows (1–200)</label><input id="dbRowLimit" type="number" min="1" max="200" value="50"></div>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 8px;">
+            <button type="button" onclick="testOracleConnection()">Test connection</button>
+            <button id="browseOracleSchemaBtn" type="button" onclick="browseOracleSchema()">Load full HMIS schema into RAG</button>
+            <button type="button" onclick="runOracleSelect()">Run SELECT</button>
+            <button type="button" onclick="clearOracleResults()">Clear results</button>
+          </div>
+          <div class="field"><label for="dbSql">SQL query — only SELECT / WITH SELECT is allowed</label><textarea id="dbSql" rows="7" spellcheck="false" placeholder="Example: SELECT * FROM YOUR_TABLE WHERE ROWNUM &lt;= 50"></textarea></div>
+          <div id="dbStatus" class="muted" role="status" aria-live="polite" style="margin:6px 0;"></div>
+          <progress id="dbCatalogProgress" hidden aria-label="Oracle schema import in progress" style="width:100%;margin:0 0 6px;"></progress>
+          <div id="dbResultSummary" class="muted" style="margin:4px 0;"></div>
+          <div id="dbResult" class="data-table-wrap" style="max-height:420px;overflow:auto;"></div>
+        </div>
+        <div id="dbToolsBlockedNote" class="muted" style="margin-top:8px;display:none;">Database tools need a localhost-bound Studio, or start with <code>--allow-db-over-lan</code> to enable them over the LAN.</div>
+    </section>
+  </aside>
 
   <div id="round5Banner" style="display:none;padding:7px 14px;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;"></div>
   <aside id="workflowDrawer" aria-label="Workflow and authoring drawer" aria-hidden="true" inert>
@@ -1147,6 +1181,60 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       showToast("Loaded sample HMIS report", "success");
     }
 
+    function openUtilityPanel(view = "pdf") {
+      const panel = document.getElementById("utilityPanel");
+      const backdrop = document.getElementById("utilityBackdrop");
+      const opener = document.getElementById("utilityPanelButton");
+      if (!panel || !backdrop) return;
+      switchUtilityView(view);
+      prepareUtilityPanelMotion(panel);
+      panel.inert = false;
+      panel.setAttribute("aria-hidden", "false");
+      panel.classList.add("open");
+      backdrop.classList.add("open");
+      backdrop.setAttribute("aria-hidden", "false");
+      if (opener) opener.setAttribute("aria-expanded", "true");
+      document.body.classList.add("utility-open");
+    }
+
+    function closeUtilityPanel() {
+      const panel = document.getElementById("utilityPanel");
+      const backdrop = document.getElementById("utilityBackdrop");
+      const opener = document.getElementById("utilityPanelButton");
+      if (!panel || !backdrop) return;
+      prepareUtilityPanelMotion(panel);
+      panel.classList.remove("open");
+      panel.inert = true;
+      panel.setAttribute("aria-hidden", "true");
+      backdrop.classList.remove("open");
+      backdrop.setAttribute("aria-hidden", "true");
+      if (opener) { opener.setAttribute("aria-expanded", "false"); opener.focus(); }
+      document.body.classList.remove("utility-open");
+    }
+
+    function prepareUtilityPanelMotion(panel) {
+      panel.classList.add("is-animating");
+      if (panel.dataset.motionCleanupAttached) return;
+      panel.addEventListener("transitionend", event => {
+        if (event.target === panel && event.propertyName === "transform") {
+          panel.classList.remove("is-animating");
+        }
+      });
+      panel.dataset.motionCleanupAttached = "true";
+    }
+
+    function switchUtilityView(view) {
+      const showDb = view === "db";
+      const pdfSection = document.getElementById("utilityPdfSection");
+      const dbSection = document.getElementById("utilityDbSection");
+      const pdfTab = document.getElementById("utilityPdfTab");
+      const dbTab = document.getElementById("utilityDbTab");
+      if (pdfSection) pdfSection.hidden = showDb;
+      if (dbSection) dbSection.hidden = !showDb;
+      if (pdfTab) { pdfTab.classList.toggle("active", !showDb); pdfTab.setAttribute("aria-selected", String(!showDb)); }
+      if (dbTab) { dbTab.classList.toggle("active", showDb); dbTab.setAttribute("aria-selected", String(showDb)); }
+    }
+
     async function loadRuntimeStatus() {
       try {
         const r = await fetch("/api/runtime");
@@ -1157,16 +1245,18 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         }
         const jdbcJars = d.jdbcJars || [];
         const hasJdbcDriver = jdbcJars.length > 0;
-        const driverSelect = document.getElementById("dbDriverJar");
-        if (driverSelect) {
+        const driverInput = document.getElementById("dbDriverJar");
+        if (driverInput) {
           const preferred = jdbcJars.find(x => /ojdbc7\.jar$/i.test(String(x))) || jdbcJars.find(x => /ojdbc|oracle/i.test(String(x))) || jdbcJars[0];
-          driverSelect.innerHTML = jdbcJars.map(x => `<option value="${escHtml(x)}" ${x === preferred ? "selected" : ""}>${escHtml(String(x).split(/[\\/]/).pop())}</option>`).join("");
+          const options = document.getElementById("dbDriverJarOptions");
+          if (options) options.innerHTML = jdbcJars.map(x => `<option value="${escHtml(x)}">${escHtml(String(x).split(/[\\/]/).pop())}</option>`).join("");
+          if (!driverInput.value && preferred) driverInput.value = preferred;
         }
         const dbAllowed = Boolean(d.dbAllowed);
         const db = document.getElementById("dbTools");
-        if (db) db.style.display = hasJdbcDriver && dbAllowed ? "block" : "none";
+        if (db) db.style.display = dbAllowed ? "block" : "none";
         const dbBlockedNote = document.getElementById("dbToolsBlockedNote");
-        if (dbBlockedNote) dbBlockedNote.style.display = hasJdbcDriver && !dbAllowed ? "block" : "none";
+        if (dbBlockedNote) dbBlockedNote.style.display = !dbAllowed ? "block" : "none";
       } catch (e) {}
     }
 
@@ -1198,7 +1288,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     async function testOracleConnection() {
       const payload = oracleDbPayload({sql:"SELECT 1 AS CONNECTION_TEST FROM DUAL", limit:1});
       if (!payload.jdbcUrl || !payload.username || !payload.password || !payload.driverJar || !payload.driverClass) {
-        setOracleDbStatus("Enter the JDBC URL, username, password, and detected Oracle driver first.", "muted"); return;
+        setOracleDbStatus("Enter the JDBC URL, username, password, and an Oracle driver JAR path first.", "muted"); return;
       }
       setOracleDbStatus("Testing Oracle connection…");
       try {
@@ -1208,15 +1298,29 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
 
     async function browseOracleSchema() {
-      const sql = "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM USER_TAB_COLUMNS ORDER BY TABLE_NAME, COLUMN_ID";
-      const payload = oracleDbPayload({sql, limit:200});
+      const payload = oracleDbPayload({limit:200});
       if (!payload.password) { setOracleDbStatus("Enter the database password to browse the HMIS schema.", "muted"); return; }
-      setOracleDbStatus("Reading up to 200 HMIS table/column metadata rows…");
+      const button = document.getElementById("browseOracleSchemaBtn");
+      const progress = document.getElementById("dbCatalogProgress");
+      if (button) button.disabled = true;
+      if (progress) progress.hidden = false;
+      setOracleDbStatus("Importing Oracle schema metadata in pages of up to 200 rows (maximum 60,000 columns). The previous catalog stays active until the import completes…");
       try {
-        const result = await postOracleDb("sample-rows", payload);
-        renderOracleResults(result, "Schema results (first 200 rows at most)");
-        setOracleDbStatus("Schema metadata loaded. Nothing was sent to a model.", "muted");
+        const result = await postOracleDb("catalog", payload);
+        const metadataRows = Array.isArray(result.rows) ? result.rows : [];
+        schemaRows = metadataRows;
+        const tableCount = new Set(metadataRows.map(row => row.TABLE_NAME)).size;
+        const shownRows = metadataRows.slice(0, 50);
+        renderOracleResults({columns: ["TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "COLUMN_COMMENTS"], rows: shownRows}, `Oracle schema metadata preview (first ${shownRows.length} of ${metadataRows.length})`);
+        const summary = document.getElementById("dbResultSummary");
+        if (summary) summary.textContent = `Complete RAG catalog: ${metadataRows.length} columns across ${tableCount} tables, fetched in ${result.pageCount || 0} page(s). Showing ${shownRows.length} metadata rows below.`;
+        document.getElementById("schemaStatus").textContent = `Oracle schema: ${tableCount} tables / ${metadataRows.length} columns indexed`;
+        refreshFieldSuggestions();
+        renderSchema();
+        renderRagExamples();
+        setOracleDbStatus(`Complete schema metadata loaded: ${metadataRows.length} columns from ${tableCount} tables in ${result.pageCount || 0} page(s). Sample/query rows and credentials are not sent to models.`, "muted");
       } catch (e) { setOracleDbStatus(e.message || "Schema request failed.", "muted"); }
+      finally { if (button) button.disabled = false; if (progress) progress.hidden = true; }
     }
 
     async function runOracleSelect() {
@@ -2466,7 +2570,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     round5Fetch("/api/project/autosave/recover").then(d=>{if(d.autosave){const banner=document.getElementById("recoveryBanner");banner.style.display="block";banner.innerHTML=`Unsaved workspace from ${escHtml(d.autosave.updatedAt||"a previous session")} ${round5ReadOnly?"":"<button type=\"button\" class=\"primary-btn\" onclick=\"recoverAutosave()\">Recover</button>"} <button type="button" onclick="dismissAutosave()">Dismiss</button>`;window.round5Autosave=d.autosave;}}).catch(()=>{});
     function recoverAutosave(){if(round5ReadOnly){showToast("Recovery is disabled in read-only mode","warning");return;}const a=window.round5Autosave;if(!a)return;loadedReports=(a.workspace||{}).reports||[];activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);renderChosenReportsList();dismissAutosave();}
     function dismissAutosave(){document.getElementById("recoveryBanner").style.display="none";window.round5Autosave=null;}
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(document.getElementById("workflowDrawer").classList.contains("open")){closeWorkflowDrawer();return;}document.getElementById("runtimePopover").style.display="none";}if((e.ctrlKey||e.metaKey)&&!e.altKey){const target=e.target;const editable=target&&(target.isContentEditable||/^(INPUT|TEXTAREA)$/.test(target.tagName));if(editable)return;const key=e.key.toLowerCase();if(key==="z"){e.preventDefault();e.shiftKey?round5Redo():round5Undo();}else if(key==="y"){e.preventDefault();round5Redo();}}});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(document.getElementById("utilityPanel").classList.contains("open")){closeUtilityPanel();return;}if(document.getElementById("workflowDrawer").classList.contains("open")){closeWorkflowDrawer();return;}document.getElementById("runtimePopover").style.display="none";}if((e.ctrlKey||e.metaKey)&&!e.altKey){const target=e.target;const editable=target&&(target.isContentEditable||/^(INPUT|TEXTAREA)$/.test(target.tagName));if(editable)return;const key=e.key.toLowerCase();if(key==="z"){e.preventDefault();e.shiftKey?round5Redo():round5Undo();}else if(key==="y"){e.preventDefault();round5Redo();}}});
     window.addEventListener("resize",()=>{document.getElementById("mobileHeaderToggle").style.display=window.innerWidth<1024?"inline-flex":"none";if(window.innerWidth>=1024){document.body.classList.remove("mobile-menu-open");document.getElementById("mobileHeaderToggle").setAttribute("aria-expanded","false");}});
     document.addEventListener("keydown", e => {
       if(e.key==="Escape"&&document.body.classList.contains("mobile-menu-open")){toggleMobileHeaderMenu();return;}
