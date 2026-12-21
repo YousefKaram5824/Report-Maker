@@ -148,6 +148,13 @@ Phase 4 has started with request-term-to-column memory. After a user edits a pla
 
 `--rag-eval FILE` loads an editable JSON list such as `examples/rag_eval_15.json` and reports mean precision, recall, table accuracy, and per-case results. The corpus contains 15 English and Arabic requests and expected table/column identifiers. Offline mode always runs; model mode is included when the configured optional model planner is available. The learned mappings are viewable and removable through the UI and API.
 
+CI quality-gate and provenance flags (Phases 9–12):
+
+- `--rag-quality-threshold METRIC=VALUE` (repeatable): evaluate allowlisted aggregate metrics (`precision`, `recall`, `tableAccuracy`, `passed`, `cases`) against minimum thresholds in `--rag-eval` mode. Exits with status `3` when any threshold fails.
+- `--rag-quality-json-out FILE`: write an aggregate-only, deterministic JSON quality artifact including corpus SHA-256, basename, case count, contract version, and sorted thresholds (no per-case request rows).
+- `--rag-quality-verify FILE`: verify a local quality artifact offline against the supplied `--rag-eval` corpus and optional thresholds without modifying files. Exits with status `4` on provenance or policy drift.
+- `--rag-quality-compare LEFT RIGHT`: compare two local aggregate quality artifacts for compatibility and metric deltas. Exits with status `5` on regression.
+
 Chart controls remain intentionally disabled for rendering. Configured bar rows produce `CHART_BAR_UNIMPLEMENTED` audit findings, and pie rows produce `CHART_PIE_UNSUPPORTED`; no chart bands are emitted.
 
 ## Verification status
@@ -157,3 +164,5 @@ Chart controls remain intentionally disabled for rendering. Configured bar rows 
 ## Oracle connection check
 
 `--db-check` tests the Oracle JDBC connection step by step with `--jdbc-url`, `--db-user`, `--driver-jar`, and `--driver-class`; the password is prompted for or read from `HMIS_DB_PASSWORD`. See `docs/oracle-database-tools.md`.
+
+On web-app startup, the Studio loads optional connection settings from gitignored `studio_data/db_config.local.json`, environment variables (`HMIS_JDBC_URL`, `HMIS_DB_USER`, `HMIS_DB_PASSWORD`, `HMIS_DB_DRIVER_JAR`, `HMIS_DB_DRIVER_CLASS`), and CLI flags. If a cached schema catalog (`studio_data/oracle_catalog.json.gz`) does not exist yet and the connection succeeds, all table and column metadata is fetched once and persisted locally for offline RAG use; subsequent runs load the cache directly without re-fetching schema metadata. Use `--no-auto-db` to skip startup connection checks or `--refresh-db-catalog` to re-sync schema changes. `GET /api/db/status` reports connection and cache status without exposing credentials.

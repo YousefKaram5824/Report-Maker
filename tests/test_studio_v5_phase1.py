@@ -128,7 +128,8 @@ class StudioV5Phase1Tests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertTrue(all("ruleId" in c and "severity" in c and "fixAvailable" in c for c in result["checks"]))
         custom = [{"id": "CUSTOM", "title": "Mandatory <noData> Section", "severity": "warning", "check": "nodata_present", "params": {}, "fix": "add_nodata"}]
-        self.assertEqual(APP.audit_jrxml(xml, custom)["checks"][5]["ruleId"], "CUSTOM")
+        nodata_check = next(c for c in APP.audit_jrxml(xml, custom)["checks"] if c["name"] == "Mandatory <noData> Section")
+        self.assertEqual(nodata_check["ruleId"], "CUSTOM")
 
     def test_golden_check_detects_change(self):
         with tempfile.TemporaryDirectory() as td:

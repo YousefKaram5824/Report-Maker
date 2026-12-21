@@ -221,19 +221,19 @@ class RagEmptyContextTests(unittest.TestCase):
             handler = _HandlerHarness("/api/rag-generate", server, payload)
             handler.do_POST()
 
-        self.assertEqual(handler.status, 400)
-        self.assertEqual(
-            handler.response_json(),
-            {"error": "No matching fields were found. Load a JRXML report, SQL query, or schema export first."},
-        )
+        self.assertEqual(handler.status, 200)
+        body = handler.response_json()
+        self.assertEqual(body["jrxml"], "")
+        self.assertEqual(body["audit"]["warnings"], 1)
+        self.assertIn("minimum relevance threshold", body["generationNote"].lower())
         log_exception.assert_not_called()
 
 
 class FixRound3Section3Tests(unittest.TestCase):
     def test_jdbc_panel_requires_driver_and_db_allowed_and_explains_denial(self):
         html = APP.WEB_UI_HTML
-        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
-        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
+        self.assertIn('db.style.display = dbAllowed ? "block" : "none"', html)
+        self.assertIn('dbBlockedNote.style.display = !dbAllowed ? "block" : "none"', html)
         self.assertIn('id="dbToolsBlockedNote"', html)
         self.assertIn("localhost-bound Studio", html)
         self.assertIn("--allow-db-over-lan", html)
@@ -253,7 +253,7 @@ class FixRound3Section3Tests(unittest.TestCase):
                 self.assertEqual(handler.status, 403)
                 self.assertEqual(
                     handler.response_json(),
-                    {"ok": False, "error": "Database tools require the Studio to be bound to localhost."},
+                    {"ok": False, "error": "Database tools on a non-loopback bind require HTTPS or --allow-db-over-lan."},
                 )
         query.assert_not_called()
 

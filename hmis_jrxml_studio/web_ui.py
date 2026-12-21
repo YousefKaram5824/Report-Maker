@@ -1257,6 +1257,34 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if (db) db.style.display = dbAllowed ? "block" : "none";
         const dbBlockedNote = document.getElementById("dbToolsBlockedNote");
         if (dbBlockedNote) dbBlockedNote.style.display = !dbAllowed ? "block" : "none";
+        const dbState = d.dbStatus || {};
+        window.serverHasDbPassword = Boolean(dbState.hasSessionPassword);
+        if (dbState.jdbcUrl && document.getElementById("dbJdbcUrl") && !document.getElementById("dbJdbcUrl").value) {
+          document.getElementById("dbJdbcUrl").value = dbState.jdbcUrl;
+        }
+        if (dbState.username && document.getElementById("dbUsername") && !document.getElementById("dbUsername").value) {
+          document.getElementById("dbUsername").value = dbState.username;
+        }
+        if (dbState.driverJar && driverInput && !driverInput.value) {
+          driverInput.value = dbState.driverJar;
+        }
+        const cat = dbState.catalog || {};
+        if (cat.cached) {
+          const schemaStatusEl = document.getElementById("schemaStatus");
+          if (schemaStatusEl && (!Array.isArray(schemaRows) || !schemaRows.length)) {
+            schemaStatusEl.textContent = `Cached Oracle schema: ${cat.tableCount} tables / ${cat.columnCount} columns (saved locally)`;
+          }
+          const btn = document.getElementById("browseOracleSchemaBtn");
+          if (btn) btn.textContent = "Refresh saved HMIS schema";
+        }
+        if (cat.cached || dbState.connected || dbState.lastError) {
+          const parts = [];
+          if (dbState.connected) parts.push(`Connected to Oracle (${dbState.username || "HMIS"}).`);
+          else if (dbState.lastError) parts.push(`Startup DB check: ${dbState.lastError}`);
+          if (cat.cached) parts.push(`Cached schema: ${cat.tableCount} tables / ${cat.columnCount} columns saved locally — RAG uses cache (DB queries are data-only).`);
+          else parts.push("Schema catalog not cached yet.");
+          setOracleDbStatus(parts.join(" "), "muted");
+        }
       } catch (e) {}
     }
 
@@ -1287,7 +1315,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     async function testOracleConnection() {
       const payload = oracleDbPayload({sql:"SELECT 1 AS CONNECTION_TEST FROM DUAL", limit:1});
-      if (!payload.jdbcUrl || !payload.username || !payload.password || !payload.driverJar || !payload.driverClass) {
+      if (!payload.jdbcUrl || !payload.username || (!payload.password && !window.serverHasDbPassword) || !payload.driverJar || !payload.driverClass) {
         setOracleDbStatus("Enter the JDBC URL, username, password, and an Oracle driver JAR path first.", "muted"); return;
       }
       setOracleDbStatus("Testing Oracle connection…");
@@ -1299,7 +1327,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     async function browseOracleSchema() {
       const payload = oracleDbPayload({limit:200});
-      if (!payload.password) { setOracleDbStatus("Enter the database password to browse the HMIS schema.", "muted"); return; }
+      if (!payload.password && !window.serverHasDbPassword) { setOracleDbStatus("Enter the database password to browse the HMIS schema.", "muted"); return; }
       const button = document.getElementById("browseOracleSchemaBtn");
       const progress = document.getElementById("dbCatalogProgress");
       if (button) button.disabled = true;
@@ -1314,11 +1342,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         renderOracleResults({columns: ["TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "COLUMN_COMMENTS"], rows: shownRows}, `Oracle schema metadata preview (first ${shownRows.length} of ${metadataRows.length})`);
         const summary = document.getElementById("dbResultSummary");
         if (summary) summary.textContent = `Complete RAG catalog: ${metadataRows.length} columns across ${tableCount} tables, fetched in ${result.pageCount || 0} page(s). Showing ${shownRows.length} metadata rows below.`;
-        document.getElementById("schemaStatus").textContent = `Oracle schema: ${tableCount} tables / ${metadataRows.length} columns indexed`;
+        document.getElementById("schemaStatus").textContent = `Oracle schema: ${tableCount} tables / ${metadataRows.length} columns indexed (saved locally)`;
+        if (button) button.textContent = "Refresh saved HMIS schema";
         refreshFieldSuggestions();
         renderSchema();
         renderRagExamples();
-        setOracleDbStatus(`Complete schema metadata loaded: ${metadataRows.length} columns from ${tableCount} tables in ${result.pageCount || 0} page(s). Sample/query rows and credentials are not sent to models.`, "muted");
+        setOracleDbStatus(`Complete schema metadata loaded and saved locally: ${metadataRows.length} columns from ${tableCount} tables in ${result.pageCount || 0} page(s). Sample/query rows and credentials are not sent to models.`, "muted");
       } catch (e) { setOracleDbStatus(e.message || "Schema request failed.", "muted"); }
       finally { if (button) button.disabled = false; if (progress) progress.hidden = true; }
     }
@@ -1327,7 +1356,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const sql = document.getElementById("dbSql").value.trim();
       const payload = oracleDbPayload({sql});
       if (!sql) { setOracleDbStatus("Enter a SELECT query first.", "muted"); return; }
-      if (!payload.password) { setOracleDbStatus("Enter the database password before running the query.", "muted"); return; }
+      if (!payload.password && !window.serverHasDbPassword) { setOracleDbStatus("Enter the database password before running the query.", "muted"); return; }
       if (!window.confirm("Run this SELECT against the configured Oracle database? Results may contain real patient or business data.")) return;
       setOracleDbStatus("Running SELECT…");
       try {

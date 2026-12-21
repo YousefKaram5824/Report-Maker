@@ -188,7 +188,7 @@ class Phase2PreviewDbTests(unittest.TestCase):
         self.assertIn('id="dbCatalogProgress"', html)
         self.assertIn('postOracleDb("catalog", payload)', html)
         self.assertIn("schemaRows = metadataRows", html)
-        self.assertIn("up to 20,000 columns", html)
+        self.assertIn("maximum 60,000 columns", html)
         self.assertIn("Sample/query rows and credentials are never sent to a model.", html)
         self.assertIn("runOracleSelect()", html)
         self.assertIn("SET TRANSACTION READ ONLY", studio.QUERY_HELPER_JAVA)

@@ -5,6 +5,9 @@ __pycache__/
 # Runtime state and user data (samples are intentionally not ignored).
 studio_data/autosave/
 studio_data/audit.log*
+studio_data/db_config.local.json
+studio_data/oracle_catalog.json.gz
+studio_data/oracle_catalog.json.gz.tmp
 studio_data/projects/*.tmp
 studio_data/tls/*.key
 studio_data/tls/*.crt

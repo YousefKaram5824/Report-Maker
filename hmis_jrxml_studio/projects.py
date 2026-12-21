@@ -16,6 +16,7 @@ def _utc_now():
 def safe_name(value):
     original = str(value or "")
     replaced = re.sub(r"[^\w .-]", "_", original, flags=re.UNICODE)
+    replaced = re.sub(r"\.{2,}", "_", replaced)
     replaced = re.sub(r"_+", "_", replaced)
     replaced = re.sub(r" +", " ", replaced).strip(" .")
     reserved = bool(re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", replaced))

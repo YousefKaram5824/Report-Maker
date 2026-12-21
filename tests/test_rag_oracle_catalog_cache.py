@@ -1,0 +1,244 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import hmis_jrxml_studio_5 as app
+from hmis_jrxml_studio.rag.catalog_store import (
+    catalog_cache_path,
+    catalog_payload_to_rows,
+    catalog_status,
+    load_oracle_catalog,
+    oracle_data_type_to_java,
+    save_oracle_catalog,
+)
+
+
+def _sample_rows():
+    return [
+        {
+            "TABLE_NAME": "DOCTORS",
+            "COLUMN_NAME": "DRCD",
+            "DATA_TYPE": "NUMBER",
+            "DATA_PRECISION": "10",
+            "DATA_SCALE": "0",
+            "NULLABLE": "N",
+            "DATA_LENGTH": "22",
+            "TABLE_COMMENTS": "Doctors master",
+            "COLUMN_COMMENTS": "Doctor code",
+        },
+        {
+            "TABLE_NAME": "DOCTORS",
+            "COLUMN_NAME": "DR_AMT",
+            "DATA_TYPE": "NUMBER",
+            "DATA_PRECISION": "12",
+            "DATA_SCALE": "2",
+            "NULLABLE": "Y",
+            "DATA_LENGTH": "22",
+            "TABLE_COMMENTS": "Doctors master",
+            "COLUMN_COMMENTS": "Doctor amount",
+        },
+        {
+            "TABLE_NAME": "VISITS",
+            "COLUMN_NAME": "VISIT_DT",
+            "DATA_TYPE": "DATE",
+            "NULLABLE": "N",
+            "DATA_LENGTH": "7",
+            "TABLE_COMMENTS": "Patient visits",
+            "COLUMN_COMMENTS": "Visit date",
+        },
+    ]
+
+
+class OracleCatalogCacheTests(unittest.TestCase):
+    def test_oracle_data_type_mapping(self):
+        self.assertEqual(oracle_data_type_to_java("NUMBER", "10", "0"), "java.lang.Long")
+        self.assertEqual(oracle_data_type_to_java("NUMBER", "12", "2"), "java.math.BigDecimal")
+        self.assertEqual(oracle_data_type_to_java("DATE"), "java.sql.Timestamp")
+        self.assertEqual(oracle_data_type_to_java("TIMESTAMP(6)"), "java.sql.Timestamp")
+        self.assertEqual(oracle_data_type_to_java("VARCHAR2"), "java.lang.String")
+
+    def test_save_load_and_status_round_trip(self):
+        with tempfile.TemporaryDirectory() as td:
+            self.assertFalse(catalog_status(td)["cached"])
+            meta = save_oracle_catalog(td, _sample_rows(), jdbc_url="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb")
+            self.assertTrue(meta["cached"])
+            self.assertEqual(meta["tableCount"], 2)
+            self.assertEqual(meta["columnCount"], 3)
+            self.assertTrue(catalog_cache_path(td).is_file())
+
+            loaded = load_oracle_catalog(td)
+            self.assertEqual(loaded["tableCount"], 2)
+            self.assertEqual(loaded["tables"]["DOCTORS"]["columns"][0]["javaClass"], "java.lang.Long")
+            self.assertEqual(loaded["tables"]["DOCTORS"]["columns"][1]["javaClass"], "java.math.BigDecimal")
+            self.assertEqual(loaded["tables"]["VISITS"]["columns"][0]["javaClass"], "java.sql.Timestamp")
+
+            flat = catalog_payload_to_rows(loaded)
+            self.assertEqual(len(flat), 3)
+            self.assertEqual({r["TABLE_NAME"] for r in flat}, {"DOCTORS", "VISITS"})
+            self.assertNotIn("password", json.dumps(loaded).lower())
+
+    def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
+        with tempfile.TemporaryDirectory() as td:
+            save_oracle_catalog(td, _sample_rows(), jdbc_url="jdbc:oracle:thin:@local")
+            with patch.object(app, "WORK_DIR_OVERRIDE", td):
+                app.invalidate_builtin_catalog_cache()
+                try:
+                    catalog = app.load_builtin_catalog()
+                    self.assertEqual(catalog["source"], "oracle-user-catalog")
+                    self.assertEqual(catalog["tableCount"], 2)
+                    rows = app.builtin_catalog_rows("doctor", 50)
+                    self.assertTrue(any(r["TABLE_NAME"] == "DOCTORS" and r["COLUMN_NAME"] == "DRCD" for r in rows))
+                finally:
+                    app.invalidate_builtin_catalog_cache()
+
+    def test_local_db_config_precedence(self):
+        with tempfile.TemporaryDirectory() as td:
+            (Path(td) / "db_config.local.json").write_text(
+                json.dumps({
+                    "jdbcUrl": "jdbc:oracle:thin:@file-host:1521:sid",
+                    "username": "FILE_USER",
+                    "password": "file-password",
+                    "driverJar": r"C:\ojdbc7.jar",
+                    "driverClass": "oracle.jdbc.driver.OracleDriver",
+                }),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"HMIS_DB_PASSWORD": "env-password"}, clear=False):
+                args = SimpleNamespace(jdbc_url="", db_user="CLI_USER", driver_jar="", driver_class="", no_auto_db=False)
+                cfg = app._load_local_db_config(td, args)
+            self.assertEqual(cfg["jdbcUrl"], "jdbc:oracle:thin:@file-host:1521:sid")
+            self.assertEqual(cfg["username"], "CLI_USER")
+            self.assertEqual(cfg["password"], "env-password")
+
+    def test_startup_fetches_catalog_once_and_skips_refetch_when_cached(self):
+        with tempfile.TemporaryDirectory() as td:
+            jar = Path(td) / "ojdbc7.jar"
+            jar.write_bytes(b"jar")
+            (Path(td) / "db_config.local.json").write_text(
+                json.dumps({
+                    "jdbcUrl": "jdbc:oracle:thin:@db:1521:jwebdb",
+                    "username": "HMIS",
+                    "password": "secret-value",
+                    "driverJar": str(jar),
+                    "driverClass": "oracle.jdbc.driver.OracleDriver",
+                    "autoConnect": True,
+                }),
+                encoding="utf-8",
+            )
+            server = SimpleNamespace(
+                work_dir=td,
+                server_address=("127.0.0.1", 9000),
+                https_enabled=False,
+                allow_db_over_lan=False,
+                read_only=False,
+                jasper_home_override="",
+            )
+            calls = []
+
+            def fake_query(mode, jdbc_url, user, password, sql, limit, *args, **kwargs):
+                calls.append((mode, sql))
+                if "CONNECTION_TEST" in sql:
+                    return {"ok": True, "columns": ["CONNECTION_TEST"], "rows": [{"CONNECTION_TEST": "1"}]}
+                return {"ok": True, "rows": _sample_rows() if int(kwargs.get("test_bind", {}).get("catalog_start", {}).get("value", 0)) == 0 else []}
+
+            with patch.object(app, "WORK_DIR_OVERRIDE", td), patch.object(app, "query_database", side_effect=fake_query):
+                status1 = app._startup_db_connect_and_cache_catalog(server)
+                self.assertTrue(status1["connected"])
+                self.assertTrue(status1["catalog"]["cached"])
+                self.assertEqual(status1["catalog"]["tableCount"], 2)
+                self.assertNotIn("secret-value", json.dumps(status1))
+                self.assertTrue(any("USER_TAB_COLUMNS" in sql for _, sql in calls))
+
+                calls.clear()
+                status2 = app._startup_db_connect_and_cache_catalog(server)
+                self.assertTrue(status2["connected"])
+                self.assertTrue(status2["catalog"]["cached"])
+                self.assertEqual(len(calls), 1)
+                self.assertIn("CONNECTION_TEST", calls[0][1])
+                self.assertFalse(any("USER_TAB_COLUMNS" in sql for _, sql in calls))
+            app.invalidate_builtin_catalog_cache()
+
+    def test_startup_handles_unreachable_db_gracefully(self):
+        with tempfile.TemporaryDirectory() as td:
+            jar = Path(td) / "ojdbc7.jar"
+            jar.write_bytes(b"jar")
+            (Path(td) / "db_config.local.json").write_text(
+                json.dumps({
+                    "jdbcUrl": "jdbc:oracle:thin:@192.168.1.60:1521:jwebdb",
+                    "username": "HMIS",
+                    "password": "secret-value",
+                    "driverJar": str(jar),
+                    "driverClass": "oracle.jdbc.driver.OracleDriver",
+                    "autoConnect": True,
+                }),
+                encoding="utf-8",
+            )
+            server = SimpleNamespace(
+                work_dir=td,
+                server_address=("127.0.0.1", 9000),
+                https_enabled=False,
+                allow_db_over_lan=False,
+                read_only=False,
+                jasper_home_override="",
+            )
+            with patch.object(app, "query_database", return_value={"ok": False, "error": "host unreachable", "hint": "check LAN"}):
+                status = app._startup_db_connect_and_cache_catalog(server)
+            self.assertFalse(status["connected"])
+            self.assertIn("host unreachable", status["lastError"])
+            self.assertNotIn("secret-value", json.dumps(status))
+
+    def test_resolve_credentials_only_uses_session_password_on_loopback(self):
+        server = SimpleNamespace(
+            db_config={
+                "jdbcUrl": "jdbc:oracle:thin:@db:1521:jwebdb",
+                "username": "HMIS",
+                "password": "secret-value",
+                "driverJar": r"C:\ojdbc7.jar",
+                "driverClass": "oracle.jdbc.driver.OracleDriver",
+            }
+        )
+        local_creds = app._resolve_db_request_credentials({}, server, local_peer=True)
+        remote_creds = app._resolve_db_request_credentials({}, server, local_peer=False)
+        self.assertEqual(local_creds["password"], "secret-value")
+        self.assertEqual(remote_creds["password"], "")
+
+    def test_catalog_post_persists_and_can_serve_cache(self):
+        with tempfile.TemporaryDirectory() as td:
+            class Handler:
+                client_address = ("127.0.0.1", 9000)
+                server = SimpleNamespace(jasper_home_override="", work_dir=td, read_only=False)
+
+                def _send_json(self, payload, status=200):
+                    self.response = payload
+                    self.status = status
+
+            handler = Handler()
+            with patch.object(app, "WORK_DIR_OVERRIDE", td), \
+                 patch.object(app, "query_database", return_value={"ok": True, "rows": _sample_rows()}) as query:
+                app.StudioRequestHandler._post_compute_routes(
+                    handler,
+                    "/api/db/catalog",
+                    {"jdbcUrl": "jdbc:oracle:thin:@db", "username": "HMIS", "password": "pw", "driverJar": r"C:\ojdbc7.jar"},
+                )
+                self.assertEqual(handler.status, 200)
+                self.assertTrue(handler.response["savedCatalog"]["cached"])
+                self.assertEqual(query.call_count, 1)
+
+                app.StudioRequestHandler._post_compute_routes(
+                    handler,
+                    "/api/db/catalog",
+                    {"useCachedIfPresent": True},
+                )
+                self.assertEqual(handler.status, 200)
+                self.assertTrue(handler.response["fromCache"])
+                self.assertEqual(handler.response["rowCount"], 3)
+                self.assertEqual(query.call_count, 1)
+            app.invalidate_builtin_catalog_cache()
+
+
+if __name__ == "__main__":
+    unittest.main()

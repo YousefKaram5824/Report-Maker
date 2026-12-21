@@ -126,7 +126,8 @@ class Round4Section1BindProtocolTests(unittest.TestCase):
 
     def test_java_helper_uses_base64_pairs_date_conversion_and_safe_diagnostics(self):
         source = studio.QUERY_HELPER_JAVA
-        self.assertIn("Base64.getDecoder().decode", source)
+        self.assertIn("decode64", source)
+        self.assertNotIn("Base64.getDecoder", source)
         self.assertNotIn("Pattern.compile", source)
         self.assertIn("java.sql.Date", source)
         self.assertIn("getClass().getName()", source)
@@ -146,6 +147,7 @@ class Round4Section2RuntimeTests(unittest.TestCase):
             path.chmod(0o755)
         return home
 
+    @unittest.skipIf(os.name == "nt", "Uses POSIX shell stub JDK scripts")
     def test_runtime_combines_jasper_homes_keeps_highest_and_parses_versions(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -164,6 +166,7 @@ class Round4Section2RuntimeTests(unittest.TestCase):
             self.assertTrue(any("jasperreports-5.6.0.jar" in warning for warning in runtime["warnings"]))
             self.assertNotIn("jasperreports-5.6.0.jar", runtime["jars"])
 
+    @unittest.skipIf(os.name == "nt", "Uses POSIX shell stub JDK scripts")
     def test_java_major_parses_legacy_javac_version_style(self):
         with tempfile.TemporaryDirectory() as td:
             jdk = self._fake_jdk(Path(td) / "jdk8", "1.8.0_402")
@@ -180,6 +183,7 @@ class Round4Section2RuntimeTests(unittest.TestCase):
         second = studio.detect_jasper_runtime("/path/that/does/not/exist")
         self.assertNotIn("dbAllowed", second)
 
+    @unittest.skipIf(os.name == "nt", "Uses POSIX shell stub JDK scripts")
     def test_explicit_java_home_and_valid_existing_java_home_precedence(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -312,8 +316,8 @@ class Round4Section4RobustnessTests(unittest.TestCase):
     def test_ui_runtime_refresh_contains_db_allowed_gate_and_explanation(self):
         html = studio.WEB_UI_HTML
         self.assertIn("const dbAllowed = Boolean(d.dbAllowed)", html)
-        self.assertIn("hasJdbcDriver && dbAllowed ? \"block\" : \"none\"", html)
-        self.assertIn("hasJdbcDriver && !dbAllowed ? \"block\" : \"none\"", html)
+        self.assertIn('db.style.display = dbAllowed ? "block" : "none"', html)
+        self.assertIn('dbBlockedNote.style.display = !dbAllowed ? "block" : "none"', html)
         self.assertIn("localhost-bound Studio", html)
         self.assertIn("--allow-db-over-lan", html)
 

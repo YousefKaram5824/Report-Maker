@@ -316,7 +316,7 @@
     <band height="302" splitType="Stretch">
       <image scaleImage="RetainShape" hAlign="Center" vAlign="Middle" onErrorType="Blank">
         <reportElement x="433" y="0" width="90" height="80" uuid="5dccc4b8-dc4f-48ba-ba1f-115ee0f15569"/>
-        <imageExpression><![CDATA["C:\HMIS_ORA\IMAGE\QRLOGO.png"]]></imageExpression>
+        <imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\QRLOGO.png"]]></imageExpression>
       </image>
       <textField isBlankWhenNull="true">
         <reportElement x="433" y="82" width="90" height="16" forecolor="#111827" uuid="996fcb21-9f5e-43ab-acd9-773022ad38e1">

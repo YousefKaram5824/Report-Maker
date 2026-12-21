@@ -135,6 +135,13 @@ from hmis_jrxml_studio.authoring import PAGE_PRESETS, apply_arabic_indic_digits,
 from hmis_jrxml_studio.fragments import apply_fragment_xml, fragment_continuation, fragment_footer, fragment_header, fragment_nodata, load_fragment_overrides
 from hmis_jrxml_studio.rag.index import build_catalog_index
 from hmis_jrxml_studio.rag.oracle_catalog import fetch_oracle_catalog, oracle_catalog_page_query
+from hmis_jrxml_studio.rag.catalog_store import (
+    catalog_cache_path,
+    catalog_payload_to_rows,
+    catalog_status,
+    load_oracle_catalog,
+    save_oracle_catalog,
+)
 from hmis_jrxml_studio.rag.engine import prepare_rag_state
 from hmis_jrxml_studio.rag.eval import evaluate_cases, load_cases
 from hmis_jrxml_studio.rag.eval_history import analytics as eval_history_analytics, compare_runs, delete_runs, load_history, save_run
@@ -213,9 +220,23 @@ def auto_configure_jasper_environment(explicit_jasper_home=None, explicit_java_h
         print("[WARN] iReport/JasperReports installation with jasperreports-*.jar not found.")
     return {"jdk": jdk_info, "ireport": ireport_info}
 
+def invalidate_builtin_catalog_cache() -> None:
+    """Clear cached catalog dict and column-type consensus index."""
+    global _DATABASE_CATALOG_CACHE, _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
+    _DATABASE_CATALOG_CACHE = None
+    _DATABASE_COLUMN_TYPE_INDEX = None
+    _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
+
+
 def load_builtin_catalog() -> dict:
     global _DATABASE_CATALOG_CACHE, _DATABASE_COLUMN_TYPE_INDEX, _DATABASE_COLUMN_TYPE_INDEX_SOURCE
     if _DATABASE_CATALOG_CACHE is not None:
+        return _DATABASE_CATALOG_CACHE
+    saved = load_oracle_catalog(WORK_DIR_OVERRIDE)
+    if saved and saved.get("tables"):
+        _DATABASE_CATALOG_CACHE = saved
+        _DATABASE_COLUMN_TYPE_INDEX = None
+        _DATABASE_COLUMN_TYPE_INDEX_SOURCE = None
         return _DATABASE_CATALOG_CACHE
     path = Path(__file__).with_name(DATABASE_CATALOG_FILENAME)
     if not path.exists():
@@ -1314,6 +1335,183 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
         return payload
 
 
+def _load_local_db_config(work_dir: str, args=None) -> dict:
+    """Load DB defaults from gitignored db_config.local.json, env vars, then CLI flags."""
+    config = {
+        "jdbcUrl": "jdbc:oracle:thin:@192.168.1.60:1521:jwebdb",
+        "username": "HMIS",
+        "password": "",
+        "driverJar": r"C:\ojdbc7.jar",
+        "driverClass": "oracle.jdbc.driver.OracleDriver",
+        "autoConnect": True,
+    }
+    local_path = Path(work_dir).resolve() / "db_config.local.json"
+    if local_path.is_file():
+        try:
+            stored = json.loads(local_path.read_text(encoding="utf-8"))
+            if isinstance(stored, dict):
+                for key in ("jdbcUrl", "username", "password", "driverJar", "driverClass"):
+                    if isinstance(stored.get(key), str):
+                        config[key] = stored[key]
+                if "autoConnect" in stored:
+                    config["autoConnect"] = bool(stored.get("autoConnect"))
+        except (OSError, ValueError, TypeError):
+            pass
+    env_map = {
+        "HMIS_JDBC_URL": "jdbcUrl",
+        "HMIS_DB_USER": "username",
+        "HMIS_DB_PASSWORD": "password",
+        "HMIS_DB_DRIVER_JAR": "driverJar",
+        "HMIS_DB_DRIVER_CLASS": "driverClass",
+    }
+    for env_key, cfg_key in env_map.items():
+        if os.environ.get(env_key):
+            config[cfg_key] = os.environ[env_key]
+    if args is not None:
+        if getattr(args, "jdbc_url", ""):
+            config["jdbcUrl"] = args.jdbc_url
+        if getattr(args, "db_user", ""):
+            config["username"] = args.db_user
+        if getattr(args, "driver_jar", ""):
+            config["driverJar"] = args.driver_jar
+        if getattr(args, "driver_class", ""):
+            config["driverClass"] = args.driver_class
+        if getattr(args, "no_auto_db", False):
+            config["autoConnect"] = False
+    return config
+
+
+def _resolve_db_request_credentials(data: dict, server, local_peer: bool) -> dict:
+    """Fill omitted DB fields from in-memory startup config only for loopback callers."""
+    stored = getattr(server, "db_config", None) if local_peer else None
+    stored = stored if isinstance(stored, dict) else {}
+    return {
+        "jdbcUrl": str(data.get("jdbcUrl") or stored.get("jdbcUrl") or "").strip(),
+        "username": str(data.get("username", data.get("user", "")) or stored.get("username") or "").strip(),
+        "password": str(data.get("password") if data.get("password") else (stored.get("password") or "")),
+        "driverJar": str(data.get("driverJar") or stored.get("driverJar") or "").strip(),
+        "driverClass": str(data.get("driverClass") or stored.get("driverClass") or "").strip(),
+    }
+
+
+def _public_db_status(server) -> dict:
+    """Return DB connection and cached-catalog status without ever exposing secrets."""
+    work_dir = getattr(server, "work_dir", WORK_DIR_OVERRIDE)
+    cfg = getattr(server, "db_config", None) or {}
+    state = dict(getattr(server, "db_status", None) or {})
+    state.setdefault("autoConnect", bool(cfg.get("autoConnect", False)))
+    state.setdefault("connected", False)
+    state.setdefault("lastError", "")
+    state.setdefault("hint", "")
+    state.setdefault("oraCode", None)
+    state["jdbcUrl"] = str(cfg.get("jdbcUrl") or "")
+    state["username"] = str(cfg.get("username") or "")
+    state["driverJar"] = str(cfg.get("driverJar") or "")
+    state["driverClass"] = str(cfg.get("driverClass") or "")
+    state["hasSessionPassword"] = bool(cfg.get("password"))
+    state["catalog"] = catalog_status(work_dir)
+    return state
+
+
+def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
+    """Connect to local Oracle once on startup and persist its schema catalog once."""
+    work_dir = getattr(server, "work_dir", WORK_DIR_OVERRIDE)
+    db_config = _load_local_db_config(work_dir, args)
+    server.db_config = db_config
+    status = {
+        "autoConnect": bool(db_config.get("autoConnect")),
+        "connected": False,
+        "lastError": "",
+        "hint": "",
+        "oraCode": None,
+    }
+    server.db_status = status
+
+    cached = catalog_status(work_dir)
+    if cached.get("cached"):
+        invalidate_builtin_catalog_cache()
+        print(
+            "[OK] Loaded cached Oracle catalog: %d tables / %d columns (%s). Schema will not be re-fetched."
+            % (cached["tableCount"], cached["columnCount"], Path(cached["path"]).name)
+        )
+
+    db_allowed = (
+        is_loopback_bind(server)
+        or bool(getattr(server, "https_enabled", False))
+        or bool(getattr(server, "allow_db_over_lan", False))
+    )
+    if getattr(server, "read_only", False) or not db_allowed or not db_config.get("autoConnect"):
+        return _public_db_status(server)
+    if not db_config.get("password"):
+        status["lastError"] = "No startup database password configured."
+        return _public_db_status(server)
+
+    driver_jar = db_config.get("driverJar") or ""
+    if not driver_jar or not Path(driver_jar).is_file():
+        candidates = _allowed_jdbc_jars(getattr(server, "jasper_home_override", ""))
+        if not candidates:
+            from hmis_jrxml_studio.db_diagnostics import find_driver_jars
+            candidates = find_driver_jars([getattr(server, "jasper_home_override", "")])
+        if candidates:
+            driver_jar = candidates[0]
+            db_config["driverJar"] = driver_jar
+
+    probe = query_database(
+        "introspect",
+        db_config["jdbcUrl"],
+        db_config["username"],
+        db_config["password"],
+        "SELECT 1 AS CONNECTION_TEST FROM DUAL",
+        1,
+        driver_jar,
+        db_config["driverClass"],
+        getattr(server, "jasper_home_override", ""),
+        allow_external_driver_jar=True,
+    )
+    if not probe.get("ok"):
+        status["connected"] = False
+        status["lastError"] = str(probe.get("error") or "Oracle connection failed.")
+        status["hint"] = str(probe.get("hint") or "")
+        status["oraCode"] = probe.get("oraCode")
+        print("[WARN] Automatic Oracle connection failed: %s" % status["lastError"])
+        if status["hint"]:
+            print("       -> %s" % status["hint"])
+        return _public_db_status(server)
+
+    status["connected"] = True
+    print("[OK] Connected to Oracle database (%s as %s)." % (db_config["jdbcUrl"], db_config["username"]))
+
+    refresh = bool(getattr(args, "refresh_db_catalog", False)) if args is not None else False
+    if not cached.get("cached") or refresh:
+        print("[INFO] Fetching Oracle tables and columns once for local RAG cache...")
+        def read_page(_offset, page_size, sql, binds):
+            return query_database(
+                "sample-rows",
+                db_config["jdbcUrl"],
+                db_config["username"],
+                db_config["password"],
+                sql,
+                page_size,
+                driver_jar,
+                db_config["driverClass"],
+                getattr(server, "jasper_home_override", ""),
+                binds,
+                allow_external_driver_jar=True,
+            )
+        fetched = fetch_oracle_catalog(read_page)
+        if fetched.get("ok"):
+            saved = save_oracle_catalog(work_dir, fetched["rows"], jdbc_url=db_config["jdbcUrl"])
+            invalidate_builtin_catalog_cache()
+            print(
+                "[OK] Saved Oracle catalog: %d tables / %d columns -> %s"
+                % (saved["tableCount"], saved["columnCount"], saved["path"])
+            )
+        else:
+            status["lastError"] = str(fetched.get("error") or "Oracle catalog fetch failed.")
+            print("[WARN] Could not cache Oracle catalog: %s" % status["lastError"])
+    return _public_db_status(server)
+
+
 def _rag_tokens(text: str) -> set:
     raw = re.findall(r"[A-Za-z0-9_\u0600-\u06FF]+", text or "")
     tokens = set()
@@ -1767,7 +1965,7 @@ def parse_existing_jrxml(xml_text: str) -> dict:
     if title_el is not None:
         img_expr = title_el.find(".//imageExpression")
         if img_expr is not None and img_expr.text:
-            logo_path = img_expr.text.strip().strip('"')
+            logo_path = re.sub(r'\\(["\\])', r'\1', img_expr.text.strip().strip('"'))
 
     parse_warnings = []
     title_en = next(
@@ -2936,8 +3134,9 @@ def build_jrxml(config: dict) -> str:
         w(
             f'        <reportElement x="{logo_x}" y="0" width="90" height="80" uuid="{new_uuid()}"/>'
         )
+        logo_path_expr = str(logo_path).replace("\\", "\\\\").replace('"', '\\"')
         w(
-            f'        <imageExpression><![CDATA["{xml_escape(logo_path)}"]]></imageExpression>'
+            f'        <imageExpression><![CDATA["{xml_escape(logo_path_expr)}"]]></imageExpression>'
         )
         w("      </image>")
 
@@ -3432,7 +3631,18 @@ def build_jrxml(config: dict) -> str:
         f'backcolor="{PALETTE["TEAL"]}" mode="Opaque" uuid="{new_uuid()}"/>'
         f'<graphicElement><pen lineWidth="0.0"/></graphicElement></rectangle>'
     )
-    first_numeric = next((i for i, c in enumerate(columns) if c.get("isNumeric") or c.get("format") in ("money", "number")), len(columns))
+    kpi_var_names = {k["varName"] for k in kpi_cards}
+    existing_var_names = {str(v.get("name", "")) for v in orig_variables}
+    first_numeric = next(
+        (
+            i
+            for i, c in enumerate(columns)
+            if not c.get("isRowNum")
+            and str(c.get("field", "")).upper() not in ("ROW_NUM", "ROWNUM")
+            and (c.get("isNumeric") or c.get("format") in ("money", "number"))
+        ),
+        len(columns),
+    )
     label_width = sum(scaled_widths[:first_numeric]) if first_numeric else 0
     for branch, align, label in ((EN_EXPR, "Left", "Grand Total"), (AR_EXPR, "Right", "الإجمالي العام")):
         w("      <staticText>")
@@ -3445,9 +3655,16 @@ def build_jrxml(config: dict) -> str:
     cur_x = table_indent
     for idx, col in enumerate(columns):
         cw = scaled_widths[idx]
-        if (col.get("isNumeric") or col.get("numberFormat") in ("integer", "decimal2", "arabic-indic") or col.get("format") in ("money", "number")) and col.get("grandTotal", True):
+        var_name = f'V_KPI_SUM_{col["field"]}'
+        is_row_num_col = bool(col.get("isRowNum")) or str(col.get("field", "")).upper() in ("ROW_NUM", "ROWNUM")
+        has_sum_var = var_name in kpi_var_names or var_name in existing_var_names
+        if (
+            not is_row_num_col
+            and has_sum_var
+            and (col.get("isNumeric") or col.get("numberFormat") in ("integer", "decimal2", "arabic-indic") or col.get("format") in ("money", "number"))
+            and col.get("grandTotal", True)
+        ):
             fmt = "#,##0.00" if col.get("format") == "money" else "#,##0"
-            var_name = f'V_KPI_SUM_{col["field"]}'
             for branch, align in ((EN_EXPR, "Right"), (AR_EXPR, "Left")):
                 w(f'      <textField evaluationTime="Report" pattern="{fmt}" isBlankWhenNull="true">')
                 w(f'        <reportElement x="{cur_x}" y="10" width="{cw}" height="26" forecolor="{PALETTE["WHITE"]}" uuid="{new_uuid()}">')
@@ -4208,14 +4425,19 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             except ValueError: limit = 300
             catalog = load_builtin_catalog()
             self._send_json({"available": bool(catalog.get("tableCount")), "tableCount": catalog.get("tableCount", 0), "rows": builtin_catalog_rows(query, limit)})
+        elif path == "/api/db/status":
+            self._send_json(_public_db_status(self.server))
         elif path == "/api/runtime":
             runtime = dict(detect_jasper_runtime(getattr(self.server, "jasper_home_override", "")))
             runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
             runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "https_enabled", False)) or bool(getattr(self.server, "allow_db_over_lan", False))
             runtime.update({"readOnly": bool(getattr(self.server, "read_only", False)), "authRequired": bool(getattr(self.server, "access_token", "")), "https": bool(getattr(self.server, "https_enabled", False))})
             runtime["historyLimit"] = int(getattr(self.server, "history_limit", 100))
-            runtime["queue"] = self.server.report_queue.counts()
-            runtime["autosaveKey"] = bool(self.server.project_store.recover_autosave())
+            report_queue = getattr(self.server, "report_queue", None)
+            runtime["queue"] = report_queue.counts() if report_queue else {}
+            project_store = getattr(self.server, "project_store", None)
+            runtime["autosaveKey"] = bool(project_store.recover_autosave()) if project_store else False
+            runtime["dbStatus"] = _public_db_status(self.server)
             runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
         elif path == "/api/rag-eval/corpus":
@@ -4407,7 +4629,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"overrides": load_fragment_overrides(fragment_dir)})
         elif path in ("/api/rag-plan", "/api/rag-generate"):
             schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
-            terms = self.server.glossary_store.get().get("terms", [])
+            glossary_store = getattr(self.server, "glossary_store", None)
+            terms = glossary_store.get().get("terms", []) if glossary_store else []
             if path == "/api/rag-plan":
                 self._send_json(rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {})))
             else:
@@ -4463,23 +4686,51 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             result = generate_sample_data(data.get("xml", ""), data.get("rows", 10), data.get("reportName", "report"), data.get("glossary"), getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
             self._send_json(result)
         elif path in ("/api/db/introspect", "/api/db/sample-rows"):
-            peer = self.client_address[0] if self.client_address else ""
+            client_address = getattr(self, "client_address", None)
+            peer = client_address[0] if client_address else ""
             local_peer = peer in ("127.0.0.1", "::1")
-            result = query_database("introspect" if path.endswith("introspect") else "sample-rows", data.get("jdbcUrl", ""), data.get("username", data.get("user", "")), data.get("password", ""), data.get("sql", data.get("query", "")), data.get("limit", 50), data.get("driverJar", ""), data.get("driverClass", ""), getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}), allow_external_driver_jar=local_peer)
+            creds = _resolve_db_request_credentials(data, self.server, local_peer)
+            result = query_database("introspect" if path.endswith("introspect") else "sample-rows", creds["jdbcUrl"], creds["username"], creds["password"], data.get("sql", data.get("query", "")), data.get("limit", 50), creds["driverJar"], creds["driverClass"], getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}), allow_external_driver_jar=local_peer)
             status = result.get("status", 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
             self._send_json(result, status)
         elif path == "/api/db/catalog":
-            peer = self.client_address[0] if self.client_address else ""
+            client_address = getattr(self, "client_address", None)
+            peer = client_address[0] if client_address else ""
             local_peer = peer in ("127.0.0.1", "::1")
+            work_dir = getattr(self.server, "work_dir", None)
+            refresh = bool(data.get("refresh") or data.get("force"))
+            if work_dir and not refresh and data.get("useCachedIfPresent"):
+                cached = load_oracle_catalog(work_dir)
+                if cached and cached.get("tables"):
+                    cached_rows = catalog_payload_to_rows(cached)
+                    self._send_json({
+                        "ok": True,
+                        "rows": cached_rows,
+                        "rowCount": len(cached_rows),
+                        "pageCount": 0,
+                        "pageSize": 0,
+                        "complete": True,
+                        "fromCache": True,
+                        "savedCatalog": catalog_status(work_dir),
+                    }, 200)
+                    return True
+            creds = _resolve_db_request_credentials(data, self.server, local_peer)
             def read_page(_offset, page_size, sql, binds):
                 return query_database(
-                    "sample-rows", data.get("jdbcUrl", ""),
-                    data.get("username", data.get("user", "")), data.get("password", ""),
-                    sql, page_size, data.get("driverJar", ""), data.get("driverClass", ""),
+                    "sample-rows", creds["jdbcUrl"],
+                    creds["username"], creds["password"],
+                    sql, page_size, creds["driverJar"], creds["driverClass"],
                     getattr(self.server, "jasper_home_override", ""), binds,
                     allow_external_driver_jar=local_peer,
                 )
             result = fetch_oracle_catalog(read_page)
+            if result.get("ok") and work_dir and not bool(getattr(self.server, "read_only", False)):
+                try:
+                    saved = save_oracle_catalog(work_dir, result["rows"], jdbc_url=creds["jdbcUrl"])
+                    invalidate_builtin_catalog_cache()
+                    result["savedCatalog"] = saved
+                except (OSError, ValueError) as exc:
+                    result["cacheWarning"] = str(exc)
             status = result.get("status", 200 if result.get("ok") else 503)
             self._send_json(result, status)
         else:
@@ -4544,8 +4795,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
             runtime["dbAllowed"] = is_loopback_bind(self.server) or bool(getattr(self.server, "https_enabled", False)) or bool(getattr(self.server, "allow_db_over_lan", False))
             runtime.update({"readOnly": bool(getattr(self.server, "read_only", False)), "authRequired": bool(getattr(self.server, "access_token", "")), "https": bool(getattr(self.server, "https_enabled", False))})
-            runtime["queue"] = self.server.report_queue.counts()
-            runtime["autosaveKey"] = bool(self.server.project_store.recover_autosave())
+            report_queue = getattr(self.server, "report_queue", None)
+            runtime["queue"] = report_queue.counts() if report_queue else {}
+            project_store = getattr(self.server, "project_store", None)
+            runtime["autosaveKey"] = bool(project_store.recover_autosave()) if project_store else False
             runtime["targetWarnings"] = check_target_against_runtime("auto", runtime)
             self._send_json(runtime)
         elif path == "/api/compile-jasper":
@@ -4651,10 +4904,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 LOGGER.info("Report generation request rejected: %s", exc)
                 self._send_json({"error": "Invalid request"}, 400)
                 return
-            LOGGER.exception("Invalid request")
+            LOGGER.warning("Invalid request on %s: %s", path, exc)
             self._send_json({"error": "Invalid request"}, 400)
-        except (KeyError, TypeError, ET.ParseError):
-            LOGGER.exception("Invalid request")
+        except (KeyError, TypeError, ET.ParseError) as exc:
+            LOGGER.warning("Invalid request on %s: %s", path, exc)
             self._send_json({"error": "Invalid request"}, 400)
         except Exception:
             LOGGER.exception("Server error")
@@ -4744,6 +4997,8 @@ def main():
     parser.add_argument("--db-user", default="", help="Database user for --db-check")
     parser.add_argument("--driver-jar", default="", help="Path to ojdbc jar for --db-check")
     parser.add_argument("--driver-class", default="", help="JDBC driver class for --db-check (default: auto)")
+    parser.add_argument("--no-auto-db", action="store_true", help="Skip automatic local Oracle connection and one-time catalog caching on startup")
+    parser.add_argument("--refresh-db-catalog", action="store_true", help="Re-fetch and overwrite the cached Oracle tables/columns catalog on startup")
     parser.add_argument("--audit-only", metavar="FILE", help="Audit a JRXML file without generating output")
     parser.add_argument("--target-jasper-version", default="auto", help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x")
     parser.add_argument("--queue", action="store_true", help="Write a serialized queue summary for --batch-dir")
@@ -5092,6 +5347,7 @@ def main():
             return {"status": "failed", "stage": "processing", "message": "Report processing failed", "stages": []}
 
     server.report_queue = ReportQueue(process_queued_report, delivery_mode="manual", delivery_timeout=args.queue_delivery_timeout)
+    _startup_db_connect_and_cache_catalog(server, args)
     browser_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     scheme = "https" if server.https_enabled else "http"
     url = f"{scheme}://{browser_host}:{args.port}"
@@ -5107,7 +5363,10 @@ def main():
     elif server.access_token:
         print("Share this login URL: %s/?token=%s" % (url, server.access_token))
     if server.allow_db_over_lan:
-        print("WARNING: Database tools are explicitly enabled over LAN.")
+        if getattr(server, "https_enabled", False):
+            print("WARNING: Database tools are explicitly enabled over LAN.")
+        else:
+            print("WARNING: Database tools are explicitly enabled over LAN over cleartext HTTP; credentials are not encrypted in transit unless HTTPS is enabled.")
     print("Press Ctrl+C to stop.")
     if not args.no_browser:
         browser_url = url + ("/?token=" + server.access_token if server.access_token else "")
