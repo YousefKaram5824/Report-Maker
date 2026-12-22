@@ -1,0 +1,8 @@
+{
+  "jdbcUrl": "jdbc:oracle:thin:@192.168.1.60:1521:jwebdb",
+  "username": "HMIS",
+  "password": "",
+  "driverJar": "C:\\ojdbc7.jar",
+  "driverClass": "oracle.jdbc.driver.OracleDriver",
+  "autoConnect": true
+}

@@ -1652,11 +1652,26 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
     server.db_status = status
 
     cached = catalog_status(work_dir)
-    if cached.get("cached"):
+    csv_path = catalog_cache_path(work_dir)
+    if cached.get("cached") and not csv_path.is_file() and cached.get("format") == "json.gz":
+        legacy = load_oracle_catalog(work_dir)
+        if legacy and legacy.get("tables"):
+            saved = save_oracle_catalog(
+                work_dir,
+                catalog_payload_to_rows(legacy),
+                jdbc_url=legacy.get("jdbcUrl", ""),
+                source=legacy.get("source", "oracle-user-catalog"),
+            )
+            cached = saved
+            print(
+                "[OK] Migrated legacy Oracle catalog to CSV: %d tables / %d columns -> %s"
+                % (saved["tableCount"], saved["columnCount"], saved["path"])
+            )
+    if cached.get("cached") and csv_path.is_file():
         invalidate_builtin_catalog_cache()
         print(
             "[OK] Loaded cached Oracle catalog: %d tables / %d columns (%s). Schema will not be re-fetched."
-            % (cached["tableCount"], cached["columnCount"], Path(cached["path"]).name)
+            % (cached["tableCount"], cached["columnCount"], csv_path.name)
         )
 
     db_allowed = (
@@ -1667,8 +1682,25 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
     if getattr(server, "read_only", False) or not db_allowed or not db_config.get("autoConnect"):
         return _public_db_status(server)
     if not db_config.get("password"):
-        status["lastError"] = "No startup database password configured."
-        return _public_db_status(server)
+        if not csv_path.is_file():
+            if sys.stdin and sys.stdin.isatty():
+                import getpass
+                print("[INFO] %s not found; prompting once for Oracle password to create it." % csv_path)
+                try:
+                    entered = getpass.getpass("Oracle password for %s (%s) [Enter to skip]: " % (db_config["username"], db_config["jdbcUrl"]))
+                except (EOFError, KeyboardInterrupt):
+                    entered = ""
+                if entered:
+                    db_config["password"] = entered
+            else:
+                print(
+                    "[INFO] %s not found. Set HMIS_DB_PASSWORD or create studio_data/db_config.local.json "
+                    "(see db_config.local.json.example) to fetch tables and columns automatically."
+                    % csv_path
+                )
+        if not db_config.get("password"):
+            status["lastError"] = "No startup database password configured."
+            return _public_db_status(server)
 
     driver_jar = db_config.get("driverJar") or ""
     if not driver_jar or not Path(driver_jar).is_file():
@@ -1706,8 +1738,8 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
     print("[OK] Connected to Oracle database (%s as %s)." % (db_config["jdbcUrl"], db_config["username"]))
 
     refresh = bool(getattr(args, "refresh_db_catalog", False)) if args is not None else False
-    if not cached.get("cached") or refresh:
-        print("[INFO] Fetching Oracle tables and columns once over a single session for local RAG cache...")
+    if not csv_path.is_file() or refresh:
+        print("[INFO] %s not found (or refresh requested); fetching Oracle tables and columns once over a single session..." % csv_path.name)
         fetched = _fetch_oracle_catalog_single_session(
             db_config["jdbcUrl"],
             db_config["username"],
