@@ -354,6 +354,8 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
             continue
         if item.get("operator") == "BETWEEN" and re.fullmatch(r"[a-z][a-z0-9_]*", p2):
             predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], sql_identifier(col), p1, p2))
+        elif item.get("operator") == "LIKE_NVL":
+            predicates.append("%s.%s LIKE NVL($P{%s}, '%%')" % (aliases[table], sql_identifier(col), p1))
         elif item.get("operator") == "=" and p1 != "hscd":
             predicates.append("%s.%s = $P{%s}" % (aliases[table], sql_identifier(col), p1))
     applied_guards = []

@@ -482,6 +482,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <div id="ragPlanSummary" style="font-size:12px;margin-bottom:7px;"></div>
             <div id="ragProfileDiagnostics" class="panel" style="display:none;margin-bottom:7px;font-size:11px;" role="status" aria-live="polite"></div>
             <div id="ragQuestions" style="margin-bottom:7px;"></div>
+            <div id="ragBlueprintFilters" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
             <div id="ragPlanChips"></div>
             <div class="field" style="margin-top:8px;">
               <label for="ragAddSearch">Add a catalog field</label>
@@ -2492,7 +2493,46 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if(diagnostics){const conflictText=conflicts.map(x=>`${x.table}: ${(x.conflicts||[]).join("; ")}`).join(" | ");const confidenceText=Object.keys(profiles).slice(0,6).map(table=>`${table} ${profiles[table].profileConfidence||"unknown"}`).join(" | ");const evidenceText=evidence.slice(0,4).join(" | ");diagnostics.innerHTML=(confidenceText?`<div><strong>Profile confidence:</strong> ${escHtml(confidenceText)}</div>`:"")+(conflictText?`<div style="color:var(--warn,#92400e);"><strong>Profile warnings:</strong> ${escHtml(conflictText)}</div>`:"")+(evidenceText?`<div class="muted"><strong>Join evidence:</strong> ${escHtml(evidenceText)}</div>`:"");diagnostics.style.display=(confidenceText||conflictText||evidenceText)?"block":"none";}
       const sqlBox=document.getElementById("ragSql");sqlBox.value=p.sql||"";sqlBox.readOnly=!!p.fallback_template;
       const fallback=!!p.fallback_template;document.getElementById("ragAddSearch").disabled=fallback;document.getElementById("ragAddRole").disabled=fallback;document.getElementById("ragChangeRequest").disabled=fallback;document.querySelector("#ragPlanCard button[onclick=\"applyRagFollowup()\"]").disabled=fallback;
-      ragLintHasErrors=false;renderRagQuestions();renderRagChips();renderRagAddResults();updateRagCreateButton();queueRagSqlLint();
+      ragLintHasErrors=false;renderRagQuestions();renderRagBlueprintFilters();renderRagChips();renderRagAddResults();updateRagCreateButton();queueRagSqlLint();
+    }
+    function _parseBlueprintSuggestedFilters(rawList){
+      const out=[],byCol={};
+      (rawList||[]).forEach(raw=>{
+        const s=String(raw||"").trim();
+        let m=s.match(/^([A-Za-z0-9_$#]+)\.([A-Za-z0-9_$#]+)\s+LIKE\s+NVL\s*\(\s*\$P\{([a-z][a-z0-9_]*)\}/i);
+        if(m){out.push({table:m[1].toUpperCase(),column:m[2].toUpperCase(),operator:"LIKE_NVL",parameter:m[3].toLowerCase(),parameter_to:"",label_en:m[3].toLowerCase()==="hscd"?"Hospital":m[2].toUpperCase(),label_ar:m[3].toLowerCase()==="hscd"?"المستشفى":"",raw:s});return;}
+        m=s.match(/^([A-Za-z0-9_$#]+)\.([A-Za-z0-9_$#]+)\s*(>=|<=|=)\s*\$P\{([a-z][a-z0-9_]*)\}/i);
+        if(!m)return;
+        const t=m[1].toUpperCase(),c=m[2].toUpperCase(),op=m[3],p=m[4].toLowerCase(),k=t+"."+c;
+        if(op===">="&&p==="from_date"){byCol[k]=byCol[k]||{table:t,column:c};byCol[k].from=p;return;}
+        if(op==="<="&&p==="to_date"){byCol[k]=byCol[k]||{table:t,column:c};byCol[k].to=p;return;}
+        if(op==="="){out.push({table:t,column:c,operator:"=",parameter:p,parameter_to:"",label_en:p.toUpperCase(),label_ar:"",raw:s});}
+      });
+      Object.values(byCol).forEach(entry=>{
+        if(entry.from&&entry.to){out.push({table:entry.table,column:entry.column,operator:"BETWEEN",parameter:entry.from,parameter_to:entry.to,label_en:"Date Range",label_ar:"الفترة الزمنية",raw:`${entry.table}.${entry.column} BETWEEN $P{${entry.from}} AND $P{${entry.to}}`});}
+      });
+      return out;
+    }
+    function renderRagBlueprintFilters(){
+      const root=document.getElementById("ragBlueprintFilters");if(!root)return;
+      const p=ragCurrentPlan||{},mp=p.matchedPattern||null;
+      const suggested=_parseBlueprintSuggestedFilters(mp&&mp.suggestedFilters||[]);
+      window._ragBlueprintFilterDefs=suggested;
+      if(!suggested.length||p.fallback_template){root.style.display="none";root.innerHTML="";return;}
+      const active=p.filters||[];
+      root.style.display="block";
+      root.innerHTML=`<strong style="font-size:11px;">Recommended blueprint filters (${escHtml(mp.id||"blueprint")})</strong><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">${suggested.map((f,i)=>{
+        const on=active.some(a=>String(a.table||"").toUpperCase()===f.table&&String(a.column||"").toUpperCase()===f.column&&String(a.parameter||"").toLowerCase()===f.parameter);
+        return `<button type="button" data-bp-filter="${i}" class="${on?"primary-btn":""}" style="padding:3px 7px;font-size:10.5px;" onclick="toggleBlueprintFilter(${i})">${on?"✓ ":"+ "}${escHtml(f.label_en)} (<code>${escHtml(f.table)}.${escHtml(f.column)}</code>)</button>`;
+      }).join("")}</div>`;
+    }
+    async function toggleBlueprintFilter(index){
+      const f=(window._ragBlueprintFilterDefs||[])[index];if(!f||!ragCurrentPlan||ragCurrentPlan.fallback_template)return;
+      pushRagUndo();ragPlanEdited=true;
+      const cur=ragCurrentPlan.filters||[];
+      const idx=cur.findIndex(a=>String(a.table||"").toUpperCase()===f.table&&String(a.column||"").toUpperCase()===f.column&&String(a.parameter||"").toLowerCase()===f.parameter);
+      if(idx>=0){ragCurrentPlan.filters=cur.filter((_x,i)=>i!==idx);await applyRagPlanMutation("Removed blueprint filter "+f.label_en+".");}
+      else{ragCurrentPlan.filters=cur.concat([{table:f.table,column:f.column,operator:f.operator,parameter:f.parameter,parameter_to:f.parameter_to||"",label_en:f.label_en,label_ar:f.label_ar,reason:"enabled from blueprint recommendations"}]);await applyRagPlanMutation("Enabled blueprint filter "+f.label_en+".");}
     }
     function renderRagChips(){
       const root=document.getElementById("ragPlanChips"),p=ragCurrentPlan||{},fallback=!!p.fallback_template;

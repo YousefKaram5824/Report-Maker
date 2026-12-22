@@ -64,6 +64,41 @@ def _best_for_intent(matches, tokens, intent, prefer_arabic=False):
     return max(candidates, key=lambda pair: pair[0])[1] if candidates else None
 
 
+def _arabic_pair_candidates(column):
+    """Return likely paired Arabic column names for an English/Latin display column."""
+    upper = str(column or "").upper()
+    pairs = [
+        ("_L", "_A"),
+        ("_EN", "_AR"),
+        ("NAME_LATIN", "NAME_ARABIC"),
+        ("DESC_EN", "DESC_AR"),
+        ("NAME_EN", "NAME_AR"),
+        ("NL", "NA"),
+    ]
+    out = []
+    for en_sfx, ar_sfx in pairs:
+        if upper.endswith(en_sfx) and len(upper) > len(en_sfx):
+            out.append(upper[:-len(en_sfx)] + ar_sfx)
+    return out
+
+
+_ARABIC_TERM_MAP = (
+    ("department name", "اسم القسم"),
+    ("department code", "رمز القسم"),
+    ("doctor name", "اسم الطبيب"),
+    ("doctor code", "رمز الطبيب"),
+    ("patient name", "اسم المريض"),
+    ("patient medical record", "رقم الملف الطبي"),
+    ("clinic name", "اسم العيادة"),
+    ("nursing station name", "اسم محطة التمريض"),
+    ("total gross amount", "إجمالي المبلغ"),
+    ("patient due", "حصة المريض"),
+    ("company / insurance due", "حصة الشركة / التأمين"),
+    ("transaction date", "تاريخ الحركة"),
+    ("hospital / tenant code", "رمز المستشفى"),
+)
+
+
 def _arabic_label(item, glossary_terms, all_records=None):
     semantic = str(item.get("labelAr", "")).strip()
     if semantic:
@@ -72,21 +107,28 @@ def _arabic_label(item, glossary_terms, all_records=None):
     if value:
         return value
     column = str(item.get("column", ""))
-    if column.upper().endswith("_L"):
-        base = column[:-2].upper()
-        paired = next((x for x in all_records or [] if x.get("table") == item.get("table") and str(x.get("column", "")).upper() == base + "_A"), None)
-        if paired:
-            paired_value = str(paired.get("column_comment_ar", "")).strip()
-            if paired_value:
+    table = item.get("table")
+    for pair_col in _arabic_pair_candidates(column):
+        paired = next((x for x in all_records or [] if x.get("table") == table and str(x.get("column", "")).upper() == pair_col), None)
+        if not paired:
+            continue
+        for key in ("labelAr", "column_comment_ar"):
+            paired_value = str(paired.get(key, "")).strip()
+            if paired_value and re.search(r"[\u0600-\u06FF]", paired_value):
                 return paired_value
     en = str(item.get("column_comment_en", "")).strip()
+    purpose = str(item.get("column_purpose", "")).strip()
     for term in glossary_terms or []:
         if not isinstance(term, dict):
             continue
         if en and str(term.get("en", "")).strip().casefold() == en.casefold() and term.get("ar"):
             return str(term["ar"]).strip()
-        if str(term.get("en", "")).strip().casefold() == item.get("column", "").casefold() and term.get("ar"):
+        if str(term.get("en", "")).strip().casefold() == column.casefold() and term.get("ar"):
             return str(term["ar"]).strip()
+    en_l = (en + " " + purpose).lower()
+    for key_en, label_ar in _ARABIC_TERM_MAP:
+        if key_en in en_l:
+            return label_ar
     return ""
 
 

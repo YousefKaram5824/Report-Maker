@@ -87,7 +87,7 @@ def merge_edited_plan(original, edited, records):
                 parameter = str(value.get("parameter", "")).lower()
                 parameter_to = str(value.get("parameter_to", "")).lower()
                 allowed_params = {"hscd", "dpcd", "drcd", "from_date", "to_date"}
-                if operator not in ("=", "BETWEEN") or parameter not in allowed_params or (operator == "BETWEEN" and parameter_to not in allowed_params):
+                if operator not in ("=", "BETWEEN", "LIKE_NVL") or parameter not in allowed_params or (operator == "BETWEEN" and parameter_to not in allowed_params):
                     warnings.append("An edited filter was ignored because its operator or parameters are not allowed.")
                     continue
                 accepted.append({"table": table, "column": column, "operator": operator, "parameter": parameter, "parameter_to": parameter_to, "label_en": str(value.get("label_en", "Filter"))[:80], "label_ar": str(value.get("label_ar", ""))[:80], "reason": "user-edited, catalog-validated parameterized filter"})

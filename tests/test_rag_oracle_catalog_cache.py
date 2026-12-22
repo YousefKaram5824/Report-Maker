@@ -496,6 +496,71 @@ class OracleCatalogCacheTests(unittest.TestCase):
                 self.assertEqual(query.call_count, 1)
             app.invalidate_builtin_catalog_cache()
 
+    def test_arabic_label_pairs_nl_na_and_english_fallback(self):
+        from hmis_jrxml_studio.rag.plan import _arabic_label
+        all_records = [
+            {"table": "TYDEPART", "column": "DPDPNL", "column_purpose": "Department name (English)"},
+            {"table": "TYDEPART", "column": "DPDPNA", "labelAr": "اسم القسم بالعربي"},
+        ]
+        self.assertEqual(_arabic_label(all_records[0], [], all_records), "اسم القسم بالعربي")
+        no_pair = [{"table": "TYDEPART", "column": "DPDPNL", "column_purpose": "Department name (English)"}]
+        self.assertEqual(_arabic_label(no_pair[0], [], no_pair), "اسم القسم")
+
+    def test_safe_select_alias_rename_allowed_and_wrong_column_rejected(self):
+        from hmis_jrxml_studio.rag.engine import _validate_edited_sql
+        draft = {
+            "tables": ["TYDEPART", "AHTRNHST"],
+            "fields": [
+                {"table": "TYDEPART", "column": "DPDPNL", "field": "DPDPNL", "aggregation": ""},
+                {"table": "AHTRNHST", "column": "THTTAM", "field": "TOTAL_THTTAM", "aggregation": "sum"},
+            ],
+        }
+        plan = {"groups": [{"table": "TYDEPART", "column": "DPDPNL", "field": "DPDPNL"}], "filters": []}
+        renamed_sql = (
+            "SELECT T3.DPDPNL AS DEPT_NAME, SUM(T1.THTTAM) AS GROSS_REVENUE "
+            "FROM AHTRNHST T1 JOIN TYDEPART T3 ON T1.THDPCD = T3.DPDPCD "
+            "GROUP BY T3.DPDPNL"
+        )
+        ok_sql, err = _validate_edited_sql(
+            renamed_sql, dict(draft), plan, [], app.parse_oracle_sql, app.strip_sql_comments_and_literals, None
+        )
+        self.assertEqual(err, "")
+        self.assertEqual(ok_sql, renamed_sql)
+
+        wrong_col_sql = (
+            "SELECT T3.DPDPCD AS DEPT_NAME, SUM(T1.THTTAM) AS GROSS_REVENUE "
+            "FROM AHTRNHST T1 JOIN TYDEPART T3 ON T1.THDPCD = T3.DPDPCD "
+            "GROUP BY T3.DPDPCD"
+        )
+        bad_sql, bad_err = _validate_edited_sql(
+            wrong_col_sql, dict(draft), plan, [], app.parse_oracle_sql, app.strip_sql_comments_and_literals, None
+        )
+        self.assertIsNone(bad_sql)
+        self.assertIn("must match", bad_err)
+
+    def test_blueprint_filter_like_nvl_and_ui_toggle_chips(self):
+        from hmis_jrxml_studio.authoring import _draft_plan_sql
+        rows = [
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THHSCD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THDATE", "DATA_TYPE": "DATE"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTTAM", "DATA_TYPE": "NUMBER"},
+        ]
+        plan = {
+            "columns": [{"table": "AHTRNHST", "column": "THTTAM", "field": "THTTAM"}],
+            "groups": [],
+            "measures": [],
+            "filters": [
+                {"table": "AHTRNHST", "column": "THHSCD", "operator": "LIKE_NVL", "parameter": "hscd"},
+                {"table": "AHTRNHST", "column": "THDATE", "operator": "BETWEEN", "parameter": "from_date", "parameter_to": "to_date"},
+            ],
+        }
+        draft = _draft_plan_sql(plan, rows)
+        self.assertIn("T1.THHSCD LIKE NVL($P{hscd}, '%')", draft["sql"])
+        self.assertIn("T1.THDATE BETWEEN $P{from_date} AND $P{to_date}", draft["sql"])
+        html = app.WEB_UI_HTML
+        self.assertIn("ragBlueprintFilters", html)
+        self.assertIn("toggleBlueprintFilter", html)
+
 
 if __name__ == "__main__":
     unittest.main()

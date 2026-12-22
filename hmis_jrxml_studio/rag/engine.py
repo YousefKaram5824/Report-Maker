@@ -72,6 +72,71 @@ def _apply_blueprint_recall(plan, retrieved, pattern, request):
     plan["tables"] = sorted(current_tables)
 
 
+def _split_top_level_select(select_body):
+    items, buf, depth = [], [], 0
+    for ch in select_body:
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+        if ch == "," and depth == 0:
+            part = "".join(buf).strip()
+            if part:
+                items.append(part)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        items.append(tail)
+    return items
+
+
+def _check_safe_select_alias_rename(clean_sql, parsed, draft, aliases):
+    """Allow renaming SELECT output aliases when expressions and order match the plan."""
+    expected_fields = list(draft.get("fields", []))
+    actual_fields = [str(_mapping_get(x, "name")).upper() for x in parsed.get("fields", [])]
+    if not expected_fields or len(actual_fields) != len(expected_fields):
+        return None
+    if len(set(actual_fields)) != len(actual_fields):
+        return None
+    m = re.search(r"^\s*SELECT\s+(?:DISTINCT\s+)?(.*?)\s+FROM\b", clean_sql, re.I | re.S)
+    if not m:
+        return None
+    exprs = _split_top_level_select(m.group(1))
+    if len(exprs) != len(expected_fields):
+        return None
+    table_to_aliases = {}
+    for al, tbl in aliases.items():
+        table_to_aliases.setdefault(tbl, set()).add(al)
+    for expr_raw, exp, new_name in zip(exprs, expected_fields, actual_fields):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,29}", new_name):
+            return None
+        expr = re.sub(r'\s+AS\s+(?:"[^"]+"|[A-Za-z_][\w$#]*)\s*$', "", expr_raw.strip(), flags=re.I).strip()
+        if expr == expr_raw.strip():
+            expr = re.sub(r'\s+(?:"[^"]+"|[A-Za-z_][\w$#]*)\s*$', "", expr_raw.strip()).strip()
+        exp_table = str(_mapping_get(exp, "table")).upper()
+        exp_col = str(_mapping_get(exp, "column")).upper()
+        exp_agg = str(_mapping_get(exp, "aggregation")).upper()
+        allowed_als = table_to_aliases.get(exp_table, set())
+        if exp_agg == "COUNT" and exp_col == "*":
+            if not re.fullmatch(r"COUNT\s*\(\s*\*\s*\)", expr, re.I):
+                return None
+        elif exp_agg:
+            agg_m = re.fullmatch(r"(SUM|AVG|COUNT|MIN|MAX)\s*\(\s*(?:([A-Za-z_][\w$#]*)\s*\.\s*)?([A-Za-z_][\w$#]*)\s*\)", expr, re.I)
+            if not agg_m or agg_m.group(1).upper() != exp_agg or agg_m.group(3).upper() != exp_col:
+                return None
+            if agg_m.group(2) and agg_m.group(2).upper() not in allowed_als:
+                return None
+        else:
+            col_m = re.fullmatch(r"(?:([A-Za-z_][\w$#]*)\s*\.\s*)?([A-Za-z_][\w$#]*)", expr, re.I)
+            if not col_m or col_m.group(2).upper() != exp_col:
+                return None
+            if col_m.group(1) and col_m.group(1).upper() not in allowed_als:
+                return None
+    return actual_fields
+
+
 def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     text = str(sql or "").strip()
     if not text:
@@ -84,13 +149,22 @@ def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     no_tail = text[:-1].rstrip() if text.endswith(";") else text
     if ";" in no_tail:
         return None, "Edited SQL must contain only one statement."
+    if not re.search(r"\bFROM\b", clean, re.I):
+        return None, "Edited SQL needs a FROM clause."
+    aliases = {}
+    for table, alias in re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?", clean, re.I):
+        name = table.split(".")[-1].upper()
+        aliases[(alias or name).upper()] = name
+        if name not in set(draft.get("tables", [])):
+            return None, "Edited SQL refers to a table outside the approved plan."
     parsed = parse_sql(text)
     actual = [str(_mapping_get(x, "name")).upper() for x in parsed.get("fields", [])]
     expected = [str(_mapping_get(x, "field")).upper() for x in draft.get("fields", [])]
+    renamed_fields = None
     if not actual or actual != expected:
-        return None, "Edited SQL SELECT fields must match the report plan in name and order (SQL: %s; Plan: %s)." % (", ".join(actual) or "none", ", ".join(expected) or "none")
-    if not re.search(r"\bFROM\b", clean, re.I):
-        return None, "Edited SQL needs a FROM clause."
+        renamed_fields = _check_safe_select_alias_rename(clean, parsed, draft, aliases)
+        if not renamed_fields:
+            return None, "Edited SQL SELECT fields must match the report plan in name and order (SQL: %s; Plan: %s)." % (", ".join(actual) or "none", ", ".join(expected) or "none")
     allowed_parameters = {"lang", "hscd"}
     for item in plan.get("filters", []):
         for key in ("parameter", "parameter_to"):
@@ -100,12 +174,6 @@ def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     referenced_parameters = {x.strip().lower() for x in re.findall(r"\$P\{([^}]+)\}", text)}
     if not referenced_parameters.issubset(allowed_parameters):
         return None, "Edited SQL refers to a parameter that is not declared by the report plan."
-    aliases = {}
-    for table, alias in re.findall(r"\b(?:FROM|JOIN)\s+([A-Za-z0-9_$#\.]+)(?:\s+(?:AS\s+)?([A-Za-z_][\w$#]*))?", clean, re.I):
-        name = table.split(".")[-1].upper()
-        aliases[(alias or name).upper()] = name
-        if name not in set(draft.get("tables", [])):
-            return None, "Edited SQL refers to a table outside the approved plan."
     planned = set(draft.get("tables", []))
     for table in planned:
         has_tenant = any(_mapping_get(x, "table") == table and _mapping_get(x, "column") == "HSCD" for x in records)
@@ -114,9 +182,14 @@ def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
             tenant = r"\b%s\s*\.\s*HSCD\s*=\s*\$P\{hscd\}" % re.escape(alias)
             if not re.search(tenant, text, re.I) and not re.search(r"\bHSCD\s*=\s*\$P\{hscd\}", text, re.I):
                 return None, "Edited SQL must retain the $P{hscd} tenant filter for %s." % table
-    findings = lint(text, plan.get("groups"), draft.get("fields"), []) if lint else []
+    effective_fields = draft.get("fields", [])
+    if renamed_fields:
+        effective_fields = [dict(f, field=new_name) for f, new_name in zip(draft.get("fields", []), renamed_fields)]
+    findings = lint(text, plan.get("groups"), effective_fields, []) if lint else []
     if any(_mapping_get(x, "severity") == "error" for x in findings):
         return None, "Edited SQL has lint errors and was not applied."
+    if renamed_fields:
+        draft["fields"] = effective_fields
     return text, ""
 
 
