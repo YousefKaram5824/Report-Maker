@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="crdflr_j" pageWidth="595" pageHeight="842" whenNoDataType="NoDataSection" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="e4d31eac-df38-4969-a080-d0c22e89678d">
+	<property name="ireport.zoom" value="1.0"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<parameter name="lang" class="java.lang.String">
+		<defaultValueExpression><![CDATA[]]></defaultValueExpression>
+	</parameter>
+	<parameter name="medical_no" class="java.lang.String"/>
+	<parameter name="chagre_item" class="java.lang.String"/>
+	<parameter name="hscd" class="java.lang.String"/>
+	<parameter name="order_number" class="java.lang.String"/>
+	<queryString>
+		<![CDATA[SELECT   "OTORDERS"."ORORDN",
+         "OTORDERS"."ORMEDN",
+         "OTORDERS"."ORACTN",
+         "OTORDERS"."ORNSCD",
+         "OTORDERS"."ORRMCD",
+         "OTORDERS"."ORBDCD",
+         "OTORDERS"."ORDOSE",
+         "OTORDERS"."ORTDOS",
+         "OTORDERS"."ORFQCD",
+         "AMPATBIO"."PBPTNL",
+         "AMPATBIO"."PBPTNA",
+         "PMDRGMST"."DUBRNM",
+         "PMDRGMST"."DUSGN",
+         "PMDRGMST"."DUSGUT",
+         "PYADMROT"."ARARNL",
+         "PYADMROT"."ARARNA",
+         "OTORDERS"."ORCHIT",
+         "OTORDERS"."ORDRTN",
+ "PMDRGMST"."DUBARC",
+(CASE  $P{lang}  WHEN 'L'  THEN   "AMPATBIO"."PBPTNL"
+ELSE    "AMPATBIO"."PBPTNA" END ) NAMEK,
+(CASE  $P{lang}  WHEN 'L'  THEN    "PYADMROT"."ARARNL"
+ELSE    "PYADMROT"."ARARNA" END ) RADMNK,
+sysdate ,
+
+         "OTORDERS"."ORUNIT"
+    FROM "OTOCURNC",
+         "OTORDERS",
+         "AMPATBIO",
+         "PMDRGMST",
+         "PYADMROT"
+   WHERE ( otocurnc.ocordn = otorders.orordn (+)) and
+         ( "OTOCURNC"."OCCHIT" = "OTORDERS"."ORCHIT" ) and
+         ( "OTORDERS"."ORMEDN" = "AMPATBIO"."PBMEDN" ) and
+         ( "OTORDERS"."ORCHIT" = "PMDRGMST"."DUDRCD" ) and
+         ( "PMDRGMST"."DUADRT" = "PYADMROT"."ARARCD" ) and
+         ( "OTOCURNC"."OCHSCD" = "OTORDERS"."ORHSCD" ) and
+         ( "OTORDERS"."ORHSCD" = "PMDRGMST"."DUHSCD" ) and
+         ( ( "OTOCURNC"."OCHSCD" = $P{hscd} ) AND
+         ( "OTOCURNC"."OCORTP" = 'PCY' ) AND
+
+
+         ( "OTORDERS"."ORIOFG" = 'I' ) AND
+         ( "OTOCURNC"."OCFLG2" = 'A' ) AND
+         ( "OTOCURNC"."OCMEDN" like  $P{medical_no} )  AND
+         ( "OTORDERS"."ORCHIT" like  $P{chagre_item}  ) AND
+         ( "OTOCURNC"."OCORDN"  like  $P{order_number}) and
+         ( "OTOCURNC"."OCSTUS" not in ('F','N') ) )
+/* 1054298 - 7I */
+
+/* 666001271 - DR005 - 270061 on 235*/]]>
+	</queryString>
+	<field name="ORORDN" class="java.math.BigDecimal"/>
+	<field name="ORMEDN" class="java.math.BigDecimal"/>
+	<field name="ORACTN" class="java.math.BigDecimal"/>
+	<field name="ORNSCD" class="java.lang.String"/>
+	<field name="ORRMCD" class="java.math.BigDecimal"/>
+	<field name="ORBDCD" class="java.lang.String"/>
+	<field name="ORDOSE" class="java.math.BigDecimal"/>
+	<field name="ORTDOS" class="java.math.BigDecimal"/>
+	<field name="ORFQCD" class="java.lang.String"/>
+	<field name="PBPTNL" class="java.lang.String"/>
+	<field name="PBPTNA" class="java.lang.String"/>
+	<field name="DUBRNM" class="java.lang.String"/>
+	<field name="DUSGN" class="java.math.BigDecimal"/>
+	<field name="DUSGUT" class="java.lang.String"/>
+	<field name="ARARNL" class="java.lang.String"/>
+	<field name="ARARNA" class="java.lang.String"/>
+	<field name="ORCHIT" class="java.lang.String"/>
+	<field name="ORDRTN" class="java.math.BigDecimal"/>
+	<field name="DUBARC" class="java.lang.String"/>
+	<field name="NAMEK" class="java.lang.String"/>
+	<field name="RADMNK" class="java.lang.String"/>
+	<field name="SYSDATE" class="java.sql.Timestamp"/>
+	<field name="ORUNIT" class="java.lang.String"/>
+	<variable name="sum_dosek" class="java.math.BigDecimal" resetType="Group" resetGroup="ORDERK" calculation="Sum">
+		<variableExpression><![CDATA[$F{ORDOSE}.floatValue()]]></variableExpression>
+	</variable>
+	<group name="mednactn">
+		<groupExpression><![CDATA[$F{ORMEDN}.floatValue()+$F{ORACTN}.floatValue()]]></groupExpression>
+		<groupHeader>
+			<band height="1"/>
+		</groupHeader>
+		<groupFooter>
+			<band height="1"/>
+		</groupFooter>
+	</group>
+	<group name="ORDERK" isStartNewPage="true">
+		<groupExpression><![CDATA[$F{ORORDN} + $F{ORCHIT}]]></groupExpression>
+		<groupHeader>
+			<band height="1"/>
+		</groupHeader>
+		<groupFooter>
+			<band height="83">
+				<componentElement>
+					<reportElement x="28" y="10" width="200" height="50" uuid="a1802eb6-6f5d-4403-937d-b1aeea1d3f8b"/>
+					<jr:barbecue xmlns:jr="http://jasperreports.sourceforge.net/jasperreports/components" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports/components http://jasperreports.sourceforge.net/xsd/components.xsd" type="Code128" drawText="false" checksumRequired="false">
+						<jr:codeExpression><![CDATA[$F{DUBARC}]]></jr:codeExpression>
+					</jr:barbecue>
+				</componentElement>
+				<textField>
+					<reportElement x="28" y="63" width="200" height="20" uuid="241d2910-988e-446f-b225-1112973e5316"/>
+					<textElement textAlignment="Center" verticalAlignment="Middle"/>
+					<textFieldExpression><![CDATA[$F{DUBARC}]]></textFieldExpression>
+				</textField>
+			</band>
+		</groupFooter>
+	</group>
+	<title>
+		<band height="20"/>
+	</title>
+	<columnFooter>
+		<band splitType="Stretch"/>
+	</columnFooter>
+	<summary>
+		<band height="1" splitType="Stretch"/>
+	</summary>
+	<noData>
+		<band height="126">
+			<staticText>
+				<reportElement mode="Opaque" x="152" y="103" width="253" height="20" backcolor="#FFCC00" uuid="397db3b6-453f-4cc5-b9af-a93685ffb228">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="13" isBold="false"/>
+				</textElement>
+				<text><![CDATA[No Data Found]]></text>
+			</staticText>
+			<staticText>
+				<reportElement mode="Opaque" x="152" y="103" width="253" height="20" backcolor="#FFCC00" uuid="e6b86d40-74ae-436c-8d16-4cc603ad7e98">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="13" isBold="false"/>
+				</textElement>
+				<text><![CDATA[لاتوجد بيانات]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="176" y="6" width="213" height="20" uuid="6c7a54c5-fe5a-42bb-b111-a7141c268891"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="13"/>
+				</textElement>
+				<text><![CDATA[BARCOD DUBAR]]></text>
+			</staticText>
+			<textField>
+				<reportElement x="282" y="28" width="100" height="20" uuid="448b4ac9-5353-47af-89a2-39fa034f34ee"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<textFieldExpression><![CDATA[$P{medical_no}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="282" y="70" width="100" height="20" uuid="20829902-cd86-4bd6-9237-b46d047d455f"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<textFieldExpression><![CDATA[$P{order_number}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="184" y="28" width="93" height="20" uuid="52a4aae4-0e95-4773-9826-d2c3715c08b9">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Medical No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="184" y="70" width="93" height="20" uuid="c1192e7d-988d-4216-a89b-c3694d88314e">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Order No.]]></text>
+			</staticText>
+			<line>
+				<reportElement x="5" y="98" width="543" height="1" uuid="0d7467ff-6816-4f8a-8ad0-a24aeb5ff2fa"/>
+			</line>
+			<staticText>
+				<reportElement x="184" y="28" width="93" height="20" uuid="a2ad6b09-b14a-4f2f-a5aa-f3348de997f4">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[الرقم الطبى]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="184" y="70" width="93" height="20" uuid="baf00133-b523-44bb-a810-f4b2b2f49d23">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[رقم الامر]]></text>
+			</staticText>
+		</band>
+	</noData>
+</jasperReport>

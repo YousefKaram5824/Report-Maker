@@ -148,8 +148,26 @@ class OracleCatalogCacheTests(unittest.TestCase):
             "/api/catalog/tables",
             "/api/catalog/table-columns",
             "selectSchemaTable",
+            'id="ragPinnedDropzone"',
+            "pinTableForRag",
+            "pinColumnForRag",
+            "ragPinDrop",
         ):
             self.assertIn(marker, html)
+
+    def test_scope_schema_rows_to_pins(self):
+        rows = _sample_rows()
+        scoped, cols = app._scope_schema_rows_to_pins(rows, ["DOCTORS"], [])
+        self.assertEqual({r["TABLE_NAME"] for r in scoped}, {"DOCTORS"})
+        self.assertEqual(cols, [])
+
+        scoped2, cols2 = app._scope_schema_rows_to_pins(rows, [], [{"table": "VISITS", "column": "VISIT_DT"}])
+        self.assertEqual({r["TABLE_NAME"] for r in scoped2}, {"VISITS"})
+        self.assertEqual(cols2, [("VISITS", "VISIT_DT")])
+
+        unscoped, cols3 = app._scope_schema_rows_to_pins(rows, [], [])
+        self.assertEqual(len(unscoped), len(rows))
+        self.assertEqual(cols3, [])
 
     def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
         with tempfile.TemporaryDirectory() as td:

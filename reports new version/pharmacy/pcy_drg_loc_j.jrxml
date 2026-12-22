@@ -1,0 +1,984 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="pcy_drg_loc_j" language="java" pageWidth="595" pageHeight="842" whenNoDataType="NoDataSection" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="e4d31eac-df38-4969-a080-d0c22e89678d" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd">
+<property name="ireport.zoom" value="1.0"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<style name="Zebra" mode="Opaque" backcolor="#FFFFFF">
+<conditionalStyle>
+<conditionExpression><![CDATA[$V{v_count}.intValue() % 2 == 0]]></conditionExpression>
+<style mode="Opaque" backcolor="#F1F5F9"/>
+</conditionalStyle>
+</style>
+<parameter name="lang" class="java.lang.String"><defaultValueExpression><![CDATA[]]></defaultValueExpression>
+	</parameter><parameter name="pharmacy_code" class="java.lang.String"/><parameter name="drug_code" class="java.lang.String"/><parameter name="group_5" class="java.lang.String"/><parameter name="from_date" class="java.util.Date"/><parameter name="to_date" class="java.util.Date"/><parameter name="hscd" class="java.lang.String"/><queryString language="SQL"><![CDATA[WITH STOCK_DATA AS
+(
+    SELECT
+        ITW.*,
+        CASE
+            WHEN REGEXP_LIKE(TRIM(ITW.LOT_EXPIRATION_DATE), '^\d{8}$')
+                THEN TO_DATE(TRIM(ITW.LOT_EXPIRATION_DATE), 'YYYYMMDD')
+            WHEN REGEXP_LIKE(TRIM(ITW.LOT_EXPIRATION_DATE), '^\d{4}-\d{2}-\d{2}$')
+                THEN TO_DATE(TRIM(ITW.LOT_EXPIRATION_DATE), 'YYYY-MM-DD')
+            WHEN REGEXP_LIKE(TRIM(ITW.LOT_EXPIRATION_DATE), '^\d{2}/\d{2}/\d{4}$')
+                THEN TO_DATE(TRIM(ITW.LOT_EXPIRATION_DATE), 'DD/MM/YYYY')
+            WHEN REGEXP_LIKE(TRIM(ITW.LOT_EXPIRATION_DATE), '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}')
+                THEN TO_DATE(REPLACE(SUBSTR(TRIM(ITW.LOT_EXPIRATION_DATE), 1, 19), 'T', ' '), 'YYYY-MM-DD HH24:MI:SS')
+            WHEN REGEXP_LIKE(TRIM(ITW.LOT_EXPIRATION_DATE), '^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}')
+                THEN TO_DATE(SUBSTR(TRIM(ITW.LOT_EXPIRATION_DATE), 1, 19), 'DD/MM/YYYY HH24:MI:SS')
+        END AS EXPIRY_DT,
+        CASE
+            WHEN REGEXP_LIKE(TRIM(ITW.LAST_TRANSACTION_DATE), '^\d{8}$')
+                THEN TO_DATE(TRIM(ITW.LAST_TRANSACTION_DATE), 'YYYYMMDD')
+            WHEN REGEXP_LIKE(TRIM(ITW.LAST_TRANSACTION_DATE), '^\d{4}-\d{2}-\d{2}$')
+                THEN TO_DATE(TRIM(ITW.LAST_TRANSACTION_DATE), 'YYYY-MM-DD')
+            WHEN REGEXP_LIKE(TRIM(ITW.LAST_TRANSACTION_DATE), '^\d{2}/\d{2}/\d{4}$')
+                THEN TO_DATE(TRIM(ITW.LAST_TRANSACTION_DATE), 'DD/MM/YYYY')
+            WHEN REGEXP_LIKE(TRIM(ITW.LAST_TRANSACTION_DATE), '^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}')
+                THEN TO_DATE(REPLACE(SUBSTR(TRIM(ITW.LAST_TRANSACTION_DATE), 1, 19), 'T', ' '), 'YYYY-MM-DD HH24:MI:SS')
+            WHEN REGEXP_LIKE(TRIM(ITW.LAST_TRANSACTION_DATE), '^\d{2}/\d{2}/\d{4} \d{2}:\d{2}:\d{2}')
+                THEN TO_DATE(SUBSTR(TRIM(ITW.LAST_TRANSACTION_DATE), 1, 19), 'DD/MM/YYYY HH24:MI:SS')
+        END AS LAST_TRANSACTION_DT
+    FROM FMIS.INV_TRN_TRANSACTION_WAREHOUSE ITW
+)
+SELECT
+    TRIM(TO_CHAR(WH.WAREHOUSE_CODE)) AS PSPHCD,
+    TRIM(TO_CHAR(IM.ITEM_CODE)) AS PSDRCD,
+    STK.LOT_CONTROL_NUMBER AS PSBTN,
+    CAST(STK.EXPIRY_DT AS TIMESTAMP) AS PSEXDT,
+    STK.WEIGHTED_AVERAGE_COST AS PSCUCT,
+    DRG.DUBRNM,
+    WH.LATIN_NAME AS PHPHNL,
+    STK.ACTUAL_COST AS DCCOST,
+    HSP.HSHSNL,
+    HSP.HSHSNA,
+    WH.ARABIC_NAME AS PHPHNA,
+    DRG.DUDUTP,
+    STK.QUANTITY_ON_HAND AS PSHNQY,
+    DRG.DUIVUT,
+    DSG.DFDFNL,
+    DSG.DFDFNA,
+    UN.LATIN_NAME AS PKPKNL,
+    UN.ARABIC_NAME AS PKPKNA,
+    CHG.CHITNL,
+    CHG.CHITNA,
+    DRG.DUPKQY,
+
+    (
+        SELECT BR.LOGO_CONTENT
+        FROM FMIS.DMS_STP_BRANCH BR
+        WHERE LTRIM(BR.BRANCH_CODE, '0') = LTRIM($P{hscd}, '0')
+        FETCH FIRST 1 ROW ONLY
+    ) AS IMAGE_J,
+    CASE
+        WHEN DRG.DUIVUT = 'D'
+            THEN STK.ACTUAL_COST * (STK.QUANTITY_ON_HAND / NULLIF(DRG.DUPKQY, 0))
+        ELSE STK.ACTUAL_COST * STK.QUANTITY_ON_HAND
+    END AS TOT_COSTK,
+
+    CASE
+        WHEN $P{lang} = 'L' THEN WH.LATIN_NAME
+        ELSE WH.ARABIC_NAME
+    END AS PHPHNLK,
+
+    CASE
+        WHEN $P{lang} = 'L' THEN HSP.HSHSNL
+        ELSE HSP.HSHSNA
+    END AS HSHSNLK,
+
+    CASE
+        WHEN $P{lang} = 'L' THEN UN.LATIN_NAME
+        ELSE UN.ARABIC_NAME
+    END AS PKPKNLK,
+
+    CASE
+        WHEN $P{lang} = 'L' THEN CHG.CHITNL
+        ELSE CHG.CHITNA
+    END AS CHITNLK
+
+FROM STOCK_DATA STK
+
+INNER JOIN FMIS.INV_STP_WAREHOUSE WH
+        ON WH.BRANCH_ID = STK.BRANCH_ID
+       AND WH.WAREHOUSE_ID = STK.WAREHOUSE_ID
+
+INNER JOIN FMIS.INV_STP_ITEM_MASTER IM
+        ON IM.BRANCH_ID = STK.BRANCH_ID
+       AND IM.ITEM_ID = STK.ITEM_ID
+
+INNER JOIN PMDRGMST DRG
+        ON LTRIM(TRIM(TO_CHAR(DRG.DUHSCD)), '0')
+         = LTRIM(TRIM(TO_CHAR(STK.BRANCH_ID)), '0')
+       AND TRIM(TO_CHAR(DRG.PMDRGMST_ID))
+         = TRIM(TO_CHAR(IM.ITEM_ID))
+
+LEFT JOIN AMCHARGE CHG
+        ON DRG.DUDRCD = CHG.CHCHIT
+       AND DRG.DUHSCD = CHG.CHHSCD
+
+LEFT JOIN TYHSPTAL HSP
+        ON LTRIM(HSP.HSHSCD, '0') = LTRIM(TO_CHAR(STK.BRANCH_ID), '0')
+
+LEFT JOIN FMIS.INV_STP_UNITS UN
+        ON UN.UNIT_ID = STK.MAIN_ITEM_UNIT_ID
+
+LEFT JOIN PYDSGFRM DSG
+        ON DRG.DUMNPK = DSG.DFDFCD
+
+WHERE STK.QUANTITY_ON_HAND > 0
+  AND LTRIM(TO_CHAR(STK.BRANCH_ID), '0') = LTRIM($P{hscd}, '0')
+  AND STK.LAST_TRANSACTION_DT >= TRUNC($P{from_date})
+  AND STK.LAST_TRANSACTION_DT < TRUNC($P{to_date}) + 1
+  AND NVL(TRIM(TO_CHAR(WH.WAREHOUSE_CODE)), '#')
+      LIKE NVL(NULLIF(TRIM($P{pharmacy_code}), ''), '%')
+  AND NVL(TRIM(TO_CHAR(IM.ITEM_CODE)), '#')
+      LIKE NVL(NULLIF(TRIM($P{drug_code}), ''), '%')
+  AND NVL(TRIM(DRG.DUDUTP), '#')
+      LIKE NVL(NULLIF(TRIM($P{group_5}), ''), '%')
+
+ORDER BY
+    WH.WAREHOUSE_CODE,
+    IM.ITEM_CODE]]></queryString>
+<field name="PSPHCD" class="java.lang.String"/>
+	<field name="PSDRCD" class="java.lang.String"/>
+	<field name="PSBTN" class="java.lang.String"/>
+	<field name="PSEXDT" class="java.sql.Timestamp"/>
+	<field name="PSCUCT" class="java.math.BigDecimal"/>
+	<field name="DUBRNM" class="java.lang.String"/>
+	<field name="PHPHNL" class="java.lang.String"/>
+	<field name="DCCOST" class="java.math.BigDecimal"/>
+	<field name="HSHSNL" class="java.lang.String"/>
+	<field name="HSHSNA" class="java.lang.String"/>
+	<field name="PHPHNA" class="java.lang.String"/>
+	<field name="DUDUTP" class="java.lang.String"/>
+	<field name="PSHNQY" class="java.math.BigDecimal"/>
+	<field name="DUIVUT" class="java.lang.String"/>
+	<field name="DFDFNL" class="java.lang.String"/>
+	<field name="DFDFNA" class="java.lang.String"/>
+	<field name="PKPKNL" class="java.lang.String"/>
+	<field name="PKPKNA" class="java.lang.String"/>
+	<field name="CHITNL" class="java.lang.String"/>
+	<field name="CHITNA" class="java.lang.String"/>
+	<field name="DUPKQY" class="java.math.BigDecimal"/>
+	<field name="IMAGE_J" class="java.sql.Blob"/>
+	<field name="TOT_COSTK" class="java.math.BigDecimal"/>
+	<field name="PHPHNLK" class="java.lang.String"/>
+	<field name="HSHSNLK" class="java.lang.String"/>
+	<field name="PKPKNLK" class="java.lang.String"/>
+	<field name="CHITNLK" class="java.lang.String"/>
+	<variable name="tot_qty_lot" resetType="Group" calculation="Sum" resetGroup="drug" class="java.math.BigDecimal"><variableExpression><![CDATA[$F{PSHNQY}.floatValue()]]></variableExpression></variable><variable name="v_count" class="java.lang.Integer" resetType="Group" resetGroup="drug" calculation="Count">
+<variableExpression><![CDATA[$F{PSBTN}]]></variableExpression>
+</variable>
+<variable name="c_drg" class="java.math.BigDecimal" resetType="Group" resetGroup="drug" calculation="Sum">
+<variableExpression><![CDATA[$F{TOT_COSTK}]]></variableExpression>
+</variable>
+<variable name="c_phc" class="java.math.BigDecimal" resetType="Group" resetGroup="pharmacy" calculation="Sum">
+<variableExpression><![CDATA[$F{TOT_COSTK}]]></variableExpression>
+</variable>
+<variable name="q_phc" class="java.math.BigDecimal" resetType="Group" resetGroup="pharmacy" calculation="Sum">
+<variableExpression><![CDATA[$F{PSHNQY}]]></variableExpression>
+</variable>
+<variable name="d_in_p" class="java.lang.Long" resetType="Group" resetGroup="pharmacy" calculation="DistinctCount">
+<variableExpression><![CDATA[$F{PSDRCD}]]></variableExpression>
+</variable>
+<variable name="q_all" class="java.math.BigDecimal" calculation="Sum">
+<variableExpression><![CDATA[$F{PSHNQY}]]></variableExpression>
+</variable>
+<variable name="c_all" class="java.math.BigDecimal" calculation="Sum">
+<variableExpression><![CDATA[$F{TOT_COSTK}]]></variableExpression>
+</variable>
+<variable name="n_phc" class="java.lang.Long" calculation="DistinctCount">
+<variableExpression><![CDATA[$F{PSPHCD}]]></variableExpression>
+</variable>
+<variable name="n_drg" class="java.lang.Long" calculation="DistinctCount">
+<variableExpression><![CDATA[$F{PSPHCD} + "|" + $F{PSDRCD}]]></variableExpression>
+</variable>
+<group name="pharmacy" isReprintHeaderOnEachPage="true" minHeightToStartNewPage="60">
+<groupExpression><![CDATA[$F{PSPHCD}]]></groupExpression>
+<groupHeader>
+<band height="28" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="555" height="22" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="5db8e68e-a2ef-4ef7-8be0-004b68b29c12"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="405" height="22" forecolor="#FFFFFF" uuid="8c768c48-05ac-4362-9a13-8690fad43fe2"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Pharmacy: " + "[" + $F{PSPHCD} + "] " + ($F{PHPHNLK} != null ? $F{PHPHNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Group" evaluationGroup="pharmacy">
+<reportElement x="405" y="0" width="150" height="22" forecolor="#FFFFFF" uuid="8623f47f-a818-4a17-9f87-9cd18c608749"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{d_in_p} + " drugs"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="555" height="22" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="4cdc8412-94bb-4960-b477-5efb47b2f679"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="405" height="22" forecolor="#FFFFFF" uuid="f5fde986-860a-459f-a467-9aa19ec520c1"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الصيدلية: " + "[" + $F{PSPHCD} + "] " + ($F{PHPHNLK} != null ? $F{PHPHNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Group" evaluationGroup="pharmacy">
+<reportElement x="405" y="0" width="150" height="22" forecolor="#FFFFFF" uuid="e8331caa-5c70-4e17-b855-83e0f07ec200"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{d_in_p} + " دواء"]]></textFieldExpression>
+</textField>
+</band>
+</groupHeader>
+<groupFooter>
+<band height="32" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="178" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="110aac0f-0cb8-4f75-8197-f2d485a4b4a0"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="8" rightPadding="8"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Pharmacy Total:"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="72c1138a-d8c2-443a-9c0d-eb45859f348c"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_phc}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="e7ecf88f-8915-4bbd-a2d5-6378e52f1ae7"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="3a63bb97-1ef3-4753-a080-743665fdf63e"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="96966f9d-9672-45dd-962a-fd9d45953b6c"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_phc}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="178" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="8fbb434e-9497-41b9-b4a9-3835a5df59e4"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="8" rightPadding="8"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["إجمالي الصيدلية:"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="51568e12-a8a3-4e7e-b6f0-e06fd92fd26e"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_phc}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="552aed94-9527-47ae-ae6a-da75678e22f6"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="152588e7-d656-4a56-8d3d-77834d3596ba"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="1c6b7d0c-db77-48f3-a208-dffb2ac339fb"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_phc}]]></textFieldExpression>
+</textField>
+</band>
+</groupFooter>
+</group>
+<group name="drug" isReprintHeaderOnEachPage="true" minHeightToStartNewPage="70">
+<groupExpression><![CDATA[$F{PSDRCD}]]></groupExpression>
+<groupHeader>
+<band height="26" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="538" height="20" mode="Opaque" backcolor="#CFE8EB" forecolor="#111827" uuid="aff77c9a-de45-4cc6-b70a-86322042570d"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="388" height="20" forecolor="#111827" uuid="01e7e6bb-1871-4e04-88c0-023c38511f1b"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Drug: " + "[" + $F{PSDRCD} + "] " + ($F{CHITNLK} != null ? $F{CHITNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Group" evaluationGroup="drug">
+<reportElement x="405" y="0" width="150" height="20" forecolor="#0F6E7A" uuid="061f05ef-bcd7-45cf-b51e-853b44d60f32"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{v_count} + " batches"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="538" height="20" mode="Opaque" backcolor="#CFE8EB" forecolor="#111827" uuid="fe934caa-8d21-46ca-8c92-55f920747d19"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="388" height="20" forecolor="#111827" uuid="ff4e1db1-beb8-4d07-92a0-7c45a1252908"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الدواء: " + "[" + $F{PSDRCD} + "] " + ($F{CHITNLK} != null ? $F{CHITNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Group" evaluationGroup="drug">
+<reportElement x="405" y="0" width="150" height="20" forecolor="#0F6E7A" uuid="91de3e01-926e-452a-85bc-fc2330128548"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{v_count} + " لوط"]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="14" y="0" width="3" height="26" backcolor="#0F6E7A" forecolor="#0F6E7A" uuid="980f1b7c-5b3d-4d61-aa14-aeebe224525b"/>
+<graphicElement><pen lineWidth="0.0"/></graphicElement>
+</rectangle>
+</band>
+<band height="26" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="2" width="100" height="22" forecolor="#6B7280" uuid="7a44100c-5a86-4798-9957-ca9ec42a71e2"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Batch No."]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="2" width="100" height="22" forecolor="#6B7280" uuid="6ae18dbc-abbc-4cc3-90a4-ca7950760c52"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["رقم اللوط"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="117" y="2" width="78" height="22" forecolor="#6B7280" uuid="f8e32a06-dee6-4b02-88fe-e4a1b0fa1702"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Expiry Dt."]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="117" y="2" width="78" height="22" forecolor="#6B7280" uuid="12b16944-e17b-4e50-b341-0cdb3b0355db"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["انتهاء الصلاحية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="195" y="2" width="70" height="22" forecolor="#6B7280" uuid="3291e248-ef35-47b9-8485-95d815b02cb4"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Quantity"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="195" y="2" width="70" height="22" forecolor="#6B7280" uuid="b46014f3-cc07-44f1-a2b7-a81ec6839c8e"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الكمية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="2" width="110" height="22" forecolor="#6B7280" uuid="1e75ed65-edc3-4bd2-9ca3-b4eb1ddd3519"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Unit"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="2" width="110" height="22" forecolor="#6B7280" uuid="d99cc7c5-a8db-4335-8a28-ea2f3ccc806e"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الوحدة"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="2" width="90" height="22" forecolor="#6B7280" uuid="f4c027c1-7505-43ea-8585-b84e9c773271"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Cost"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="2" width="90" height="22" forecolor="#6B7280" uuid="d9ea2cd5-9a2c-4f95-a322-5ed84a34fba6"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["التكلفة"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="465" y="2" width="90" height="22" forecolor="#6B7280" uuid="8e2370eb-b581-40fe-b97e-a0e2cce38037"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Total Cost"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="465" y="2" width="90" height="22" forecolor="#6B7280" uuid="d3991e09-dc27-4903-9206-d3c2179d3791"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.8" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["التكلفة الكلية"]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="14" y="0" width="3" height="26" backcolor="#0F6E7A" forecolor="#0F6E7A" uuid="104f2e6e-9ced-42f9-af58-bcc946d9c1b6"/>
+<graphicElement><pen lineWidth="0.0"/></graphicElement>
+</rectangle>
+</band>
+</groupHeader>
+<groupFooter>
+<band height="26" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="178" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="6a0ff6d4-1569-4e9d-844c-2c558bf69d94"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="8" rightPadding="8"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Total Qty for Batches:"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="a7a17d67-a8de-480d-9a52-a389092d93e6"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{tot_qty_lot}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="f9f95d6b-fff8-4c1e-a448-e42969755170"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="2883eb7a-997a-4d7d-8c67-14c7904f038f"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="670f1934-a3b8-457a-b0d4-055fe089bf42"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_drg}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="178" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="c4e8280d-ab94-483d-987a-edd4bb610e9c"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="8" rightPadding="8"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["إجمالي كمية اللوطات:"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="0b2fa2e2-7269-405d-b406-1a967557e823"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{tot_qty_lot}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="554dfb79-8383-4c57-ba75-29d929ecc2bb"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="c2855b91-0edd-4b4a-8bb0-1dbda06a7468"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="18" mode="Opaque" backcolor="#E5E7EB" forecolor="#111827" uuid="8fbb5f99-fed8-4b89-9578-3992463e9c52"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_drg}]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="14" y="0" width="3" height="26" backcolor="#0F6E7A" forecolor="#0F6E7A" uuid="f7603372-3f63-4fc7-8f7f-b45f07ee7b26"/>
+<graphicElement><pen lineWidth="0.0"/></graphicElement>
+</rectangle>
+</band>
+</groupFooter>
+</group>
+<title>
+<band height="306" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="455" height="28" forecolor="#0F6E7A" uuid="f7bee314-8358-49ed-8613-fd2a6205f2f2"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="19" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Pharmacy Inventory Sheet"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="0" width="455" height="28" forecolor="#0F6E7A" uuid="2450372e-0d36-4b57-a42c-d85eafce9900"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="19" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["تقرير مخازن الصيدلية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="34" width="455" height="12" forecolor="#6B7280" uuid="4e226b91-877c-41fe-8f45-b4a033e2b651"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Printed at: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="34" width="455" height="12" forecolor="#6B7280" uuid="4c388006-96e3-4834-ab84-8d08937ead23"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["وقت وتاريخ الطباعة: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+</textField>
+<image scaleImage="FillFrame" onErrorType="Blank">
+<reportElement x="465" y="0" width="90" height="80" uuid="6c8886b2-632b-4f85-9661-eb1dcc07571b">
+<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+</reportElement>
+<imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\QRLOGO.PNG"]]></imageExpression>
+</image>
+<image scaleImage="FillFrame" onErrorType="Blank">
+<reportElement x="465" y="0" width="90" height="80" uuid="26e15fa0-0fdd-4469-a2f1-dd016cd07bc4">
+<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+</reportElement>
+<imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\QRLOGO.PNG"]]></imageExpression>
+</image>
+<textField isBlankWhenNull="true">
+<reportElement x="465" y="82" width="90" height="16" forecolor="#111827" uuid="e8a56e6b-3258-4ca0-8443-60c5923c666f"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"/>
+<textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="9" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style size='" + ((($F{HSHSNL} != null ? $F{HSHSNL} : "")).length() > 21 ? "7" : ((($F{HSHSNL} != null ? $F{HSHSNL} : "")).length() > 17 ? "8" : "9")) + "' fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' isBold='true'>" + (($F{HSHSNL} != null ? $F{HSHSNL} : "")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "</style>"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="465" y="82" width="90" height="16" forecolor="#111827" uuid="403884b0-9152-4fbb-a918-4f57c0b05437"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"/>
+<textElement textAlignment="Center" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="9" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style size='" + (((($F{HSHSNA} != null && !$F{HSHSNA}.trim().isEmpty()) ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : ""))).length() > 21 ? "7" : (((($F{HSHSNA} != null && !$F{HSHSNA}.trim().isEmpty()) ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : ""))).length() > 17 ? "8" : "9")) + "' fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' isBold='true'>" + ((($F{HSHSNA} != null && !$F{HSHSNA}.trim().isEmpty()) ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : ""))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "</style>"]]></textFieldExpression>
+</textField>
+<line>
+<reportElement x="0" y="101" width="555" height="1" forecolor="#0F6E7A" uuid="18ef2b30-592a-40ee-8e6e-1fc3c91e2ce1"/>
+<graphicElement><pen lineWidth="2.5" lineColor="#0F6E7A"/></graphicElement>
+</line>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="108" width="400" height="16" forecolor="#0F6E7A" uuid="7b7f1a3d-f07c-4b50-9167-7362f741f070"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Summary"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="108" width="400" height="16" forecolor="#0F6E7A" uuid="f6c6128c-a92d-49dc-803f-1fec1dea1517"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الملخص"]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="0" y="128" width="555" height="56" backcolor="#E5E7EB" forecolor="#E5E7EB" uuid="003b7b51-fa98-4b4f-9a46-47caed294fbb"/>
+<graphicElement><pen lineWidth="0.5" lineColor="#E5E7EB"/></graphicElement>
+</rectangle>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="134" width="535" height="14" forecolor="#111827" uuid="47ba011e-e4e8-46fc-96eb-d724baad6459"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>From:</style> " + (($P{from_date} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date}) : "All")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>To:</style> " + (($P{to_date} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date}) : "All")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Hospital:</style> " + ((($P{hscd} != null && !$P{hscd}.trim().isEmpty() && !"%".equals($P{hscd}.trim())) ? (($P{hscd}.contains("%") || $P{hscd}.contains("_")) ? $P{hscd}.trim() : ($F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd}.trim())) : "All")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="134" width="535" height="14" forecolor="#111827" uuid="42d48b0b-7687-4a53-a1de-f8459e780f45"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>من تاريخ:</style> " + (($P{from_date} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date}) : "الكل")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>إلى تاريخ:</style> " + (($P{to_date} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date}) : "الكل")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>المستشفى:</style> " + ((($P{hscd} != null && !$P{hscd}.trim().isEmpty() && !"%".equals($P{hscd}.trim())) ? (($P{hscd}.contains("%") || $P{hscd}.contains("_")) ? $P{hscd}.trim() : (($F{HSHSNA} != null && !$F{HSHSNA}.trim().isEmpty()) ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd}.trim()))) : "الكل")).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="150" width="535" height="14" forecolor="#111827" uuid="241aa679-b83f-4c3d-80d2-c5c7a81f9cbb"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Pharmacy:</style> " + ((($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").isEmpty() ? "All" : ((($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").contains("%") || ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").contains("_")) ? ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "") : ($F{PHPHNL} != null ? $F{PHPHNL} : ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : ""))))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Drug:</style> " + ((($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").isEmpty() ? "All" : ((($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").contains("%") || ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").contains("_")) ? ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "") : ($F{CHITNL} != null ? $F{CHITNL} : ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : ""))))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Type:</style> " + ((($P{group_5} != null && !$P{group_5}.trim().isEmpty() && !"%".equals($P{group_5}.trim()) ? $P{group_5}.trim() : "").isEmpty() ? "All" : ($P{group_5} != null && !$P{group_5}.trim().isEmpty() && !"%".equals($P{group_5}.trim()) ? $P{group_5}.trim() : ""))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="150" width="535" height="14" forecolor="#111827" uuid="fed474ef-e08f-48e8-b33b-621ed1c25f68"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الصيدلية:</style> " + ((($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").isEmpty() ? "الكل" : ((($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").contains("%") || ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "").contains("_")) ? ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "") : (($F{PHPHNA} != null && !$F{PHPHNA}.trim().isEmpty()) ? $F{PHPHNA} : ($F{PHPHNL} != null ? $F{PHPHNL} : ($P{pharmacy_code} != null && !$P{pharmacy_code}.trim().isEmpty() && !"%".equals($P{pharmacy_code}.trim()) ? $P{pharmacy_code}.trim() : "")))))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الدواء:</style> " + ((($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").isEmpty() ? "الكل" : ((($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").contains("%") || ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "").contains("_")) ? ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "") : (($F{CHITNA} != null && !$F{CHITNA}.trim().isEmpty()) ? $F{CHITNA} : ($F{CHITNL} != null ? $F{CHITNL} : ($P{drug_code} != null && !$P{drug_code}.trim().isEmpty() && !"%".equals($P{drug_code}.trim()) ? $P{drug_code}.trim() : "")))))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;") + "\u2003\u2003\u2002" + "<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>النوع:</style> " + ((($P{group_5} != null && !$P{group_5}.trim().isEmpty() && !"%".equals($P{group_5}.trim()) ? $P{group_5}.trim() : "").isEmpty() ? "الكل" : ($P{group_5} != null && !$P{group_5}.trim().isEmpty() && !"%".equals($P{group_5}.trim()) ? $P{group_5}.trim() : ""))).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="166" width="535" height="14" forecolor="#111827" uuid="adadfd85-4ff3-44b7-b3d3-c0d735874fdd"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Sorted by:</style> " + ("Pharmacy > Drug > Batch").replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="166" width="535" height="14" forecolor="#111827" uuid="9ab02ec1-5637-473a-8c28-7cabc00b19c2"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle" markup="styled"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الترتيب:</style> " + ("الصيدلية > الدواء > اللوط").replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="0" y="200" width="180" height="40" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="186b0afe-9b01-4bfa-9f76-77eb62e435b8"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<rectangle>
+<reportElement mode="Opaque" x="188" y="200" width="180" height="40" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="bb49780d-f17e-4bdf-968c-53f2e237f506"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<rectangle>
+<reportElement mode="Opaque" x="376" y="200" width="179" height="40" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="781c500a-65ed-4b72-8535-fee29c837f90"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="10" y="206" width="160" height="20" forecolor="#0F6E7A" uuid="e6855ac6-55ad-4701-9475-bb9ed9386bb2"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{n_phc}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="226" width="160" height="12" forecolor="#6B7280" uuid="93e91a0e-4baa-4a60-91fd-d6174616d502"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Pharmacies"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="10" y="206" width="160" height="20" forecolor="#0F6E7A" uuid="54f36b77-41d3-4f5f-9882-af280c036a5d"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{n_phc}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="226" width="160" height="12" forecolor="#6B7280" uuid="28011950-de90-43ae-a7a1-b33dfc46c49e"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الصيدليات"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="198" y="206" width="160" height="20" forecolor="#0F6E7A" uuid="89e30f0e-cee2-4b58-a260-45c813ace031"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{n_drg}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="198" y="226" width="160" height="12" forecolor="#6B7280" uuid="fad6e243-854c-4e3e-a2a8-b24a7f58bcef"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Drugs"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="198" y="206" width="160" height="20" forecolor="#0F6E7A" uuid="f1f10f30-fb51-4a3b-b975-362f545493c2"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{n_drg}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="198" y="226" width="160" height="12" forecolor="#6B7280" uuid="b33886f3-fd8c-404a-a637-aaa0424341cd"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الأدوية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="386" y="206" width="159" height="20" forecolor="#0F6E7A" uuid="ecd90f8d-229c-4bb9-9406-73535bd80ceb"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="386" y="226" width="159" height="12" forecolor="#6B7280" uuid="68220488-4d17-4bd3-b52b-c6deccbee314"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Batches"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0" evaluationTime="Report">
+<reportElement x="386" y="206" width="159" height="20" forecolor="#0F6E7A" uuid="130b0bb3-4024-485b-ba07-f46ebd37b7f7"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="386" y="226" width="159" height="12" forecolor="#6B7280" uuid="e018ead0-2fba-49b2-8cb7-a4c3e49a21ab"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["اللوطات"]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="0" y="248" width="274" height="40" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="e3333cbc-717a-4252-a915-521890df2899"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<rectangle>
+<reportElement mode="Opaque" x="282" y="248" width="273" height="40" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="0d6fae1b-941e-4971-a112-2747d9014c78"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<textField isBlankWhenNull="true" pattern="#,##0.00" evaluationTime="Report">
+<reportElement x="10" y="254" width="254" height="20" forecolor="#0F6E7A" uuid="d8a4f508-6f71-4582-8542-b5c3666919d2"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="274" width="254" height="12" forecolor="#6B7280" uuid="2715847f-d967-4329-9191-2616952bc638"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Total Qty"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00" evaluationTime="Report">
+<reportElement x="10" y="254" width="254" height="20" forecolor="#0F6E7A" uuid="2778204d-84f6-4a96-8ac9-2fb9a000e728"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="10" y="274" width="254" height="12" forecolor="#6B7280" uuid="159baf65-5809-44bf-ab38-7bb67950b5ed"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["إجمالي الكمية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00" evaluationTime="Report">
+<reportElement x="292" y="254" width="253" height="20" forecolor="#0F6E7A" uuid="b7b03e64-e59b-4115-acc3-60c96d9cd916"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="292" y="274" width="253" height="12" forecolor="#6B7280" uuid="e885da7c-2069-4b66-9960-11f649218d9e"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Total Cost"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00" evaluationTime="Report">
+<reportElement x="292" y="254" width="253" height="20" forecolor="#0F6E7A" uuid="e7ab46f2-afed-426d-b2bf-e22c41ce391f"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="17" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="292" y="274" width="253" height="12" forecolor="#6B7280" uuid="0d95d63f-409c-403f-9d93-1192954c2f79"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["إجمالي التكلفة"]]></textFieldExpression>
+</textField>
+</band>
+</title>
+<pageHeader>
+<band height="28" splitType="Prevent">
+<printWhenExpression><![CDATA[$V{PAGE_NUMBER}.intValue() > 1]]></printWhenExpression>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="2" width="348" height="18" forecolor="#0F6E7A" uuid="f354e9d9-60e4-4942-bbe4-bfc8c30ef393"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="11" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Pharmacy Inventory Sheet"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="2" width="348" height="18" forecolor="#0F6E7A" uuid="535bf5ec-80e1-4e89-9bcc-f15fdb7d68b9"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="11" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["تقرير مخازن الصيدلية"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="358" y="2" width="197" height="18" forecolor="#6B7280" uuid="d40d0d4c-169c-416e-b829-968882d8a3b5"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{HSHSNL} != null ? $F{HSHSNL} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="358" y="2" width="197" height="18" forecolor="#6B7280" uuid="3a7c5569-8545-495a-85d1-fa9bb936c76b"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[(($F{HSHSNA} != null && !$F{HSHSNA}.trim().isEmpty()) ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : ""))]]></textFieldExpression>
+</textField>
+<line>
+<reportElement x="0" y="22" width="555" height="1" forecolor="#CBD5E1" uuid="c3753880-6116-438c-b1af-6854809c2730"/>
+<graphicElement><pen lineWidth="0.8" lineColor="#CBD5E1"/></graphicElement>
+</line>
+</band>
+</pageHeader>
+<detail>
+<band height="19" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="100" height="19" style="Zebra" forecolor="#111827" uuid="f47f4925-2e80-41eb-bca4-1af76af1e58d"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PSBTN} != null ? $F{PSBTN} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="17" y="0" width="100" height="19" style="Zebra" forecolor="#111827" uuid="8c5f85e0-8488-4668-b1ce-e8c30764bda3"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PSBTN} != null ? $F{PSBTN} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="117" y="0" width="78" height="19" style="Zebra" forecolor="#111827" uuid="698e8ed3-27ae-4d34-9126-5c208dad6a8e"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="2" rightPadding="2"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PSEXDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{PSEXDT}) : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="117" y="0" width="78" height="19" style="Zebra" forecolor="#111827" uuid="8c284020-1f31-4d99-a33e-4865b6961930"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="2" rightPadding="2"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PSEXDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{PSEXDT}) : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="19" style="Zebra" forecolor="#111827" uuid="e72779db-f107-44b1-9e99-0ca0f4938ac0"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{PSHNQY}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="0" width="70" height="19" style="Zebra" forecolor="#111827" uuid="78790880-7c94-48a9-a54a-a9a7b7e9c792"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="4" rightPadding="4"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{PSHNQY}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="19" style="Zebra" forecolor="#111827" uuid="50f9c598-b76f-487c-be0a-4c1ffec6550a"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PKPKNLK} != null ? $F{PKPKNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="0" width="110" height="19" style="Zebra" forecolor="#111827" uuid="2c424fe7-775e-44c7-b072-c18c8544abe9"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[($F{PKPKNLK} != null ? $F{PKPKNLK} : "")]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="375" y="0" width="90" height="19" style="Zebra" forecolor="#111827" uuid="5f22b26a-2ddb-463f-b324-265d3f2ebe94"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{DCCOST}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="375" y="0" width="90" height="19" style="Zebra" forecolor="#111827" uuid="f43c4435-f513-4853-9624-2fb896f07bd2"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{DCCOST}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="19" style="Zebra" forecolor="#111827" uuid="2b6929f8-15e6-416a-a30f-be58e088082f"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{TOT_COSTK}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="0" width="90" height="19" style="Zebra" forecolor="#111827" uuid="737136e4-f123-42e2-bd31-01f794f39f81"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="6" rightPadding="6"><bottomPen lineWidth="0.5" lineColor="#CBD5E1"/></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8.5" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$F{TOT_COSTK}]]></textFieldExpression>
+</textField>
+<rectangle>
+<reportElement mode="Opaque" x="14" y="0" width="3" height="19" backcolor="#0F6E7A" forecolor="#0F6E7A" uuid="bf5f44b9-a09d-4ec1-8a5c-294f949834be"/>
+<graphicElement><pen lineWidth="0.0"/></graphicElement>
+</rectangle>
+</band>
+</detail>
+<pageFooter>
+<band height="22" splitType="Prevent">
+<line>
+<reportElement x="0" y="2" width="555" height="1" forecolor="#CBD5E1" uuid="64aabf9e-eddd-45cf-8051-64e522d8ce1c"/>
+<graphicElement><pen lineWidth="0.6" lineColor="#CBD5E1"/></graphicElement>
+</line>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="6" width="200" height="14" forecolor="#6B7280" uuid="705df838-a701-4bf1-85f2-c5a595b98099"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isItalic="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["DMS - HMIS"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="6" width="200" height="14" forecolor="#6B7280" uuid="1a256787-62c2-4de0-b7e7-9ea7f113e152"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" isItalic="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["DMS - HMIS"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="440" y="6" width="85" height="14" forecolor="#6B7280" uuid="81a924b1-8ede-4d21-9b50-449e31cf3a06"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of "]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Report">
+<reportElement x="525" y="6" width="30" height="14" forecolor="#6B7280" uuid="cc355b1c-f984-45db-bb6a-73ea820ae0af"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="440" y="6" width="85" height="14" forecolor="#6B7280" uuid="b1093b54-36d5-4f13-b9e6-c581cee677df"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["صفحة " + $V{PAGE_NUMBER} + " من "]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" evaluationTime="Report">
+<reportElement x="525" y="6" width="30" height="14" forecolor="#6B7280" uuid="fc068148-3981-45ed-bed5-01529feab31e"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="8" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{PAGE_NUMBER}]]></textFieldExpression>
+</textField>
+</band>
+</pageFooter>
+<summary>
+<band height="36" splitType="Prevent">
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="10" width="195" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="d0458895-0e61-47d8-a556-3234b93d01e3"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="12" rightPadding="12"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="11.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["Grand Total"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="10" width="70" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="0b1444e8-6bc9-489b-b8b9-3388a8bf1373"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="10" width="110" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="7ecdbd55-bcd0-4feb-9bb9-242823c8e03c"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="10" width="90" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="27575664-46f2-4aa0-9031-1f17049eeb0c"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="10" width="90" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="4821f247-0fc4-4ad2-8e11-e93e8501d07a"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="10" width="195" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="1f256e33-66d2-4e48-a85a-f61b77c16e8c"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="12" rightPadding="12"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="11.5" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["الإجمالي العام"]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="195" y="10" width="70" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="90746617-030f-4a3a-8883-108666a96612"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{q_all}]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="265" y="10" width="110" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="06447693-bb38-4766-b3bc-7f1dff5c5e51"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="375" y="10" width="90" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="a9752805-000c-4dcd-991c-b9a692dac548"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[""]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true" pattern="#,##0.00">
+<reportElement x="465" y="10" width="90" height="26" mode="Opaque" backcolor="#0F6E7A" forecolor="#FFFFFF" uuid="93f7623e-a396-471e-8e3f-3f174815a855"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="0" rightPadding="0"></box>
+<textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="10" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA[$V{c_all}]]></textFieldExpression>
+</textField>
+</band>
+</summary>
+<noData>
+<band height="44" splitType="Prevent">
+<rectangle>
+<reportElement mode="Opaque" x="0" y="8" width="555" height="28" backcolor="#FFFFFF" forecolor="#CBD5E1" uuid="811d1410-b604-4313-aa2b-c220ab372837"/>
+<graphicElement><pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/></graphicElement>
+</rectangle>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="8" width="555" height="28" forecolor="#6B7280" uuid="21ca3b89-0e0d-4828-bdaf-04e8e394f384"><printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Left" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9" isItalic="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["No data found matching your search criteria."]]></textFieldExpression>
+</textField>
+<textField isBlankWhenNull="true">
+<reportElement x="0" y="8" width="555" height="28" forecolor="#6B7280" uuid="55554af3-7b9e-4d95-a0f3-b8563ce9c1d9"><printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression></reportElement>
+<box leftPadding="10" rightPadding="10"></box>
+<textElement textAlignment="Right" verticalAlignment="Middle"><font fontName="DejaVu Sans" size="9" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/></textElement>
+<textFieldExpression><![CDATA["عفواً، لا توجد بيانات مطابقة لشروط البحث."]]></textFieldExpression>
+</textField>
+</band>
+</noData>
+</jasperReport>

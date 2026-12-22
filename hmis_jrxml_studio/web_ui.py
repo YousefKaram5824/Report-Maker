@@ -317,6 +317,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .schema-col-badge { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; color: var(--teal-dark); background: var(--zebra); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; }
     .schema-pager { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--line); background: #FAFCFD; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
     .schema-pager button { padding: 3px 8px; font-size: 11px; }
+    .rag-pin-zone { margin-top: 6px; padding: 7px 9px; border: 1.5px dashed var(--teal-light); border-radius: 8px; background: #FAFCFD; font-size: 11px; transition: background .12s, border-color .12s; }
+    .rag-pin-zone.drag-over { background: var(--tint); border-color: var(--teal); }
+    .rag-pin-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+    .rag-pin-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--tint); color: var(--teal-dark); border: 1px solid var(--teal-light); border-radius: 999px; padding: 2px 8px; font-size: 10.5px; font-weight: 600; }
+    .rag-pin-chip button { border: 0; background: transparent; color: var(--teal-dark); padding: 0 2px; font-size: 12px; line-height: 1; cursor: pointer; }
+    .schema-pin-btn { padding: 2px 6px; font-size: 10.5px; flex: 0 0 auto; }
     @media (max-width: 860px) {
       .schema-explorer-grid { grid-template-columns: 1fr; }
       .schema-pane { min-height: 260px; max-height: 46vh; }
@@ -482,7 +488,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         <div class="field" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px;">
           <label for="ragRequest">Create a report</label>
           __LLM_DISCLOSURE__
-          <textarea id="ragRequest" rows="6" dir="auto" placeholder="Describe the report in English or Arabic…"></textarea>
+          <textarea id="ragRequest" rows="6" dir="auto" placeholder="Describe the report in English or Arabic…" ondragover="ragPinDragOver(event)" ondragleave="ragPinDragLeave(event)" ondrop="ragPinDrop(event)"></textarea>
+          <div id="ragPinnedDropzone" class="rag-pin-zone" ondragover="ragPinDragOver(event)" ondragleave="ragPinDragLeave(event)" ondrop="ragPinDrop(event)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span style="color:var(--muted);">Pinned RAG context — drag tables/columns here from TOAD Schema Explorer or click <strong>+ RAG</strong>.</span>
+              <button type="button" id="ragClearPinsBtn" style="display:none;padding:2px 7px;font-size:10.5px;" onclick="clearRagPins()">Clear pins</button>
+            </div>
+            <div id="ragPinnedChips" class="rag-pin-chips"></div>
+          </div>
           <div id="ragExamples" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;"></div>
           <div id="ragNoSchema" class="panel" style="display:none;margin-top:7px;background:var(--zebra);">
             <div style="font-size:11px;margin-bottom:6px;">No schema is loaded. Load a schema export for new SQL, or plan from fields in the current report.</div>
@@ -1864,13 +1877,16 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       list.innerHTML = schemaExplorerState.tables.map((t) => {
         const active = t.tableName === schemaExplorerState.selectedTable ? " active" : "";
         const comment = t.comment ? `<span class="schema-table-comment" title="${escHtml(t.comment)}">${escHtml(t.comment)}</span>` : "";
-        return `<button type="button" class="schema-table-item${active}" data-table="${escHtml(t.tableName)}" onclick="selectSchemaTable(this.dataset.table)">
+        return `<div class="schema-table-item${active}" draggable="true" data-table="${escHtml(t.tableName)}" ondragstart="onSchemaTableDragStart(event, this.dataset.table)" onclick="selectSchemaTable(this.dataset.table)" role="button" tabindex="0">
           <span style="min-width:0;flex:1 1 auto;overflow:hidden;">
             <span class="schema-table-name" title="${escHtml(t.tableName)}">${escHtml(t.tableName)}</span>
             ${comment}
           </span>
-          <span class="schema-col-badge" title="${t.columnCount} columns">${t.columnCount}</span>
-        </button>`;
+          <span style="display:flex;align-items:center;gap:4px;flex:0 0 auto;">
+            <button type="button" class="schema-pin-btn" data-table="${escHtml(t.tableName)}" onclick="event.stopPropagation();pinTableForRag(this.dataset.table)" title="Pin this table to RAG prompt">+ RAG</button>
+            <span class="schema-col-badge" title="${t.columnCount} columns">${t.columnCount}</span>
+          </span>
+        </div>`;
       }).join("");
     }
 
@@ -1914,13 +1930,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <thead><tr><th>#</th><th>Column</th><th>Oracle Type</th><th>Null</th><th>Comments</th><th>Actions</th></tr></thead>
           <tbody>
             ${visibleSchemaRows.map((r, i) => `
-              <tr>
+              <tr draggable="true" data-table="${escHtml(r.TABLE_NAME || '')}" data-column="${escHtml(r.COLUMN_NAME || '')}" ondragstart="onSchemaColumnDragStart(event, this.dataset.table, this.dataset.column)">
                 <td style="color:var(--muted);width:34px;">${i + 1}</td>
                 <td><code>${escHtml(r.COLUMN_NAME || "")}</code></td>
                 <td style="white-space:nowrap;">${escHtml(_formatOracleColumnType(r))}</td>
                 <td style="width:42px;">${escHtml(r.NULLABLE || "")}</td>
                 <td>${escHtml(r.COLUMN_COMMENTS || "")}</td>
                 <td style="display:flex;gap:4px;white-space:nowrap;">
+                  <button type="button" onclick="pinColumnForRag('${escHtml(r.TABLE_NAME || '')}', '${escHtml(r.COLUMN_NAME || '')}')" title="Pin this column to RAG prompt">+ RAG</button>
                   <button type="button" onclick="insertSchemaField(${i})">+ SQL</button>
                   <button type="button" onclick="addSchemaColumn(${i})">+ Col</button>
                 </td>
@@ -2299,8 +2316,82 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       showToast("The plan will use current report fields. New SQL still needs catalog table lineage.","info");
       showRagPlan();
     }
+    const ragPinnedTables = [];
+    const ragPinnedColumns = [];
+
+    function _renderRagPins() {
+      const box = document.getElementById("ragPinnedChips");
+      const clearBtn = document.getElementById("ragClearPinsBtn");
+      const hasPins = ragPinnedTables.length > 0 || ragPinnedColumns.length > 0;
+      if (clearBtn) clearBtn.style.display = hasPins ? "inline-flex" : "none";
+      if (!box) return;
+      const tChips = ragPinnedTables.map((t, i) => `<span class="rag-pin-chip">Table: ${escHtml(t)} <button type="button" aria-label="Remove table ${escHtml(t)}" onclick="removeRagPinnedTable(${i})">×</button></span>`);
+      const cChips = ragPinnedColumns.map((c, i) => `<span class="rag-pin-chip">${escHtml(c.table)}.${escHtml(c.column)} <button type="button" aria-label="Remove column ${escHtml(c.table)}.${escHtml(c.column)}" onclick="removeRagPinnedColumn(${i})">×</button></span>`);
+      box.innerHTML = tChips.concat(cChips).join("");
+    }
+
+    function pinTableForRag(tableName) {
+      const t = String(tableName || "").trim();
+      if (!t) return;
+      if (!ragPinnedTables.some(x => x.toUpperCase() === t.toUpperCase())) {
+        ragPinnedTables.push(t);
+        _renderRagPins();
+        showToast(`Pinned table ${t} to RAG`, "success");
+      }
+    }
+
+    function pinColumnForRag(tableName, columnName) {
+      const t = String(tableName || "").trim();
+      const c = String(columnName || "").trim();
+      if (!t || !c) return;
+      if (!ragPinnedColumns.some(x => x.table.toUpperCase() === t.toUpperCase() && x.column.toUpperCase() === c.toUpperCase())) {
+        ragPinnedColumns.push({ table: t, column: c });
+        _renderRagPins();
+        showToast(`Pinned ${t}.${c} to RAG`, "success");
+      }
+    }
+
+    function removeRagPinnedTable(idx) { ragPinnedTables.splice(idx, 1); _renderRagPins(); }
+    function removeRagPinnedColumn(idx) { ragPinnedColumns.splice(idx, 1); _renderRagPins(); }
+    function clearRagPins() { ragPinnedTables.length = 0; ragPinnedColumns.length = 0; _renderRagPins(); }
+
+    function onSchemaTableDragStart(ev, tableName) {
+      ev.dataTransfer.setData("application/x-hmis-rag", JSON.stringify({ kind: "table", table: tableName }));
+      ev.dataTransfer.setData("text/plain", tableName);
+    }
+
+    function onSchemaColumnDragStart(ev, tableName, columnName) {
+      ev.dataTransfer.setData("application/x-hmis-rag", JSON.stringify({ kind: "column", table: tableName, column: columnName }));
+      ev.dataTransfer.setData("text/plain", `${tableName}.${columnName}`);
+    }
+
+    function ragPinDragOver(ev) {
+      ev.preventDefault();
+      const zone = document.getElementById("ragPinnedDropzone");
+      if (zone) zone.classList.add("drag-over");
+    }
+
+    function ragPinDragLeave() {
+      const zone = document.getElementById("ragPinnedDropzone");
+      if (zone) zone.classList.remove("drag-over");
+    }
+
+    function ragPinDrop(ev) {
+      ev.preventDefault();
+      ragPinDragLeave();
+      const raw = ev.dataTransfer && ev.dataTransfer.getData("application/x-hmis-rag");
+      if (!raw) return;
+      try {
+        const item = JSON.parse(raw);
+        if (item.kind === "table" && item.table) pinTableForRag(item.table);
+        else if (item.kind === "column" && item.table && item.column) pinColumnForRag(item.table, item.column);
+      } catch (e) {}
+    }
+
     function ragRequestPayload(plan) {
       const payload={request:ragCurrentRequest,config:{...readConfigFromForm(),useFragments:false},schemaRows};
+      if(ragPinnedTables.length) payload.pinnedTables=[...ragPinnedTables];
+      if(ragPinnedColumns.length) payload.pinnedColumns=ragPinnedColumns.map(x=>({table:x.table,column:x.column}));
       if(plan){payload.plan=plan;payload.planEdited=ragPlanEdited;}
       return payload;
     }

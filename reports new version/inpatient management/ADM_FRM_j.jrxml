@@ -1,0 +1,1784 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="ADM_FRM_j" pageWidth="595" pageHeight="842" whenNoDataType="NoDataSection" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="e4d31eac-df38-4969-a080-d0c22e89678d">
+	<property name="ireport.zoom" value="1.0"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<style name="Field_header" backcolor="#CCCCCC" fill="Solid" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="12" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false">
+		<pen lineWidth="0.0" lineStyle="Solid"/>
+		<box>
+			<pen lineWidth="0.25"/>
+			<topPen lineWidth="0.25"/>
+			<leftPen lineWidth="0.25"/>
+			<bottomPen lineWidth="0.25"/>
+			<rightPen lineWidth="0.25"/>
+		</box>
+	</style>
+	<style name="Fields" fill="Solid" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false">
+		<box>
+			<pen lineWidth="0.25"/>
+			<topPen lineWidth="0.25"/>
+			<leftPen lineWidth="0.25"/>
+			<bottomPen lineWidth="0.25"/>
+			<rightPen lineWidth="0.25"/>
+		</box>
+	</style>
+	<style name="Fields_1" isDefault="true" fill="Solid" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false">
+		<box>
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.0"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<parameter name="lang" class="java.lang.String"/>
+	<parameter name="hscd" class="java.lang.String">
+		<defaultValueExpression><![CDATA[]]></defaultValueExpression>
+	</parameter>
+	<parameter name="medical_no" class="java.lang.String"/>
+	<parameter name="casn" class="java.lang.String"/>
+	<queryString>
+		<![CDATA[SELECT   "AMPATBIO"."PBMEDN" ,      /*  DISTINCT  */
+          "AMPATBIO_EXTEN"."PBMOBILE",
+          "AMCASDTA"."CSDRN",
+          "AMPATBIO"."PBIDNO",
+          "AMPATBIO"."PBPTNL" ,
+          "AMPATBIO"."PBPTNA" ,
+          "AMPATBIO_EXTEN"."PBPTAD" ,
+          "AMPATBIO_EXTEN"."PBPTTL" ,
+          "AMPATBIO"."PBPDOB" ,
+          "AMPATBIO_EXTEN"."PBBLGR" ,
+          "AMPATBIO_EXTEN"."PBBLRH" ,
+          "AMPATBIO"."PBSXCD" ,
+          "AMPATBIO_EXTEN"."PBNTCD" ,
+          "AMPATBIO"."PBFCCD" ,
+          "AMPATBIO_EXTEN"."PBSECN" ,
+          "AMPATBIO_EXTEN"."PBPLCY" ,
+          "AMPATBIO_EXTEN"."PBIDTP" ,
+          "AMPATBIO_EXTEN"."PBIDN" ,
+          "AMPATBIO_EXTEN"."PBIDCT" ,
+          "AMPATBIO_EXTEN"."PBIDRD" ,
+          "AMPATBIO_EXTEN"."PBIDED" ,
+          "TYIDNTYP"."ITIDDL" ,
+          "TYIDNTYP"."ITIDDA" ,
+          "TYNATION"."NANANL" ,
+          "TYNATION"."NANANA" ,
+          "AMPATBIO_EXTEN"."PBRECD" ,
+          "TYRELIGN"."RERENL" ,
+          "TYRELIGN"."RERENA" ,
+          "TYSEXCOD"."SXSXNL" ,
+          "TYSEXCOD"."SXSXNA" ,
+          "AMFINCAT"."FCFCNL" ,
+          "AMFINCAT"."FCFCNA" ,
+          "AMPATBIO_EXTEN"."PBECNL" ,
+          "AMPATBIO_EXTEN"."PBECAL" ,
+          "AMPATBIO_EXTEN"."PBECTL" ,
+          "AMPATBIO_EXTEN"."PBSMCD" ,
+          "AMPATBIO_EXTEN"."PBPTOC" ,
+          "AMPATBIO_EXTEN"."PBOCCD" ,
+          "AMPATBIO_EXTEN"."PBGTFG" ,
+          "AMPATBIO_EXTEN"."PBGTRE" ,
+          "AMPATBIO_EXTEN"."PBSTUF" ,
+          "AMPATBIO_EXTEN"."PBECCT" ,
+          "AMPATBIO_EXTEN"."PBECPT" ,
+          "AMPATBIO_EXTEN"."PBSBNO" ,
+          "AMPATBIO_EXTEN"."PBMTCP" ,
+          "AMPATBIO_EXTEN"."PBFMNA" ,
+          "AMPATBIO_EXTEN"."PBFMNL" ,
+          "AMPATBIO_EXTEN"."PBRMED" ,
+          "AMPATBIO_EXTEN"."PBCNCD" ,
+          "AMPATBIO_EXTEN"."PBCTCD" ,
+          "AMPATBIO_EXTEN"."PBEMAIL" ,
+          "TYMARTAL"."MAMANL" ,
+          "TYMARTAL"."MAMANA" ,
+          "TYHSPTAL"."HSHSNL" ,
+          "TYHSPTAL"."HSHSNA" ,
+          "AMPATBIO"."PBUSIP" ,
+          "TYUSRPRF"."USEPNL" ,
+          "TYUSRPRF"."USEPNA" ,
+          "AMPATBIO_EXTEN"."PBMOBILE" ,
+          "DATE_FORMAT_MASK"."FORMAT_MASK_PB" ,
+          SYSDATE ,
+' ' EMR1 ,
+' ' EMR2 ,
+' ' EMR3,
+' ' REMARKE ,
+         "AJDADMIT"."DANSCD",
+         "AJDADMIT"."DARMCD",
+         "AJDADMIT"."DABDCD",
+         "AJDADMIT"."DAACTN",
+         "AMCASDTA"."CSADDT",
+         "AMCASDTA"."CSADTM",
+         "AMCASDTA"."CSADCD",
+         "AMCASDTA"."CSADAG",
+         "AMCASDTA"."CSAGCD",
+         "AMCASDTA"."CSDHDT",
+         "AMCASDTA"."CSRFDR",
+         "AMCASDTA"."CSDHTM",
+         "TYIDNTYP"."ITIDDL",
+         "TYIDNTYP"."ITIDDA",
+         "TYNATION"."NANANL",
+         "TYNATION"."NANANA",
+         "TYRELIGN"."RERENL",
+         "TYRELIGN"."RERENA",
+         "TYSEXCOD"."SXSXNL",
+         "TYSEXCOD"."SXSXNA",
+         "AMDOCMST"."DMDRNL",
+         "AMDOCMST"."DMDRNA",
+         "AMFINCAT"."FCFCNL",
+         "AMFINCAT"."FCFCNA",
+         "AMFINCAT"."FCFCCD",
+         "TYACOMOD"."ACACNL",
+         "TYACOMOD"."ACACNA",
+         "TYUSRPRF"."USEPNL",
+         "TYUSRPRF"."USEPNA",
+         "TYMEDSRV"."MSMSNL",
+         "TYMEDSRV"."MSMSNA",
+         "TYHSPTAL"."HSHSNL",
+         "TYHSPTAL"."HSHSNA",
+         "TYAGECOD"."AGAGNL",
+         "TYAGECOD"."AGAGNA",
+         "TYDGNCOD"."DGDGNL",
+         "TYDGNCOD"."DGDGNA",
+         "AMRABCNS"."RCACCD",
+         "AMRABCNS"."RCCMNA",
+         "TYADMITT"."ADADNL",
+         "TYADMITT"."ADADNA",
+         "TYOCUPTN"."OCOCNL",
+         "AMNRSSTN"."NSNSNL",
+         "AMNRSSTN"."NSNSNA",
+         "TYOCUPTN"."OCOCNA",
+
+
+
+(CASE  $P{lang}  WHEN 'L'  THEN"AMPATBIO"."PBPTNL"ELSE "AMPATBIO"."PBPTNA"END)PBPTNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYIDNTYP"."ITIDDL"ELSE "TYIDNTYP"."ITIDDA"END)ITIDDLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYNATION"."NANANL"ELSE "TYNATION"."NANANA"END)NANANLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYRELIGN"."RERENL"ELSE "TYRELIGN"."RERENA"END)RERENLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYSEXCOD"."SXSXNL"ELSE TYSEXCOD."SXSXNA"END)SXSXNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"AMFINCAT"."FCFCNL"ELSE "AMFINCAT"."FCFCNA"END)FCFCNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"AMPATBIO_EXTEN"."PBFMNL"ELSE "AMPATBIO_EXTEN"."PBFMNA"END)PBFMNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYMARTAL"."MAMANL"ELSE "TYMARTAL"."MAMANA"END)MAMANLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYUSRPRF"."USEPNL"ELSE "TYUSRPRF"."USEPNA"END)USEPNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"AMDOCMST"."DMDRNL"ELSE "AMDOCMST"."DMDRNA"END)DMDRNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYACOMOD"."ACACNL"ELSE "TYACOMOD"."ACACNA"END)ACACNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYMEDSRV"."MSMSNL"ELSE "TYMEDSRV"."MSMSNA"END)MSMSNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYAGECOD"."AGAGNL"ELSE "TYAGECOD"."AGAGNA"END)AGAGNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYDGNCOD"."DGDGNL"ELSE "TYDGNCOD"."DGDGNA"END)DGDGNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYADMITT"."ADADNL"ELSE "TYADMITT"."ADADNA"END)ADADNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYOCUPTN"."OCOCNL"ELSE "TYOCUPTN"."OCOCNA"END)OCOCNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"AMNRSSTN"."NSNSNL"ELSE "AMNRSSTN"."NSNSNA"END)NSNSNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"TYHSPTAL"."HSHSNL"ELSE "TYHSPTAL"."HSHSNA"END)HSHSNLK,
+sysdate,
+
+(  SELECT "FMIS"."DMS_STP_BRANCH"."LOGO_CONTENT"
+    FROM "FMIS"."DMS_STP_BRANCH"
+   WHERE FMIS."DMS_STP_BRANCH"."BRANCH_CODE" =  $P{hscd} )  image_j,
+
+(ceil((sysdate-"AMPATBIO"."PBPDOB" )/365))difdate,
+(CASE  $P{lang}  WHEN 'L'  THEN"AJDADMIT"."DACMNL"ELSE "AJDADMIT"."DACMNA"END)DACMNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN "TYTRNHOS"."THHPNL" ELSE "TYTRNHOS"."THHPNA" END)THHPNLK,
+(CASE  $P{lang}  WHEN 'L'  THEN"RYOPRTYP"."OTOTNL"ELSE "RYOPRTYP"."OTOTNA"END)OTOTNLK
+
+   FROM
+         "AMPATBIO",
+         "TYIDNTYP",
+         "TYNATION",
+         "TYRELIGN",
+         "AJDADMIT",
+         "MJBAKBON",
+         "AMDOCMST",
+         "TYSEXCOD",
+         "AMFINCAT",
+         "TYACOMOD",
+         "AMCASDTA",
+         "TYUSRPRF",
+         "TYMEDSRV",
+         "TYHSPTAL",
+         "TYDGNCOD",
+         "TYAGECOD",
+         "AMPATACT",
+         "AMRABCNS",
+         "TYADMITT",
+         "AMPATBIO_EXTEN",
+         "DATE_FORMAT_MASK",
+         "TYMARTAL",
+         "AMNRSSTN",
+         "RYOPRTYP",
+         "RYOPRPRC",
+         "TYOCUPTN",
+         "TYTRNHOS",
+         "RTOPRTRN"
+
+WHERE
+( "AMPATBIO"."PBMEDN" = "AMPATBIO_EXTEN"."PBMEDN" (+) ) and
+( ampatbio_exten.pbidtp = tyidntyp.itidtp (+))          and
+( ampatbio_exten.pbntcd = tynation.nantcd (+))          and
+( ajdadmit.daaccd = tyacomod.acaccd (+))                and
+( ampatbio.pbsxcd = tysexcod.sxsxcd (+))                and
+( ampatbio_exten.pbrecd = tyrelign.rerecd (+))          and
+( "AMCASDTA"."CSMEDN"="RTOPRTRN". "OPMEDN"  (+))        and
+( "AMCASDTA"."CSHSCD"="RTOPRTRN"."OPHSCD"   (+))        and
+( "AMCASDTA"."CSCASN"="RTOPRTRN"."OPCASN"   (+))        and
+( "AJDADMIT"."DAHSCD" = "AMNRSSTN"."NSHSCD" (+))        and
+( "AJDADMIT"."DANSCD" = "AMNRSSTN"."NSNSCD" (+))        AND
+( "AMRABCNS"."RCDRN" = "AMDOCMST"."DMDRN" (+))          and
+( "AMRABCNS"."RCHSCD" = "AMDOCMST"."DMHSCD" (+))        and
+( "AMCASDTA"."CSHSCD" = "TYHSPTAL"."HSHSCD" (+) )       and
+( "AMCASDTA"."CSHSCD" = "AJDADMIT"."DAHSCD" (+) )       and
+( "AMCASDTA"."CSMEDN" = "AMPATBIO"."PBMEDN" (+))        and
+( "AMCASDTA"."CSCASN" = "AJDADMIT"."DACASN" (+))        and
+( "AMCASDTA"."CSMEDN" = "AJDADMIT"."DAMEDN" (+))        and
+( "AMCASDTA"."CSUSIP" = "TYUSRPRF"."USUSID"(+))         and
+( "AMCASDTA"."CSHSCD" = "TYUSRPRF"."USHSCD"(+))         and
+( "AMCASDTA"."CSAGCD" = "TYAGECOD"."AGAGCD" (+))        and
+( "AMCASDTA"."CSHSCD" = "MJBAKBON"."BBHSCD" (+))        and
+( "AMCASDTA"."CSMEDN" = "MJBAKBON"."BBMEDN" (+))        and
+( "AMCASDTA"."CSCASN" = "MJBAKBON"."BBCASN" (+))        and
+( "AMCASDTA"."CSADCD" = "TYADMITT"."ADADCD" (+))        and
+( "AMCASDTA"."CSHSCD" = "AMPATACT"."PAHSCD" (+))        and
+( "AMCASDTA"."CSMEDN" = "AMPATACT"."PAMEDN" (+))        and
+( "AMCASDTA"."CSCASN" = "AMPATACT"."PACASN" (+))        and
+( "RTOPRTRN"."OPHSCD" = "RYOPRPRC"."OPHSCD" (+))        and
+( "RTOPRTRN"."OPOPRN" = "RYOPRPRC"."OPOPRN"(+))         and
+( "RYOPRPRC"."OPHSCD"= "RYOPRTYP"."OTHSCD" (+))         and
+( "RYOPRPRC"."OPOTCD" ="RYOPRTYP"."OTOTCD"(+))          and
+( "AMCASDTA"."CSRFHP" = "TYTRNHOS"."THHPCD"(+))         and
+( "AMPATACT"."PAHSCD" = "AMRABCNS"."RCHSCD" (+))        and
+( "AMPATACT"."PAACTN" = "AMRABCNS"."RCACTN" (+))        and
+( "AMPATACT"."PAMEDN" = "AMRABCNS"."RCMEDN" (+))        and
+( "AJDADMIT"."DAFCCD" = "AMFINCAT"."FCFCCD" (+))        and
+( "AJDADMIT"."DAHSCD" = "AMFINCAT"."FCHSCD" (+))        and
+( "AJDADMIT"."DAHSCD" = "TYACOMOD"."ACHSCD" (+))        and
+( ampatbio_exten.pbmacd)=("TYMARTAL"."MAMACD"(+))       AND
+( "DATE_FORMAT_MASK"."ACT" ) ='Y'                       AND
+( "AMFINCAT"."FCIOFG" in ('I','B'))                     AND
+( "AMDOCMST"."DMHSCD" = "TYMEDSRV"."MSHSCD"(+) )        and
+( "AMDOCMST"."DMMSCD" = "TYMEDSRV"."MSMSCD" (+))        and
+( "MJBAKBON"."BBKEY1" = "TYDGNCOD"."DGDGCD" (+))        and
+( "AMPATBIO_EXTEN"."PBOCCD"="TYOCUPTN"."OCOCCD"(+))     AND
+/* ( "MJBAKBON"."BBMDTP" = 'BASAA')                     AND */
+/* ( "AMRABCNS"."RCEXST" = 'Y')                         AND */
+(( "AMCASDTA"."CSHSCD" = $P{hscd})                      AND
+( "AMCASDTA"."CSMEDN" =$P{medical_no})                  AND
+( "AMCASDTA"."CSCASN" =  $P{casn})                      AND
+( "AJDADMIT"."DASTUS" IN ('A','N')))
+
+/* 1053320 - 1 */
+/* 110000002 - 5000 */
+/* 666001082 - 1000 */]]>
+	</queryString>
+	<field name="PBMEDN" class="java.math.BigDecimal"/>
+	<field name="PBMOBILE" class="java.lang.String"/>
+	<field name="CSDRN" class="java.math.BigDecimal"/>
+	<field name="PBIDNO" class="java.lang.String"/>
+	<field name="PBPTNL" class="java.lang.String"/>
+	<field name="PBPTNA" class="java.lang.String"/>
+	<field name="PBPTAD" class="java.lang.String"/>
+	<field name="PBPTTL" class="java.lang.String"/>
+	<field name="PBPDOB" class="java.sql.Timestamp"/>
+	<field name="PBBLGR" class="java.lang.String"/>
+	<field name="PBBLRH" class="java.lang.String"/>
+	<field name="PBSXCD" class="java.lang.String"/>
+	<field name="PBNTCD" class="java.lang.String"/>
+	<field name="PBFCCD" class="java.lang.String"/>
+	<field name="PBSECN" class="java.lang.String"/>
+	<field name="PBPLCY" class="java.lang.String"/>
+	<field name="PBIDTP" class="java.lang.String"/>
+	<field name="PBIDN" class="java.lang.String"/>
+	<field name="PBIDCT" class="java.lang.String"/>
+	<field name="PBIDRD" class="java.sql.Timestamp"/>
+	<field name="PBIDED" class="java.sql.Timestamp"/>
+	<field name="ITIDDL" class="java.lang.String"/>
+	<field name="ITIDDA" class="java.lang.String"/>
+	<field name="NANANL" class="java.lang.String"/>
+	<field name="NANANA" class="java.lang.String"/>
+	<field name="PBRECD" class="java.lang.String"/>
+	<field name="RERENL" class="java.lang.String"/>
+	<field name="RERENA" class="java.lang.String"/>
+	<field name="SXSXNL" class="java.lang.String"/>
+	<field name="SXSXNA" class="java.lang.String"/>
+	<field name="FCFCNL" class="java.lang.String"/>
+	<field name="FCFCNA" class="java.lang.String"/>
+	<field name="PBECNL" class="java.lang.String"/>
+	<field name="PBECAL" class="java.lang.String"/>
+	<field name="PBECTL" class="java.lang.String"/>
+	<field name="PBSMCD" class="java.lang.String"/>
+	<field name="PBPTOC" class="java.lang.String"/>
+	<field name="PBOCCD" class="java.lang.String"/>
+	<field name="PBGTFG" class="java.lang.String"/>
+	<field name="PBGTRE" class="java.lang.String"/>
+	<field name="PBSTUF" class="java.lang.String"/>
+	<field name="PBECCT" class="java.lang.String"/>
+	<field name="PBECPT" class="java.math.BigDecimal"/>
+	<field name="PBSBNO" class="java.lang.String"/>
+	<field name="PBMTCP" class="java.lang.String"/>
+	<field name="PBFMNA" class="java.lang.String"/>
+	<field name="PBFMNL" class="java.lang.String"/>
+	<field name="PBRMED" class="java.math.BigDecimal"/>
+	<field name="PBCNCD" class="java.lang.String"/>
+	<field name="PBCTCD" class="java.lang.String"/>
+	<field name="PBEMAIL" class="java.lang.String"/>
+	<field name="MAMANL" class="java.lang.String"/>
+	<field name="MAMANA" class="java.lang.String"/>
+	<field name="HSHSNL" class="java.lang.String"/>
+	<field name="HSHSNA" class="java.lang.String"/>
+	<field name="PBUSIP" class="java.lang.String"/>
+	<field name="USEPNL" class="java.lang.String"/>
+	<field name="USEPNA" class="java.lang.String"/>
+	<field name="FORMAT_MASK_PB" class="java.lang.String"/>
+	<field name="SYSDATE" class="java.sql.Timestamp"/>
+	<field name="EMR1" class="java.lang.String"/>
+	<field name="EMR2" class="java.lang.String"/>
+	<field name="EMR3" class="java.lang.String"/>
+	<field name="REMARKE" class="java.lang.String"/>
+	<field name="DANSCD" class="java.lang.String"/>
+	<field name="DARMCD" class="java.math.BigDecimal"/>
+	<field name="DABDCD" class="java.lang.String"/>
+	<field name="DAACTN" class="java.math.BigDecimal"/>
+	<field name="CSADDT" class="java.sql.Timestamp"/>
+	<field name="CSADTM" class="java.sql.Timestamp"/>
+	<field name="CSADCD" class="java.lang.String"/>
+	<field name="CSADAG" class="java.math.BigDecimal"/>
+	<field name="CSAGCD" class="java.lang.String"/>
+	<field name="CSDHDT" class="java.sql.Timestamp"/>
+	<field name="CSRFDR" class="java.math.BigDecimal"/>
+	<field name="CSDHTM" class="java.sql.Timestamp"/>
+	<field name="DMDRNL" class="java.lang.String"/>
+	<field name="DMDRNA" class="java.lang.String"/>
+	<field name="FCFCCD" class="java.lang.String"/>
+	<field name="ACACNL" class="java.lang.String"/>
+	<field name="ACACNA" class="java.lang.String"/>
+	<field name="MSMSNL" class="java.lang.String"/>
+	<field name="MSMSNA" class="java.lang.String"/>
+	<field name="AGAGNL" class="java.lang.String"/>
+	<field name="AGAGNA" class="java.lang.String"/>
+	<field name="DGDGNL" class="java.lang.String"/>
+	<field name="DGDGNA" class="java.lang.String"/>
+	<field name="RCACCD" class="java.lang.String"/>
+	<field name="RCCMNA" class="java.lang.String"/>
+	<field name="ADADNL" class="java.lang.String"/>
+	<field name="ADADNA" class="java.lang.String"/>
+	<field name="OCOCNL" class="java.lang.String"/>
+	<field name="NSNSNL" class="java.lang.String"/>
+	<field name="NSNSNA" class="java.lang.String"/>
+	<field name="OCOCNA" class="java.lang.String"/>
+	<field name="PBPTNLK" class="java.lang.String"/>
+	<field name="ITIDDLK" class="java.lang.String"/>
+	<field name="NANANLK" class="java.lang.String"/>
+	<field name="RERENLK" class="java.lang.String"/>
+	<field name="SXSXNLK" class="java.lang.String"/>
+	<field name="FCFCNLK" class="java.lang.String"/>
+	<field name="PBFMNLK" class="java.lang.String"/>
+	<field name="MAMANLK" class="java.lang.String"/>
+	<field name="USEPNLK" class="java.lang.String"/>
+	<field name="DMDRNLK" class="java.lang.String"/>
+	<field name="ACACNLK" class="java.lang.String"/>
+	<field name="MSMSNLK" class="java.lang.String"/>
+	<field name="AGAGNLK" class="java.lang.String"/>
+	<field name="DGDGNLK" class="java.lang.String"/>
+	<field name="ADADNLK" class="java.lang.String"/>
+	<field name="OCOCNLK" class="java.lang.String"/>
+	<field name="NSNSNLK" class="java.lang.String"/>
+	<field name="HSHSNLK" class="java.lang.String"/>
+	<field name="IMAGE_J" class="oracle.jdbc.OracleBlob"/>
+	<field name="DIFDATE" class="java.math.BigDecimal"/>
+	<field name="DACMNLK" class="java.lang.String"/>
+	<field name="THHPNLK" class="java.lang.String"/>
+	<field name="OTOTNLK" class="java.lang.String"/>
+	<pageHeader>
+		<band height="84" splitType="Stretch">
+			<image scaleImage="FillFrame">
+				<reportElement x="451" y="9" width="81" height="48" uuid="895692ee-0a6a-4a1d-b11d-adbd1ecda14f">
+					<printWhenExpression><![CDATA[false]]></printWhenExpression>
+				</reportElement>
+				<imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\HOSP.BMP"]]></imageExpression>
+			</image>
+			<staticText>
+				<reportElement x="195" y="12" width="166" height="27" uuid="660edb43-9d6f-4af4-97e2-87258142bf4d">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<textElement verticalAlignment="Middle">
+					<font size="13"/>
+				</textElement>
+				<text><![CDATA[ Admission Form]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="195" y="12" width="166" height="27" uuid="53658bb6-8dd4-4b50-a779-7a7e7d7c0403">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font fontName="DejaVu Sans" size="13" isBold="false" isUnderline="false"/>
+				</textElement>
+				<text><![CDATA[استمارة دخول]]></text>
+			</staticText>
+			<textField pattern="dd/MM/yyyy">
+				<reportElement x="50" y="29" width="81" height="20" uuid="488629c8-dd1e-48ed-b5c8-083c561dfe2e"/>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[new java.util.Date()]]></textFieldExpression>
+			</textField>
+			<textField evaluationTime="Report">
+				<reportElement x="513" y="60" width="40" height="20" uuid="ebafc90a-3323-46d1-ba13-c5ef151189b5">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement verticalAlignment="Middle"/>
+				<textFieldExpression><![CDATA[" " + $V{PAGE_NUMBER}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="442" y="60" width="71" height="20" uuid="cb7a659f-1c0c-4431-8180-8eaafba30698">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<textFieldExpression><![CDATA["Page "+$V{PAGE_NUMBER}+" of"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="442" y="60" width="71" height="20" uuid="6840f768-64f8-43cc-939c-ac938689134b">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10"/>
+				</textElement>
+				<textFieldExpression><![CDATA["صفحة "+$V{PAGE_NUMBER}+"   من"]]></textFieldExpression>
+			</textField>
+			<textField evaluationTime="Report">
+				<reportElement x="513" y="60" width="40" height="20" uuid="f0039949-0d36-4824-873b-5baafaf9f90d">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<textFieldExpression><![CDATA[" " + $V{PAGE_NUMBER}]]></textFieldExpression>
+			</textField>
+			<textField pattern="HH.mm">
+				<reportElement x="50" y="50" width="81" height="20" uuid="8f42d99a-10d9-4b73-bf94-45eadabc300b"/>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[new java.util.Date()]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="10" y="29" width="38" height="20" uuid="fb626411-b76c-4f47-a9b8-a8337353a09e">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[التاريخ]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="10" y="29" width="38" height="20" uuid="f73adca4-bd9d-4d54-a4b6-7636de9f38f0">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Date :]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="10" y="50" width="38" height="20" uuid="aa701528-954c-4728-bcdf-892a623dbd0c">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[الوقت]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="10" y="50" width="38" height="20" uuid="513820e4-2857-4c72-b483-5198342923ed">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Time :]]></text>
+			</staticText>
+			<textField>
+				<reportElement x="10" y="8" width="126" height="20" forecolor="#000099" uuid="ce88f585-6a98-410c-a363-65a9cca9467f"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{HSHSNLK}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement mode="Opaque" x="202" y="51" width="149" height="20" forecolor="#CC0000" backcolor="#FFFF66" uuid="60cdff4f-7b90-40f3-917c-eb4ae8dcb018">
+					<printWhenExpression><![CDATA[$P{lang}.equals("AAA")]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="14" isBold="true" isUnderline="false"/>
+				</textElement>
+				<text><![CDATA[Internal Report]]></text>
+			</staticText>
+			<image scaleImage="RetainShape">
+				<reportElement x="452" y="8" width="81" height="48" uuid="267663c9-8bf3-4e33-ac12-18b3dcffbde2"/>
+				<imageExpression><![CDATA[$F{IMAGE_J}.getBinaryStream()]]></imageExpression>
+			</image>
+		</band>
+	</pageHeader>
+	<detail>
+		<band height="619">
+			<frame>
+				<reportElement x="0" y="3" width="555" height="33" uuid="45ecec8c-e525-4ca2-8073-a054b662890d"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<staticText>
+					<reportElement style="Fields" x="280" y="5" width="100" height="20" uuid="799a0b6e-a880-4502-a0b9-b821178a43b6">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Admission Time]]></text>
+				</staticText>
+				<textField pattern="h:mm:ss a" isBlankWhenNull="true">
+					<reportElement x="382" y="5" width="113" height="20" uuid="9b2910f7-41c7-44d3-bfcd-f06d05dc30e8"/>
+					<textFieldExpression><![CDATA[$F{CSADTM}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="280" y="5" width="100" height="20" uuid="5bed9903-3555-495d-90ba-f14b9130d3e0">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[وقت الدخول]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="5" y="4" width="100" height="20" uuid="69a6a9c0-10c8-45ca-8bef-d2894c52a0e6">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Admission Date]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="5" y="5" width="100" height="20" uuid="d5e1cd22-099e-44e4-9bb8-a0633651d516">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[تاريخ الدخول]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="112" y="4" width="159" height="20" uuid="62d06b69-32a5-4258-b4ea-800d2b34cb84"/>
+					<textFieldExpression><![CDATA[$F{CSADDT}]]></textFieldExpression>
+				</textField>
+			</frame>
+			<frame>
+				<reportElement x="0" y="62" width="555" height="121" uuid="568254e7-a2f6-478a-a2c7-82a9b1294314"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<rectangle>
+					<reportElement x="1" y="0" width="554" height="20" uuid="cc5d0d12-1fe9-4c01-8122-f896ab61fce0"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="20" width="554" height="20" uuid="288481a8-8bef-4471-8e0f-eea69f3c8034"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="40" width="554" height="20" uuid="9769ec7f-8012-4824-b817-4ab9958316ab"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="60" width="554" height="20" uuid="6ae302da-8805-4d0a-abaa-1b76f25912ff"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="60" width="274" height="20" uuid="2d95f047-e614-4059-be24-aa6516012535"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="60" width="279" height="20" uuid="1f798c2a-3db3-4046-aee2-68bc48c93dd8"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="80" width="274" height="20" uuid="e3bbb309-4562-48a2-be08-e3ec61dbd572"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="80" width="279" height="20" uuid="d79ad9bb-bb56-4bde-9e36-a4d61b68c026"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="100" width="274" height="20" uuid="ee73cb53-a8ac-4ea7-aa6b-56574f1d5c71"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="100" width="279" height="20" uuid="f6124aec-82f6-44df-bf83-16a608f50551"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<staticText>
+					<reportElement style="Fields" x="1" y="0" width="100" height="20" uuid="6c67c3ce-7d10-476b-8e3c-e70e3aea0019">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[رقم الملف:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="0" width="100" height="20" uuid="fb5d9a93-9fdd-4b9d-bac2-86645591f62f">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[File No.:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="101" y="0" width="353" height="20" uuid="d81eb15b-6293-43ff-a04e-6d17b6f167cd"/>
+					<textFieldExpression><![CDATA[$F{PBMEDN}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="0" y="20" width="100" height="20" uuid="bfb828f5-6001-4192-a0dc-66a946ac5c00">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[الاسم رباعى:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="20" width="100" height="20" uuid="031a3205-2208-414e-93cb-683f61f1fc6b">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Name:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="101" y="21" width="353" height="20" uuid="8de7938a-7a69-4b31-920d-e755e099fcdc"/>
+					<textFieldExpression><![CDATA[$F{PBPTNLK}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="0" y="40" width="100" height="20" uuid="2a0004d0-9532-47fb-ba5b-2175acbef15d">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[العنوان:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="40" width="100" height="20" uuid="30d54e0d-2b44-4ca2-902d-be216ec5ec7a">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Address:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="101" y="41" width="354" height="20" uuid="69506f7f-c1bb-4a24-8975-567f8274570e"/>
+					<textFieldExpression><![CDATA[$F{PBPTAD}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="281" y="61" width="60" height="19" uuid="61c530a1-137a-43f8-a517-b052f80b2563">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Nationality:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="60" width="59" height="20" uuid="d7c73e00-6320-4189-a2ad-747691626936">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[الجنسية:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="61" width="79" height="19" uuid="e5c30c11-ba8f-483f-a5fa-135b5856ae36">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[رقم البطاقة/جواز سفر:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="60" width="73" height="19" uuid="2d659c3f-9970-4ca1-a767-e1f9497c3ebd">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[ID/Passport No.:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="80" width="59" height="20" uuid="c4a6d9af-d670-4311-a4c0-2ff51b165a09">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[محمول:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="80" width="60" height="20" uuid="c412b2b9-21b3-4b72-abb9-7639db59bf67">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Mobile:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="100" width="59" height="20" uuid="bfbcee54-4bac-4723-9d44-160c5ce58997">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[العمر:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="1" y="100" width="60" height="20" uuid="f2ced24e-d8a3-4124-b101-d988cff949f2">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Age:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="280" y="80" width="59" height="20" uuid="034ddc8c-df4d-4ded-9972-b143375980bf">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[ت.منزل:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="80" width="60" height="20" uuid="d53c04eb-ce3c-45d1-be7c-b00af659c59c">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Tel.No.:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="280" y="100" width="59" height="20" uuid="672114a5-be87-4382-8c26-c44656b3e1cc">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[تاريخ الميلاد:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="100" width="60" height="21" uuid="152acdee-3114-462f-8634-9ea3b0cf6cdf">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[Date of Birth:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="341" y="60" width="155" height="20" uuid="897dab48-0b4b-48c0-924a-04fbc5f6e4a2"/>
+					<textFieldExpression><![CDATA[$F{NANANLK}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="342" y="81" width="154" height="20" uuid="48c6064e-bc54-4265-8e89-22b27c6aae79"/>
+					<textFieldExpression><![CDATA[$F{PBPTTL}]]></textFieldExpression>
+				</textField>
+				<textField pattern="dd/MM/yyyy" isBlankWhenNull="true">
+					<reportElement x="342" y="100" width="154" height="20" uuid="492ef096-2f64-434a-9efc-0225edb213e6"/>
+					<textFieldExpression><![CDATA[$F{PBPDOB}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="61" y="101" width="161" height="20" uuid="fd580674-0f32-4c32-9845-56366542965a"/>
+					<textFieldExpression><![CDATA[$F{DIFDATE}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="62" y="80" width="160" height="20" uuid="98e24941-7935-4f56-a790-453a6ca37e84"/>
+					<textFieldExpression><![CDATA[$F{PBMOBILE}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="75" y="60" width="127" height="20" uuid="59c0d76d-3f13-4efc-b29a-b8ee3be9697d"/>
+					<textFieldExpression><![CDATA[$F{PBIDNO}]]></textFieldExpression>
+				</textField>
+			</frame>
+			<frame>
+				<reportElement x="0" y="330" width="555" height="81" uuid="07fe14e1-bd3c-4927-9018-68b05fe8988e"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<rectangle>
+					<reportElement x="281" y="20" width="274" height="20" uuid="5b01af1a-cd90-4969-ade7-74d0eb474aef"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="20" width="281" height="20" uuid="6f37c511-014a-4ac6-addf-45398372622f"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="0" width="281" height="20" uuid="746686d8-06ac-475d-99f5-5e1bcc14388f"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="0" width="274" height="20" uuid="5ce33925-4535-427e-9d3f-a8da4cba7514"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="40" width="555" height="20" uuid="2561159d-a329-4708-bf85-0c37f134bf77"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="60" width="555" height="20" uuid="25967d4f-ad1d-4883-aa68-750dc577c5f6"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<staticText>
+					<reportElement style="Fields" x="281" y="0" width="60" height="20" uuid="0fa4fcaa-2bec-4ad0-8314-56bca7b2e775">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[ID No.:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="0" width="59" height="20" uuid="7b921735-de30-495a-871c-fa5644acc153">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[اسم الطبيب:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="0" width="59" height="20" uuid="3d69990e-fc40-4b49-9497-62c97d122820">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[رقم الطبيب:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="0" width="73" height="20" uuid="ee479b42-bcc5-48af-b227-33badf0491f0">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[Physician Name:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="495" y="20" width="59" height="20" uuid="6feae9ac-3032-4788-a937-16ed817aa779">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[رقم الغرفة:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="495" y="20" width="60" height="20" uuid="1eb6ea8f-7576-4d00-8455-17f28f5c1e8a">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[:Room No.]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="20" width="73" height="20" uuid="42354f9b-4f5f-4fb2-aead-0189321261f2">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[Surgery Type:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="20" width="59" height="20" uuid="f7075ee9-a7b1-4105-ae7c-4ec1188dda9b">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[نوع الجراحة:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="410" y="21" width="86" height="20" uuid="caae8a4f-bf25-4776-9db7-1d7d6134b5b5"/>
+					<textFieldExpression><![CDATA[$F{DARMCD}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="0" y="40" width="59" height="20" uuid="a69d4b54-80d6-437c-a95c-77c761993a4d">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[محول من:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="40" width="73" height="20" uuid="633c6a0d-85a3-4875-90c6-89308259ef00">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[Referral Source:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="60" width="59" height="21" uuid="06f149b5-f4b5-43a6-81c6-64fa4e0abedb">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[الجهة المتعاقدة:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="60" width="97" height="21" uuid="22d35256-76c2-446b-95fe-84afdc46fe1f">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[ Contracting Authority:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="342" y="1" width="154" height="20" uuid="5b247b0e-eca3-45de-9936-1e9bb59420f7"/>
+					<textFieldExpression><![CDATA[$F{CSDRN}]]></textFieldExpression>
+				</textField>
+				<textField>
+					<reportElement x="74" y="1" width="148" height="20" uuid="ce9fb355-ebe1-452d-900b-72f3a01ba5d0"/>
+					<textFieldExpression><![CDATA[$F{DMDRNLK}]]></textFieldExpression>
+				</textField>
+				<textField>
+					<reportElement x="282" y="20" width="71" height="20" uuid="9d3f9e40-88d7-4ba5-8f50-2fb5efaf95a5"/>
+					<textFieldExpression><![CDATA[$F{ACACNLK}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="73" y="41" width="422" height="20" uuid="4b6ad03c-a8db-4df2-82dd-8c2e97ce3b30"/>
+					<textFieldExpression><![CDATA[$F{THHPNLK}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="97" y="60" width="399" height="20" uuid="5931bdd2-e7be-43c8-8ca3-49573603cac8"/>
+					<textFieldExpression><![CDATA[$F{FCFCNLK}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="74" y="20" width="148" height="20" uuid="0b84cb69-684c-4e88-8316-851fb5f3e67d"/>
+					<textFieldExpression><![CDATA[$F{OTOTNLK}]]></textFieldExpression>
+				</textField>
+			</frame>
+			<frame>
+				<reportElement x="0" y="417" width="555" height="110" uuid="aa7683df-0aba-41e5-8d7c-b6129659e23e"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<staticText>
+					<reportElement x="0" y="0" width="555" height="110" uuid="eb46e93f-712a-42b8-b23d-a27926fcb00a"/>
+					<textElement textAlignment="Right" verticalAlignment="Top">
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[اقرار العمليه:
+- اقر انا الموقع ادناه على ان يجرى(الى/لطفلى/لوالدتى/لزوجتى)الطبيب الجراح.
+- اوافق على اى اجراءات ضرورية يتخذها الطبيب اثناء الجراحة واوافق على تخديرى لهذه الجراحة(تخدير كلى تخدير موضعى) علماً بانى قرأت التعليمات الخاصة بمرضى المستشفى .
+- اوافق على دخولى المستشفى للعلاج تحت الملاحظة.
+- وقد رتبت لشخص يرافقنى اثناء العودة لمنزلى بعد الخروج من المستشفى وعلمت انه لا يمكننى قيادة سيارة او استخدام ايه ادوات ومعدات كهربائية وميكانيكية .
+  بالنسبة للنقابات المتعاقدة مع المستشفى (الصفة الشامله) لا تشمل (الادويه-المستلزمات الطبية بالمحضن).  -
+- استشارى الاطفال فرق الدرجة(اقامه-رعايه طبية-الخدمة الفندقيه-الدمغه).
+]]></text>
+				</staticText>
+			</frame>
+			<frame>
+				<reportElement x="0" y="537" width="555" height="81" uuid="3235747b-7af0-4735-ad03-56b4bd97c64d"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<rectangle>
+					<reportElement x="372" y="0" width="183" height="20" uuid="73880848-4df9-439c-867b-bd109e0539d9"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="176" y="0" width="196" height="20" uuid="7d40c99e-20e0-4fa3-90f6-8a06be990912"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="0" width="175" height="20" uuid="5f6ecfbb-1982-41f6-80eb-4923f80339a7"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="20" width="554" height="20" uuid="0cba0ebb-72b9-4852-b3e3-e9c579a0c2f4"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="410" y="40" width="145" height="20" uuid="8e037f22-8b38-4c82-aa25-9539e8aa4629"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="40" width="129" height="20" uuid="1afbe61c-0294-44ae-94d2-98dbdd2b12dc"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="176" y="40" width="105" height="20" uuid="12e0c257-c1d0-48a7-94ab-af4b23996412"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="40" width="175" height="20" uuid="d9fa4936-3fec-4bb1-94ab-3e9d2c365d9d"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="1" y="60" width="280" height="20" uuid="52905c0e-de28-4524-9147-21f5adc25984"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="60" width="274" height="20" uuid="85ca3caa-99ae-4ebb-abd8-ef5af46ff4f6"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<staticText>
+					<reportElement style="Fields" x="476" y="0" width="79" height="20" uuid="9d01fac3-c02a-4924-bc19-13879c00555f">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[اسم المريض :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="476" y="0" width="79" height="20" uuid="f2957011-5c5b-42f5-a5b7-62b3c46b5135">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Patient Name]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="372" y="0" width="104" height="20" uuid="69979de8-7720-4c03-a597-ad505defec4d"/>
+					<textFieldExpression><![CDATA[$F{PBPTNLK}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement style="Fields" x="293" y="0" width="79" height="20" uuid="b65a17ca-8a76-434b-985f-5eaf21c12080">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Sponsor]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="293" y="0" width="79" height="20" uuid="1c3bc4c3-6381-43f9-8834-c3f8c0e23c30">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[المرافق :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="431" y="20" width="124" height="20" uuid="4aa1c251-a922-4bae-94b1-576a7cb41589">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[سعر الاقامه:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="431" y="20" width="124" height="20" uuid="fce3d8c2-e5e5-4711-a740-2f09f444a67a">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: accommodation price ]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="176" y="20" width="117" height="20" uuid="430aef31-6cc7-453b-a31f-9681beccafea">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[توقيع المريض:  ]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="176" y="20" width="117" height="20" uuid="60f168a2-22b9-4d04-b6e3-76bedc4fc141">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Patient signature]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="97" y="0" width="79" height="20" uuid="cdd18ca7-7caa-49ef-b684-7842c4ed0620">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[دخل بمعرفة :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="97" y="0" width="79" height="20" uuid="183d8933-fd1a-4916-96ba-28a621052e30">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: knowledge by]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="476" y="60" width="79" height="20" uuid="9b86975e-1fc2-4928-bf19-e619091b766e">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Discharge by]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="476" y="60" width="79" height="20" uuid="f2eb975a-43f5-4bc6-968f-19f2ad3050df">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[خروج بمعرفة :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="202" y="60" width="79" height="20" uuid="fc6adefe-590f-40ea-8380-79052f7210bd">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[تاريخ الخروج :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="202" y="60" width="79" height="20" uuid="d3483e0d-87be-4980-b6e3-b96db356331c">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Discharge Date]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="476" y="40" width="79" height="20" uuid="583364c2-68c4-4497-888e-2f82703cc13f">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[اسباب اخرى :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="476" y="40" width="79" height="20" uuid="6ead9a52-ae60-4f37-bbbb-20ba09b49618">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Others]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="331" y="40" width="79" height="20" uuid="106aaba8-1d6a-4eab-aaf5-d3c602507be7">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Referral]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="331" y="40" width="79" height="20" uuid="bc0ee8f8-83ad-48e2-9581-8e692422bcbe">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[محول الى  :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="202" y="40" width="79" height="20" uuid="c5012bef-4e83-4ab3-ae34-58121bc0814f">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: On his request]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="202" y="40" width="79" height="20" uuid="a2732ee5-06fc-4dfa-ac24-d1f1a9e03a75">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[على مسئولية  :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="125" y="40" width="51" height="20" uuid="f6171303-c3aa-4090-88c6-f972a2049c14">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: Normal]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="125" y="40" width="51" height="20" uuid="2b7e4658-0921-4be2-a5e8-3ec9fafa5abf">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[طبيعى :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="36" y="40" width="51" height="20" uuid="b8104298-8aa4-4d12-8410-49665bd21165">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[السبب :]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="36" y="40" width="51" height="20" uuid="5ad13c1b-99a9-42bc-98b0-32220fab8387">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="9"/>
+					</textElement>
+					<text><![CDATA[: reason]]></text>
+				</staticText>
+				<rectangle>
+					<reportElement x="442" y="44" width="15" height="13" uuid="6c643653-fc60-48e3-be11-150bce08152d"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="300" y="43" width="15" height="13" uuid="f6e9a4c0-d3b8-4576-9bd5-398b519b042b"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="181" y="43" width="15" height="13" uuid="48f9e8a0-c3cc-4f33-a313-aecee0b892c9"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="97" y="43" width="15" height="13" uuid="bfcfd405-6ec4-4397-ab15-adca840d53ef"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="10" y="43" width="15" height="13" uuid="03a3dd40-8af2-4def-b135-7815d2a97f89"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<textField isBlankWhenNull="true">
+					<reportElement x="176" y="0" width="117" height="20" uuid="d35822ac-7ecd-4adc-b322-b943d59f2e7e"/>
+					<textFieldExpression><![CDATA[$F{DACMNLK}]]></textFieldExpression>
+				</textField>
+				<textField isBlankWhenNull="true">
+					<reportElement x="1" y="0" width="96" height="20" uuid="28120e89-2af5-40b8-9fd6-5f1070f12673"/>
+					<textFieldExpression><![CDATA[$F{THHPNLK}]]></textFieldExpression>
+				</textField>
+			</frame>
+			<staticText>
+				<reportElement x="1" y="42" width="161" height="20" uuid="d7269692-b479-4fdb-bbbe-7d6e809a6181">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[بيانات المريض]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="0" y="42" width="162" height="20" uuid="e6b0885a-b28c-478e-bbbe-d26a021f0bcd">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[Patient Information]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="0" y="310" width="113" height="20" uuid="a9928a36-3993-41fa-ac37-8331e37c58e2">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[بيانات الجراحة]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="1" y="310" width="161" height="20" uuid="0645c449-2a6b-4df6-89b0-94c38173ba0e">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[Surgery Information]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="1" y="196" width="100" height="20" uuid="b016a106-19b0-456b-8731-fdfe828c4c0e">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[بيانات الضامن]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="2" y="196" width="162" height="20" uuid="468a0df7-2fd6-43ee-9648-c5ccfc2f443f">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[Sponsor Information]]></text>
+			</staticText>
+			<frame>
+				<reportElement x="0" y="217" width="555" height="83" uuid="e64dfbc7-dfe7-4e56-ba55-d89ea95ea69b"/>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<rectangle>
+					<reportElement x="0" y="1" width="555" height="20" uuid="6e3b174f-f93b-4fb7-bba1-f1dfa5e041c1"/>
+					<graphicElement>
+						<pen lineWidth="0.0"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="22" width="555" height="20" uuid="dc5548c3-5cce-4f96-9a84-2459f31e9deb"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="42" width="274" height="20" uuid="c62436ce-82a2-4024-8e5b-92f3bf576fe9"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="42" width="281" height="20" uuid="98cf262a-b176-443a-a770-d67860b0e5d1"/>
+					<graphicElement>
+						<pen lineWidth="0.25"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="281" y="62" width="274" height="20" uuid="684cba41-2687-4e9c-85fa-d22896835bd0"/>
+					<graphicElement>
+						<pen lineWidth="0.0"/>
+					</graphicElement>
+				</rectangle>
+				<rectangle>
+					<reportElement x="0" y="62" width="281" height="20" uuid="9cd6c5d6-b6a7-488b-9e28-e75446465998"/>
+					<graphicElement>
+						<pen lineWidth="0.0"/>
+					</graphicElement>
+				</rectangle>
+				<staticText>
+					<reportElement style="Fields" x="0" y="22" width="100" height="20" uuid="1b9f9792-d1d5-42bd-93e3-9f604c093a60">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Address:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="1" width="100" height="21" uuid="c7a12ee3-081f-411d-a039-12c0ce83c337">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[الاسم رباعى:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="21" width="100" height="21" uuid="07e9a448-ed3e-4d7c-b6a3-ac94e2920688">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[العنوان:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="0" width="100" height="22" uuid="5de320e9-99b7-41b4-8370-60721d41f88e">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Name:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="62" width="60" height="20" uuid="345ef9b1-623f-44b6-a5be-0a389b7f5f3c">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Tel.No.:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="61" width="60" height="22" uuid="da661087-acb5-4aa1-8545-37743c170a15">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Mobile:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="61" width="59" height="22" uuid="144b933a-e06c-4f9d-b3f9-dc49f9bd8912">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[محمول:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="42" width="79" height="20" uuid="b27114ff-152f-490d-bbe6-57445d5a165d">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[رقم البطاقة/جواز سفر:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="62" width="59" height="21" uuid="22a19370-379f-47f4-87e6-4a8bc2d395d3">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[ت.منزل:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="0" y="42" width="73" height="20" uuid="ddb8cf28-ae8b-4910-9241-f4b5c5d11cbb">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<textElement>
+						<font size="8"/>
+					</textElement>
+					<text><![CDATA[ID/Passport No.:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="42" width="60" height="20" uuid="2206a8ee-0025-4510-aca5-3fe590ff8c8a">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[Next of Kin:]]></text>
+				</staticText>
+				<staticText>
+					<reportElement style="Fields" x="281" y="42" width="59" height="20" uuid="440b62ee-fa99-464d-a42b-839b8ba4822b">
+						<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+					</reportElement>
+					<text><![CDATA[درجة القرابة:]]></text>
+				</staticText>
+				<textField isBlankWhenNull="true">
+					<reportElement x="100" y="2" width="355" height="20" uuid="e91f3ba5-8db9-4eba-baed-a04250546bf2"/>
+					<textFieldExpression><![CDATA[$F{DACMNLK}]]></textFieldExpression>
+				</textField>
+			</frame>
+			<staticText>
+				<reportElement style="Fields" x="353" y="350" width="59" height="20" uuid="93cd3219-f47a-49a4-9e83-d9710271f631">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<text><![CDATA[الدرجة:]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="Fields" x="352" y="350" width="60" height="20" uuid="f59375fc-1347-4726-9441-c566dbe147ea">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<text><![CDATA[:accommodition]]></text>
+			</staticText>
+		</band>
+	</detail>
+	<summary>
+		<band height="20" splitType="Stretch">
+			<staticText>
+				<reportElement x="451" y="0" width="100" height="20" uuid="476238ea-4376-4e62-97d8-04ed9ee1af89"/>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="SansSerif" size="5" isBold="false"/>
+				</textElement>
+				<text><![CDATA[Powered By D.M.S.]]></text>
+			</staticText>
+		</band>
+	</summary>
+	<noData>
+		<band height="123">
+			<staticText>
+				<reportElement mode="Opaque" x="151" y="103" width="253" height="20" backcolor="#FFCC00" uuid="397db3b6-453f-4cc5-b9af-a93685ffb228">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="13" isBold="false"/>
+				</textElement>
+				<text><![CDATA[No Data Found]]></text>
+			</staticText>
+			<staticText>
+				<reportElement mode="Opaque" x="151" y="103" width="253" height="20" backcolor="#FFCC00" uuid="e4a3a4ed-93a4-4eb2-a7e6-ec2777c516d1">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.25"/>
+					<topPen lineWidth="0.25"/>
+					<leftPen lineWidth="0.25"/>
+					<bottomPen lineWidth="0.25"/>
+					<rightPen lineWidth="0.25"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="13" isBold="false"/>
+				</textElement>
+				<text><![CDATA[لاتوجد بيانات]]></text>
+			</staticText>
+			<textField pattern="dd/MM/yyyy">
+				<reportElement x="54" y="35" width="87" height="20" uuid="83e06fa4-0cfc-4da9-80b2-ca93f39d634a"/>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[new java.util.Date()]]></textFieldExpression>
+			</textField>
+			<image scaleImage="FillFrame">
+				<reportElement x="453" y="31" width="81" height="48" uuid="b9ce519f-d392-47c7-8c3b-5a7819d6780f">
+					<printWhenExpression><![CDATA[false]]></printWhenExpression>
+				</reportElement>
+				<imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\HOSP.BMP"]]></imageExpression>
+			</image>
+			<textField pattern="HH.mm">
+				<reportElement x="54" y="56" width="87" height="20" uuid="975fe122-775e-4a3f-a332-649c83709f07"/>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font size="9"/>
+				</textElement>
+				<textFieldExpression><![CDATA[new java.util.Date()]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="7" y="35" width="46" height="20" uuid="5cd786f1-cb2f-4473-8749-d6f5d3b50c86">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Date :]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="56" width="46" height="20" uuid="ad8ae75f-43d5-430f-bfe8-91b3e5ad1305">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[الوقت]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="193" y="11" width="166" height="27" uuid="01f91705-5024-4bc8-933a-e8a9c01f1858">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<textElement verticalAlignment="Middle">
+					<font size="13"/>
+				</textElement>
+				<text><![CDATA[ Admission Form]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="35" width="46" height="20" uuid="e3ca5b09-30a5-4d74-9619-a80ed52233fa">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[التاريخ]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="56" width="46" height="20" uuid="b9e26286-56a2-44e3-893a-6d89da6ba4aa">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.0"/>
+					<topPen lineWidth="0.0"/>
+					<leftPen lineWidth="0.0"/>
+					<bottomPen lineWidth="0.0"/>
+					<rightPen lineWidth="0.0"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Time :]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="193" y="11" width="166" height="27" uuid="a441ad0b-27ad-42f5-94d1-bffb27942691">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<textElement>
+					<font fontName="DejaVu Sans" size="13" isBold="false" isUnderline="false"/>
+				</textElement>
+				<text><![CDATA[استمارة دخول]]></text>
+			</staticText>
+			<line>
+				<reportElement x="8" y="91" width="543" height="1" uuid="f86869fc-1fc6-499d-97d0-34661e788258"/>
+			</line>
+			<textField>
+				<reportElement x="214" y="56" width="74" height="20" uuid="9a37a48d-1dbc-4791-ba50-91cff8e91a02"/>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textFieldExpression><![CDATA[$P{medical_no}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="362" y="56" width="40" height="20" uuid="2d5c663d-40af-4d0a-b494-285cadf59675"/>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textFieldExpression><![CDATA[$P{casn}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="149" y="56" width="62" height="20" uuid="aa78b286-95da-48c9-971d-18348e99b0c0">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement>
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[الرقم الطبى]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="149" y="56" width="62" height="20" uuid="cfc48b1c-4ed0-45d6-99fd-b9980a09e33e">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<textElement>
+					<font fontName="DejaVu Sans"/>
+				</textElement>
+				<text><![CDATA[Medical No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="299" y="56" width="61" height="20" uuid="6d4e4727-7482-4776-a705-2fc8bfa5def1">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "L" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<text><![CDATA[Case No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="299" y="56" width="61" height="20" uuid="c33c11b9-df2e-40d1-9a51-46007164631f">
+					<printWhenExpression><![CDATA[$P{lang}.equals( "A" )]]></printWhenExpression>
+				</reportElement>
+				<box>
+					<bottomPen lineWidth="0.25"/>
+				</box>
+				<text><![CDATA[رقم الحالة]]></text>
+			</staticText>
+		</band>
+	</noData>
+</jasperReport>

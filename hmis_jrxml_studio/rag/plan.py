@@ -206,6 +206,8 @@ def build_report_plan(request, matches, glossary_terms=None, all_records=None, s
     has_range = bool(re.search(r"\b(from|between|range|date range)\b|من|بين", request, re.I))
     for intent, clues, operator, p1, p2 in filter_specs:
         mentioned = _contains_any(tokens, clues)
+        if explicit_filter and filter_intents and intent not in filter_intents:
+            continue
         if mentioned and (intent != "date" or has_range) and intent not in group_intents:
             suffixes = {"department": ("DPCD", "DEPT_ID"), "doctor": ("DRCD", "DOCTOR_ID"), "hospital": ("HSCD", "HOSPITAL_ID"), "date": ("DATE", "_DT", "_DATE")}.get(intent, ())
             key_match = next((x for x in usable if any(str(x.get("column", "")).upper().endswith(suffix) for suffix in suffixes)), None)

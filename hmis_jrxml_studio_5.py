@@ -428,7 +428,11 @@ def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
                 "COLUMN_NAME": col.get("name", ""), "COLUMN_COMMENTS": col.get("comment", ""),
                 "DATA_TYPE": col.get("dataType", ""), "JAVA_CLASS": col.get("javaClass", ""),
                 "DATA_LENGTH": col.get("length", ""), "DATA_PRECISION": col.get("precision", ""),
-                "DATA_SCALE": col.get("scale", ""), "NULLABLE": col.get("nullable", "")
+                "DATA_SCALE": col.get("scale", ""), "NULLABLE": col.get("nullable", ""),
+                "TABLE_DOMAIN": table.get("domain", ""), "TABLE_PURPOSE": table.get("purpose", ""),
+                "COLUMN_PURPOSE": col.get("purpose", ""),
+                "RAG_PRIORITY": col.get("priority", table.get("priority", "normal")),
+                "RAG_ENABLED": col.get("enabled", table.get("enabled", "Y")),
             }
             if not q or q in json.dumps(row, ensure_ascii=False).lower(): rows.append(row)
             if len(rows) >= max(1, min(int(limit or 300), 60000)): return rows
@@ -1820,6 +1824,33 @@ def _rag_profile_payload(state):
         "joinNotes": join_notes,
         "joinEvidence": [note for note in join_notes if any(token in note.lower() for token in ("foreign key", "semantic profile", "shared", "weak join", "no catalog join path"))],
     }
+
+
+def _scope_schema_rows_to_pins(schema_rows, pinned_tables=None, pinned_columns=None):
+    """Filter catalog rows to user-pinned tables/columns when supplied."""
+    tables = {str(t or "").strip().upper() for t in (pinned_tables or []) if str(t or "").strip()}
+    cols = []
+    seen_cols = set()
+    for item in (pinned_columns or []):
+        if isinstance(item, dict):
+            t = str(item.get("table") or "").strip().upper()
+            c = str(item.get("column") or "").strip().upper()
+        elif isinstance(item, str) and "." in item:
+            t, c = item.split(".", 1)
+            t, c = t.strip().upper(), c.strip().upper()
+        else:
+            continue
+        if t and c and (t, c) not in seen_cols:
+            seen_cols.add((t, c))
+            cols.append((t, c))
+            tables.add(t)
+    if not tables:
+        return list(schema_rows or []), []
+    scoped = [
+        r for r in (schema_rows or [])
+        if isinstance(r, dict) and str(r.get("TABLE_NAME") or r.get("TABLE") or "").strip().upper() in tables
+    ]
+    return scoped, cols
 
 
 def rag_plan_report(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edit_request="", llm_settings=None):
@@ -4883,11 +4914,24 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 raise ValueError("Fragment directory must stay within --work-dir")
             self._send_json({"overrides": load_fragment_overrides(fragment_dir)})
         elif path in ("/api/rag-plan", "/api/rag-generate"):
-            schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 60000)
+            raw_schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 60000)
+            pinned_tables = data.get("pinnedTables") if isinstance(data.get("pinnedTables"), list) else []
+            pinned_columns = data.get("pinnedColumns") if isinstance(data.get("pinnedColumns"), list) else []
+            schema_rows, normalized_pinned_cols = _scope_schema_rows_to_pins(raw_schema_rows, pinned_tables, pinned_columns)
+            if not schema_rows and (pinned_tables or pinned_columns):
+                schema_rows = raw_schema_rows
             glossary_store = getattr(self.server, "glossary_store", None)
             terms = glossary_store.get().get("terms", []) if glossary_store else []
             if path == "/api/rag-plan":
-                self._send_json(rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {})))
+                result = rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}))
+                if normalized_pinned_cols and isinstance(result.get("plan"), dict) and not data.get("plan"):
+                    existing = {(str(c.get("table", "")).upper(), str(c.get("column", "")).upper()) for c in result["plan"].get("columns", [])}
+                    for t, c in normalized_pinned_cols:
+                        if (t, c) not in existing:
+                            result["plan"].setdefault("columns", []).append({"table": t, "column": c, "field": c, "header_en": c, "header_ar": "", "reason": "pinned by user", "score": 1.0})
+                            existing.add((t, c))
+                    result["plan"]["tables"] = sorted({str(x).upper() for x in result["plan"].get("tables", [])} | {t for t, _ in normalized_pinned_cols})
+                self._send_json(result)
             else:
                 result = _rag_generate_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("sql"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}))
                 if data.get("planEdited") is True and result.get("jrxml"):

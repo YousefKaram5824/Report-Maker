@@ -2,7 +2,14 @@
 
 Stores table and column dictionary metadata (never credentials or data rows)
 in a standard UTF-8 CSV file under the configured work directory so it can be
-opened directly in Excel/TOAD tools and only fetched from Oracle once.
+opened and annotated directly in Excel/TOAD tools and only fetched from Oracle once.
+
+Editable user annotation columns preserved across refreshes:
+- TABLE_DOMAIN: main domain (e.g. reporting, doctors, departments, patients, billing, pharmacy)
+- TABLE_PURPOSE: short explanation of what the table holds
+- COLUMN_PURPOSE: short explanation of what the column holds / how to use it
+- RAG_PRIORITY: core | normal | low | ignore
+- RAG_ENABLED: Y | N
 """
 import csv
 import datetime
@@ -15,8 +22,9 @@ import threading
 from .identifiers import normalize_catalog_identifier
 
 CATALOG_CACHE_FILENAME = "oracle_catalog.csv"
+RELATIONSHIPS_CACHE_FILENAME = "oracle_relationships.csv"
 LEGACY_CATALOG_CACHE_FILENAME = "oracle_catalog.json.gz"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 MAX_CACHE_BYTES = 64 * 1024 * 1024
 CSV_COLUMNS = (
     "TABLE_NAME",
@@ -31,6 +39,27 @@ CSV_COLUMNS = (
     "OBJECT_TYPE",
     "TABLE_COMMENTS",
     "COLUMN_COMMENTS",
+    "TABLE_DOMAIN",
+    "TABLE_PURPOSE",
+    "COLUMN_PURPOSE",
+    "RAG_PRIORITY",
+    "RAG_ENABLED",
+    "SOURCE",
+)
+ANNOTATION_COLUMNS = (
+    "TABLE_DOMAIN",
+    "TABLE_PURPOSE",
+    "COLUMN_PURPOSE",
+    "RAG_PRIORITY",
+    "RAG_ENABLED",
+)
+REL_COLUMNS = (
+    "CONSTRAINT_NAME",
+    "TABLE_NAME",
+    "COLUMN_NAME",
+    "REFERENCED_TABLE",
+    "REFERENCED_COLUMN",
+    "POSITION",
     "SOURCE",
 )
 _LOCK = threading.RLock()
@@ -38,6 +67,10 @@ _LOCK = threading.RLock()
 
 def catalog_cache_path(work_dir) -> Path:
     return Path(work_dir).resolve() / CATALOG_CACHE_FILENAME
+
+
+def relationships_cache_path(work_dir) -> Path:
+    return Path(work_dir).resolve() / RELATIONSHIPS_CACHE_FILENAME
 
 
 def _legacy_cache_path(work_dir) -> Path:
@@ -54,6 +87,27 @@ def _file_mtime_iso(path: Path) -> str:
         return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     except OSError:
         return ""
+
+
+def _default_priority(table_name: str) -> str:
+    upper = str(table_name or "").upper()
+    if upper.startswith(("TEMP_", "TMP_", "TEST_", "BAK_", "__EF")) or upper.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
+        return "low"
+    return "normal"
+
+
+def _normalize_priority(value: str, table_name: str) -> str:
+    v = str(value or "").strip().lower()
+    if v in ("core", "high", "normal", "low", "ignore"):
+        return "core" if v == "high" else v
+    return _default_priority(table_name)
+
+
+def _normalize_enabled(value: str) -> str:
+    v = str(value or "").strip().upper()
+    if v in ("N", "NO", "FALSE", "0"):
+        return "N"
+    return "Y"
 
 
 def oracle_data_type_to_java(data_type: str, precision="", scale="") -> str:
@@ -86,6 +140,46 @@ def oracle_data_type_to_java(data_type: str, precision="", scale="") -> str:
     return "java.lang.String"
 
 
+def _load_existing_annotations(path: Path) -> tuple:
+    """Return (table_annotations, column_annotations) from an existing catalog CSV."""
+    table_notes = {}
+    col_notes = {}
+    if not path.is_file():
+        return table_notes, col_notes
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            for row in reader:
+                t = normalize_catalog_identifier(row.get("TABLE_NAME"))
+                c = normalize_catalog_identifier(row.get("COLUMN_NAME"))
+                if not t or not c:
+                    continue
+                td = str(row.get("TABLE_DOMAIN") or "").strip()
+                tp = str(row.get("TABLE_PURPOSE") or "").strip()
+                pr = str(row.get("RAG_PRIORITY") or "").strip()
+                en = str(row.get("RAG_ENABLED") or "").strip()
+                cp = str(row.get("COLUMN_PURPOSE") or "").strip()
+                if td or tp or pr or en:
+                    existing = table_notes.setdefault(t, {})
+                    if td and not existing.get("TABLE_DOMAIN"):
+                        existing["TABLE_DOMAIN"] = td
+                    if tp and not existing.get("TABLE_PURPOSE"):
+                        existing["TABLE_PURPOSE"] = tp
+                    if pr and not existing.get("RAG_PRIORITY"):
+                        existing["RAG_PRIORITY"] = pr
+                    if en and not existing.get("RAG_ENABLED"):
+                        existing["RAG_ENABLED"] = en
+                if cp or pr or en:
+                    col_notes[(t, c)] = {
+                        "COLUMN_PURPOSE": cp,
+                        "RAG_PRIORITY": pr,
+                        "RAG_ENABLED": en,
+                    }
+    except (OSError, ValueError, csv.Error):
+        return {}, {}
+    return table_notes, col_notes
+
+
 def rows_to_catalog_payload(rows, jdbc_url: str = "", source: str = "oracle-user-catalog") -> dict:
     """Convert normalized USER_TAB_COLUMNS rows into the Studio catalog schema."""
     tables = {}
@@ -98,16 +192,29 @@ def rows_to_catalog_payload(rows, jdbc_url: str = "", source: str = "oracle-user
         if not table_name or not column_name:
             continue
         entry = tables.get(table_name)
+        table_domain = str(row.get("TABLE_DOMAIN") or "").strip()
+        table_purpose = str(row.get("TABLE_PURPOSE") or "").strip()
+        raw_priority = str(row.get("RAG_PRIORITY") or "").strip()
+        raw_enabled = str(row.get("RAG_ENABLED") or "").strip()
         if entry is None:
             entry = {
                 "owner": str(row.get("OWNER") or "").strip(),
                 "objectType": str(row.get("OBJECT_TYPE") or "TABLE").strip() or "TABLE",
                 "comment": str(row.get("TABLE_COMMENTS") or "").strip(),
+                "domain": table_domain,
+                "purpose": table_purpose,
+                "priority": _normalize_priority(raw_priority, table_name),
+                "enabled": _normalize_enabled(raw_enabled) if raw_enabled else "Y",
                 "columns": [],
             }
             tables[table_name] = entry
-        elif not entry.get("comment") and row.get("TABLE_COMMENTS"):
-            entry["comment"] = str(row.get("TABLE_COMMENTS") or "").strip()
+        else:
+            if not entry.get("comment") and row.get("TABLE_COMMENTS"):
+                entry["comment"] = str(row.get("TABLE_COMMENTS") or "").strip()
+            if not entry.get("domain") and table_domain:
+                entry["domain"] = table_domain
+            if not entry.get("purpose") and table_purpose:
+                entry["purpose"] = table_purpose
         data_type = str(row.get("DATA_TYPE") or "").strip()
         precision = "" if row.get("DATA_PRECISION") is None else str(row.get("DATA_PRECISION"))
         scale = "" if row.get("DATA_SCALE") is None else str(row.get("DATA_SCALE"))
@@ -121,6 +228,9 @@ def rows_to_catalog_payload(rows, jdbc_url: str = "", source: str = "oracle-user
             "scale": scale,
             "nullable": "" if row.get("NULLABLE") is None else str(row.get("NULLABLE")),
             "comment": str(row.get("COLUMN_COMMENTS") or "").strip(),
+            "purpose": str(row.get("COLUMN_PURPOSE") or "").strip(),
+            "priority": _normalize_priority(raw_priority, table_name) if raw_priority else entry["priority"],
+            "enabled": _normalize_enabled(raw_enabled) if raw_enabled else entry["enabled"],
         })
         column_count += 1
     safe_jdbc = str(jdbc_url or "").strip()
@@ -149,6 +259,10 @@ def catalog_payload_to_rows(payload: dict) -> list:
         owner = str(table.get("owner") or "")
         object_type = str(table.get("objectType") or "TABLE")
         table_comment = str(table.get("comment") or "")
+        table_domain = str(table.get("domain") or "")
+        table_purpose = str(table.get("purpose") or "")
+        table_priority = _normalize_priority(table.get("priority", ""), table_name)
+        table_enabled = _normalize_enabled(table.get("enabled", "Y"))
         for col in table.get("columns") or []:
             if not isinstance(col, dict):
                 continue
@@ -165,16 +279,46 @@ def catalog_payload_to_rows(payload: dict) -> list:
                 "OBJECT_TYPE": object_type,
                 "TABLE_COMMENTS": table_comment,
                 "COLUMN_COMMENTS": col.get("comment", ""),
+                "TABLE_DOMAIN": table_domain,
+                "TABLE_PURPOSE": table_purpose,
+                "COLUMN_PURPOSE": str(col.get("purpose") or ""),
+                "RAG_PRIORITY": _normalize_priority(col.get("priority", "") or table_priority, table_name),
+                "RAG_ENABLED": _normalize_enabled(col.get("enabled", "") or table_enabled),
                 "SOURCE": default_source,
             })
     return rows
 
 
-def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracle-user-catalog") -> dict:
-    """Atomically persist Oracle table/column metadata as a standard UTF-8 CSV file."""
-    payload = rows_to_catalog_payload(rows, jdbc_url=jdbc_url, source=source)
-    flat_rows = catalog_payload_to_rows(payload)
+def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracle-user-catalog", preserve_annotations: bool = True) -> dict:
+    """Atomically persist Oracle table/column metadata as a standard UTF-8 CSV file.
+
+    When ``preserve_annotations`` is True and an existing ``oracle_catalog.csv``
+    is present, user-entered values in ``TABLE_DOMAIN``, ``TABLE_PURPOSE``,
+    ``COLUMN_PURPOSE``, ``RAG_PRIORITY``, and ``RAG_ENABLED`` are kept.
+    """
     path = catalog_cache_path(work_dir)
+    merged_rows = [dict(r) for r in (rows or []) if isinstance(r, dict)]
+    if preserve_annotations and path.is_file():
+        table_notes, col_notes = _load_existing_annotations(path)
+        for row in merged_rows:
+            t = normalize_catalog_identifier(row.get("TABLE_NAME"))
+            c = normalize_catalog_identifier(row.get("COLUMN_NAME"))
+            if not t or not c:
+                continue
+            tn = table_notes.get(t, {})
+            cn = col_notes.get((t, c), {})
+            if not str(row.get("TABLE_DOMAIN") or "").strip() and tn.get("TABLE_DOMAIN"):
+                row["TABLE_DOMAIN"] = tn["TABLE_DOMAIN"]
+            if not str(row.get("TABLE_PURPOSE") or "").strip() and tn.get("TABLE_PURPOSE"):
+                row["TABLE_PURPOSE"] = tn["TABLE_PURPOSE"]
+            if not str(row.get("COLUMN_PURPOSE") or "").strip() and cn.get("COLUMN_PURPOSE"):
+                row["COLUMN_PURPOSE"] = cn["COLUMN_PURPOSE"]
+            if not str(row.get("RAG_PRIORITY") or "").strip():
+                row["RAG_PRIORITY"] = cn.get("RAG_PRIORITY") or tn.get("RAG_PRIORITY") or ""
+            if not str(row.get("RAG_ENABLED") or "").strip():
+                row["RAG_ENABLED"] = cn.get("RAG_ENABLED") or tn.get("RAG_ENABLED") or ""
+    payload = rows_to_catalog_payload(merged_rows, jdbc_url=jdbc_url, source=source)
+    flat_rows = catalog_payload_to_rows(payload)
     temp = path.with_name(path.name + ".tmp")
     with _LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -287,3 +431,54 @@ def catalog_status(work_dir) -> dict:
         "source": str(payload.get("source") or "oracle-user-catalog"),
         "jdbcUrl": str(payload.get("jdbcUrl") or ""),
     }
+
+
+def save_oracle_relationships(work_dir, rows, source: str = "oracle-user-constraints") -> dict:
+    """Atomically persist Oracle FK relationships as a standard UTF-8 CSV file."""
+    path = relationships_cache_path(work_dir)
+    temp = path.with_name(path.name + ".tmp")
+    normalized = []
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        t = normalize_catalog_identifier(row.get("TABLE_NAME"))
+        c = normalize_catalog_identifier(row.get("COLUMN_NAME"))
+        rt = normalize_catalog_identifier(row.get("REFERENCED_TABLE"))
+        rc = normalize_catalog_identifier(row.get("REFERENCED_COLUMN"))
+        if not (t and c and rt and rc):
+            continue
+        normalized.append({
+            "CONSTRAINT_NAME": str(row.get("CONSTRAINT_NAME") or "").strip(),
+            "TABLE_NAME": t,
+            "COLUMN_NAME": c,
+            "REFERENCED_TABLE": rt,
+            "REFERENCED_COLUMN": rc,
+            "POSITION": str(row.get("POSITION") or "").strip(),
+            "SOURCE": str(row.get("SOURCE") or source),
+        })
+    with _LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with temp.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=REL_COLUMNS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(normalized)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.chmod(temp, 0o600)
+        except OSError:
+            pass
+        os.replace(str(temp), str(path))
+    return {"cached": True, "path": str(path), "relationshipCount": len(normalized)}
+
+
+def load_oracle_relationships(work_dir) -> list:
+    """Load persisted FK relationships from oracle_relationships.csv."""
+    path = relationships_cache_path(work_dir)
+    if not path.is_file():
+        return []
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            return list(csv.DictReader(stream))
+    except (OSError, ValueError, csv.Error):
+        return []

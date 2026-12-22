@@ -1,0 +1,624 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="regest_patient_booking_slip_A5" pageWidth="420" pageHeight="595" whenNoDataType="NoDataSection" columnWidth="396" leftMargin="12" rightMargin="12" topMargin="12" bottomMargin="12" uuid="e4d31eac-df38-4969-a080-d0c22e89678d">
+	<property name="ireport.zoom" value="1.0"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<parameter name="appoinment_number" class="java.lang.String">
+		<defaultValueExpression><![CDATA[""]]></defaultValueExpression>
+	</parameter>
+	<parameter name="hscd" class="java.lang.String"/>
+	<parameter name="SUBREPORT_DIR" class="java.lang.String" isForPrompting="false">
+		<defaultValueExpression><![CDATA["C:\\..\\"]]></defaultValueExpression>
+	</parameter>
+	<queryString>
+		<![CDATA[WITH booking_base AS (
+SELECT DISTINCT  "BMAPNBOK"."ABNMBR" AS ABNMBR, "BMAPNBOK"."ABMEDN" ,
+                 "BMAPNBOK"."ABACTN" ,
+                 "BMAPNBOK"."ABFCCD" ,
+                 "AMPATBIO"."PBPTNL" ,
+                 "AMPATBIO"."PBPTNA" ,
+                 "AMFINCAT"."FCFCNL" ,
+  	       "AMFINCAT"."FCFCNA" ,
+	       "BMAPNBOK"."ABRSCD" ,
+                 "BMAPNBOK"."ABDRN" ,
+                 "BMMORPRC"."MPPRCD" ,
+                 "TYPRCCOD"."PCPCNL" ,
+                 "AMCHARGE"."CHCUPR" ,
+                 "AMDOCMST"."DMDRNL" ,
+                 "AMDOCMST"."DMDRNA" ,
+                 "BMAPNBOK"."ABUSID" ,
+                 "BMAPNBOK"."ABDATE" ,
+                 
+                 TO_CHAR("BMAPNBOK"."ABDATE", 'FMDay', 'NLS_DATE_LANGUAGE=ENGLISH') AS BOOKING_DAY,
+                 "BMAPNBOK"."ABBGTM" ,
+                 "BMAPNBOK"."ABBKDT" ,
+                 "BMAPNBOK"."ABRFCD" ,
+                 "TYREFRAL"."RFRFNL" ,
+                 "TYREFRAL"."RFRFNA" ,
+                 "BMAPNBOK"."ABSTTM" ,
+                 "BMAPNBOK"."ABSTUS",
+                 "TYHSPTAL"."HSHSNL",
+                 "TYHSPTAL"."HSHSNA",
+
+
+                "AMPATBIO_EXTEN"."PBIDN"
+
+ FROM  "BMAPNBOK" ,
+       "AMPATBIO" ,
+       "AMFINCAT" ,
+       "BMMORPRC" ,
+       "TYPRCCOD" ,
+       "AMCHARGE" ,
+       "AMDOCMST" ,
+       "AMPATBIO_EXTEN",
+       "TYHSPTAL",
+       "TYREFRAL"
+ WHERE ( "BMAPNBOK"."ABMEDN" = "AMPATBIO"."PBMEDN" (+)) and
+       ( "BMAPNBOK"."ABHSCD" = "AMFINCAT"."FCHSCD" (+)) and
+       ( "BMAPNBOK"."ABFCCD" = "AMFINCAT"."FCFCCD" (+)) and
+       ( "BMAPNBOK"."ABHSCD" = "BMMORPRC"."MPHSCD" (+)) and
+       ( "BMAPNBOK"."ABNMBR" = "BMMORPRC"."MPNMBR" (+)) and
+       ( "BMMORPRC"."MPPRCD" = "TYPRCCOD"."PCPCCD" (+)) and
+       ( "BMMORPRC"."MPCHIT" = "AMCHARGE"."CHCHIT" (+)) and
+       ( "BMAPNBOK"."ABDRN" = "AMDOCMST"."DMDRN" (+)) and
+       ( "BMAPNBOK"."ABHSCD" = "AMDOCMST"."DMHSCD" (+)) and
+       ( "BMAPNBOK"."ABRFCD" = "TYREFRAL"."RFRFCD" (+)) and
+       ( "BMAPNBOK"."ABHSCD" = "AMCHARGE"."CHHSCD" ) and
+       ( "AMPATBIO"."PBAHSC" = "TYHSPTAL"."HSHSCD" )  AND
+       ( "AMPATBIO"."PBMEDN" = "AMPATBIO_EXTEN"."PBMEDN" )   and
+       (( "BMAPNBOK"."ABHSCD" =  $P{hscd}) and
+       ( "BMAPNBOK"."ABFCCD" like '%' ) and
+       (TO_CHAR("BMAPNBOK"."ABNMBR") = TRIM($P{appoinment_number})) )
+),
+hijri_year AS (
+    SELECT b.*,
+           TO_NUMBER(TO_CHAR(TRUNC(b.ABDATE), 'J')) AS HIJRI_JDN,
+           FLOOR((30 * (TO_NUMBER(TO_CHAR(TRUNC(b.ABDATE), 'J')) - 1948440) + 10646) / 10631) AS HIJRI_Y
+    FROM booking_base b
+),
+hijri_month AS (
+    SELECT y.*,
+           LEAST(12, GREATEST(1,
+             CEIL((y.HIJRI_JDN - (1 + (y.HIJRI_Y - 1) * 354
+                  + FLOOR((3 + 11 * y.HIJRI_Y) / 30) + 1948439) - 29) / 29.5) + 1
+           )) AS HIJRI_M
+    FROM hijri_year y
+)
+SELECT m.*,
+       LPAD(TO_CHAR(m.HIJRI_JDN -
+           (1 + CEIL(29.5 * (m.HIJRI_M - 1)) + (m.HIJRI_Y - 1) * 354
+             + FLOOR((3 + 11 * m.HIJRI_Y) / 30) + 1948439) + 1), 2, '0')
+       || '/' || LPAD(TO_CHAR(m.HIJRI_M), 2, '0')
+       || '/' || TO_CHAR(m.HIJRI_Y) AS HIJRI_DATE
+FROM hijri_month m]]>
+	</queryString>
+	<field name="ABNMBR" class="java.math.BigDecimal"/>
+	<field name="ABMEDN" class="java.math.BigDecimal"/>
+	<field name="ABACTN" class="java.math.BigDecimal"/>
+	<field name="ABFCCD" class="java.lang.String"/>
+	<field name="PBPTNL" class="java.lang.String"/>
+	<field name="PBPTNA" class="java.lang.String"/>
+	<field name="FCFCNL" class="java.lang.String"/>
+	<field name="FCFCNA" class="java.lang.String"/>
+	<field name="ABRSCD" class="java.lang.String"/>
+	<field name="ABDRN" class="java.math.BigDecimal"/>
+	<field name="MPPRCD" class="java.lang.String"/>
+	<field name="PCPCNL" class="java.lang.String"/>
+	<field name="CHCUPR" class="java.math.BigDecimal"/>
+	<field name="DMDRNL" class="java.lang.String"/>
+	<field name="DMDRNA" class="java.lang.String"/>
+	<field name="ABUSID" class="java.lang.String"/>
+	<field name="ABDATE" class="java.sql.Timestamp"/>
+	<field name="ABBGTM" class="java.math.BigDecimal"/>
+	<field name="ABBKDT" class="java.sql.Timestamp"/>
+	<field name="ABRFCD" class="java.lang.String"/>
+	<field name="RFRFNL" class="java.lang.String"/>
+	<field name="RFRFNA" class="java.lang.String"/>
+	<field name="ABSTTM" class="java.math.BigDecimal"/>
+	<field name="ABSTUS" class="java.lang.String"/>
+	<field name="HSHSNL" class="java.lang.String"/>
+	<field name="HSHSNA" class="java.lang.String"/>
+	<field name="PBIDN" class="java.lang.String"/>
+	<field name="HIJRI_DATE" class="java.lang.String"/>
+	<field name="BOOKING_DAY" class="java.lang.String"/>
+	<group name="booking_group" isStartNewPage="true">
+		<groupExpression><![CDATA[String.valueOf($F{ABNMBR})]]></groupExpression>
+		<groupHeader>
+			<band height="263">
+				<staticText>
+					<reportElement x="6" y="2" width="383" height="18" forecolor="#087681" uuid="d2e72974-5bf1-4891-b5c9-4a2a6b572635"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="10" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Patient & booking details / بيانات المريض والحجز]]></text>
+				</staticText>
+				<staticText>
+					<reportElement x="6" y="25" width="188" height="9" forecolor="#52616E" uuid="2cc360f8-d20c-4f0d-b08d-4745d56622bc"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Medical No. / الرقم الطبي]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="34" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="6e673cd0-3c3b-47f7-be75-d9767c8e4eea"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[String.valueOf($F{ABMEDN})]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="25" width="188" height="9" forecolor="#52616E" uuid="69e5a91f-b93b-4a4e-9ba8-f4d8365693a5"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[ID No. / رقم الهوية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="34" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="37fc5d7f-aa6a-47f9-97fc-ecd6ac2a792d"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{PBIDN}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="46" width="188" height="9" forecolor="#52616E" uuid="1c4992bc-caa0-4b9a-94c8-393a0fc8f9d1"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Account No. / رقم الحساب]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="55" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="8271cab0-9111-4779-b561-4634b01f1375"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[String.valueOf($F{ABACTN})]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="46" width="188" height="9" forecolor="#52616E" uuid="c17cbd9c-0b33-412b-9fec-caf38c4cc915"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Booking No. / رقم الحجز]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="55" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="b54ef64e-70c5-4b87-adf7-7eb8384ecc40"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[String.valueOf($F{ABNMBR})]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="67" width="188" height="9" forecolor="#52616E" uuid="8f6e3760-44be-4d20-9909-e5f4fb7cc024"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Patient (EN) / المريض بالإنجليزية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="77" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="87a39796-1eaa-4842-9d9c-75605920db5a"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{PBPTNL}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="67" width="188" height="9" forecolor="#52616E" uuid="e694d54b-ed35-44cf-a9a4-fc78d85022b8"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Patient (AR) / المريض بالعربية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="77" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="1024d6dc-83b3-44dc-b395-dec0cfe44e8e"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{PBPTNA}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="89" width="188" height="9" forecolor="#52616E" uuid="4c5aa3d8-8ff7-4535-84b0-b29734a2b65c"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Financial Category / الفئة المالية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="98" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="69cc0476-4481-411c-953d-1ae6cc5e39d4"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{FCFCNL}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="89" width="188" height="9" forecolor="#52616E" uuid="cb021f8b-b262-4a15-b59d-1fc529c803b9"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[الفئة المالية (عربي)]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="98" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="85401679-92e7-42e1-9a93-8f7a24778d8a"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{FCFCNA}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="110" width="188" height="9" forecolor="#52616E" uuid="deec9f4b-42ff-446c-ae3f-c28aec9aeeda"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Clinic / العيادة]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="119" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="98669c76-7789-480d-9719-e83c19ea2904"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{ABRSCD}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="110" width="188" height="9" forecolor="#52616E" uuid="024f628b-dede-4112-a2ef-24794a231492"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Doctor Code / كود الطبيب]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="119" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="73008ada-6bb4-452e-94c3-4e5430c5e7f3"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[String.valueOf($F{ABDRN})]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="131" width="188" height="9" forecolor="#52616E" uuid="ea7ad074-a0cd-4c2c-a39a-d5e50ccb9e52"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Doctor (EN) / الطبيب بالإنجليزية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="141" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="d27987a2-34fd-47c5-80ad-2c7ec1e6ac2b"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{DMDRNL}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="131" width="188" height="9" forecolor="#52616E" uuid="d11453f6-8914-45b9-85f7-f4cefae7a40c"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Doctor (AR) / الطبيب بالعربية]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="141" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="9c0db664-3669-4cbd-a187-c6a76c64418d"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{DMDRNA}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="153" width="188" height="9" forecolor="#52616E" uuid="5d34aa9c-431d-43c2-a4d2-3d54022b8248"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Booking User / مستخدم الحجز]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="162" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="367f7b9e-d1f9-4ebf-a332-adbf1a3b354b"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{ABUSID}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="153" width="188" height="9" forecolor="#52616E" uuid="d18cb503-77bc-4f6b-9b3f-e619af9a5a58"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Status / الحالة]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="162" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="ba6257b6-ae3f-4fa1-b049-681592477778"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{ABSTUS}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="174" width="188" height="9" forecolor="#52616E" uuid="56fa304e-552e-461d-b2f9-d310c0a5e713"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Referral (EN) / الإحالة]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="183" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="33cf2e88-2ad9-429f-ae1a-720d1742d2f7"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{RFRFNL}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="174" width="188" height="9" forecolor="#52616E" uuid="d35353c9-c3c0-4c9d-93e7-4d826d941076"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Referral (AR) / الإحالة عربي]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="183" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="d886b1c4-8c27-44cc-a39e-432422634dc6"/>
+					<textElement textAlignment="Right" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{RFRFNA}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement mode="Opaque" x="6" y="243" width="92" height="17" forecolor="#FFFFFF" backcolor="#106F7C" uuid="3b3244d5-9957-41b0-a17d-36844c32f50b"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Procedure Code / كود الإجراء]]></text>
+				</staticText>
+				<staticText>
+					<reportElement mode="Opaque" x="99" y="243" width="209" height="17" forecolor="#FFFFFF" backcolor="#106F7C" uuid="29374749-2993-4b7c-a0d9-594d37caa78f"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Procedure / الإجراء]]></text>
+				</staticText>
+				<staticText>
+					<reportElement mode="Opaque" x="310" y="243" width="78" height="17" forecolor="#FFFFFF" backcolor="#106F7C" uuid="5085e4fb-afca-42aa-a9f4-2ba357708250"/>
+					<textElement textAlignment="Center" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Price / السعر]]></text>
+				</staticText>
+				<staticText>
+					<reportElement x="6" y="195" width="188" height="9" forecolor="#52616E" uuid="3c4fa4e2-3876-41c1-80c1-a3029e5e0b46"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Hijri Date / التاريخ الهجري]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="204" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="718d7bb0-b3d5-4e96-8733-b4585f5a701b"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{HIJRI_DATE}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="195" width="188" height="9" forecolor="#52616E" uuid="bfb1b560-913e-4556-b464-16b86fa53d0b"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Day / اليوم]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="204" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="8aeaaa27-fa0b-4738-b997-27eed9c214d3"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{BOOKING_DAY}]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="6" y="216" width="188" height="9" forecolor="#52616E" uuid="ca289ac1-3b5f-4f2b-b088-03b01cc91f8c"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Appointment / الموعد]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="6" y="225" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="08a7d8e5-b076-45f5-8f62-cd3e35464acb"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{ABDATE} == null ? "" : new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{ABDATE})]]></textFieldExpression>
+				</textField>
+				<staticText>
+					<reportElement x="200" y="216" width="188" height="9" forecolor="#52616E" uuid="a3f187b9-c10a-48c8-8ebe-61422a321855"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="7" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<text><![CDATA[Time / الوقت]]></text>
+				</staticText>
+				<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+					<reportElement mode="Opaque" x="200" y="225" width="183" height="12" forecolor="#233645" backcolor="#F2F6F8" uuid="ffe59d25-2181-49b6-b96e-ba476f562a45"/>
+					<textElement textAlignment="Left" verticalAlignment="Middle">
+						<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+					</textElement>
+					<textFieldExpression><![CDATA[$F{ABBGTM} == null ? "" : String.format(java.util.Locale.ENGLISH, "%02d:%02d %s", Integer.valueOf((($F{ABBGTM}.intValue()/100)%12 == 0) ? 12 : ($F{ABBGTM}.intValue()/100)%12), Integer.valueOf($F{ABBGTM}.intValue()%100), ($F{ABBGTM}.intValue()/100)<12 ? "AM" : "PM")]]></textFieldExpression>
+				</textField>
+			</band>
+		</groupHeader>
+	</group>
+	<pageHeader>
+		<band height="104">
+			<staticText>
+				<reportElement x="4" y="5" width="234" height="19" forecolor="#087681" uuid="8f1b7294-750e-45b0-8fb3-0b5d2ac0e046"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="15" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Patient Booking Slip]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="185" y="6" width="201" height="18" forecolor="#087681" uuid="f2fb820c-5d76-4fd9-a20f-314bbd0ba32c"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="13" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[إيصال حجز المريض]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="4" y="28" width="256" height="13" forecolor="#087681" uuid="e038fb77-43e2-4c2e-9bd0-3e6f729f7f04"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="9" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Booking confirmation / تأكيد الحجز]]></text>
+			</staticText>
+			<line>
+				<reportElement x="4" y="44" width="383" height="1" uuid="74189d0c-7414-4032-a1ab-6016985635f0"/>
+			</line>
+			<staticText>
+				<reportElement mode="Opaque" x="4" y="48" width="103" height="14" forecolor="#52616E" backcolor="#EDF2F6" uuid="2d6bab17-5741-4f37-903b-b82e086e66fb"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Hospital / المستشفى]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement x="109" y="48" width="82" height="13" forecolor="#243746" uuid="d05ffc82-f766-443c-92d7-85639df890b5"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$P{hscd}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement mode="Opaque" x="200" y="48" width="104" height="14" forecolor="#52616E" backcolor="#EDF2F6" uuid="feb363df-1d7d-4460-84a5-a0ad7807b811"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Booking No. / رقم الحجز]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement x="305" y="48" width="80" height="13" forecolor="#243746" uuid="4cf3ea4e-2f20-4b23-97c3-68d3284af71e"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$P{appoinment_number}]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement mode="Opaque" x="4" y="67" width="103" height="14" forecolor="#52616E" backcolor="#EDF2F6" uuid="0dde07d8-8492-4718-91a9-fed3820583d9"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Printed at / تاريخ الطباعة]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement x="109" y="67" width="85" height="13" forecolor="#243746" uuid="3fa030c6-9131-4091-9a1c-2b9e3de9d20b"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement mode="Opaque" x="200" y="67" width="104" height="14" forecolor="#52616E" backcolor="#EDF2F6" uuid="2b79bc67-acff-45c9-a2f3-b20dde59bb70"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<text><![CDATA[Slip / الإيصال]]></text>
+			</staticText>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement x="305" y="67" width="80" height="13" forecolor="#243746" uuid="faaf8fd8-2833-48ff-90c7-a049739428cf"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Patient Copy / نسخة المريض"]]></textFieldExpression>
+			</textField>
+			<line>
+				<reportElement x="4" y="88" width="383" height="1" uuid="8356c9e3-6589-4b9e-af34-60778a2dab6c"/>
+			</line>
+		</band>
+	</pageHeader>
+	<detail>
+		<band height="20">
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement mode="Opaque" x="6" y="0" width="92" height="19" forecolor="#243746" backcolor="#F2F6F8" uuid="c6069ec0-aa84-4fb7-9c00-2f292f65e70c"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{MPPRCD}]]></textFieldExpression>
+			</textField>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement x="99" y="0" width="209" height="19" forecolor="#243746" uuid="2bcf2241-a74f-4f14-9137-efcc2f041f8f"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{PCPCNL}]]></textFieldExpression>
+			</textField>
+			<textField isStretchWithOverflow="true" isBlankWhenNull="true">
+				<reportElement mode="Opaque" x="310" y="0" width="78" height="19" forecolor="#243746" backcolor="#F2F6F8" uuid="8fdb96c3-3ce0-4cae-bc65-02d4a23311e4"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="Helvetica" pdfEncoding="Identity-H"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CHCUPR} == null ? "" : new java.text.DecimalFormat("#,##0.00").format($F{CHCUPR})]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+	<pageFooter>
+		<band height="130">
+			<line>
+				<reportElement x="4" y="1" width="383" height="1" forecolor="#C7D9DC" uuid="b5835bd7-be97-4dda-89c5-df1c26d4cfb2"/>
+			</line>
+			<staticText>
+				<reportElement x="7" y="5" width="379" height="15" forecolor="#087681" uuid="491e02fd-1220-421a-bb7d-1668499f54de"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="9" isBold="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Important appointment instructions / تعليمات مهمة للموعد]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="23" width="379" height="12" forecolor="#344C58" uuid="f330df12-1a57-4dde-ad5b-fc61055b5c1d"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="7" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Please bring your Patient ID, identification card and insurance card.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="36" width="379" height="13" forecolor="#344C58" uuid="3abd2ec6-f6d7-4ab1-bc22-d3d0cf8ef9f1"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[يرجى إحضار رقم ملف المريض وبطاقة إثبات الهوية وبطاقة التأمين.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="51" width="379" height="11" forecolor="#344C58" uuid="749a2c30-d15a-4d87-8de6-f157ee2a0ec1"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="7" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Please arrive 15 minutes before your appointment. If you are more than 15 minutes late,]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="62" width="379" height="11" forecolor="#344C58" uuid="8b73077d-d049-4706-986a-c76a15c44d3a"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="7" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[your appointment may be cancelled.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="75" width="379" height="14" forecolor="#344C58" uuid="cc6922d3-32ec-4c5e-8ccc-114dd2d89e79"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[يرجى الحضور قبل الموعد بـ ١٥ دقيقة. في حال التأخر أكثر من ١٥ دقيقة قد يُلغى الحجز.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="91" width="379" height="12" forecolor="#344C58" uuid="04c899bd-23af-42bf-8685-7823f5572e12"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="7" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Please follow the Gregorian date if it differs from the Hijri date.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="7" y="104" width="379" height="13" forecolor="#344C58" uuid="617d13f4-6a26-40e7-bc54-078d68ee5cd1"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[يرجى اعتماد التاريخ الميلادي عند اختلافه عن التاريخ الهجري.]]></text>
+			</staticText>
+			<line>
+				<reportElement x="4" y="120" width="383" height="1" forecolor="#C7D9DC" uuid="f5b98d93-d408-4968-a2ed-4ac742cee21f"/>
+			</line>
+			<staticText>
+				<reportElement x="7" y="122" width="379" height="8" forecolor="#718096" uuid="cb996436-3ee2-4c20-bf4f-1620bacc3fec"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="6" isBold="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Patient Booking Slip / إيصال حجز المريض]]></text>
+			</staticText>
+		</band>
+	</pageFooter>
+</jasperReport>

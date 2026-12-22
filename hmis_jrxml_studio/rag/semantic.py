@@ -129,6 +129,12 @@ _NUMERIC_TYPES = ("number", "numeric", "decimal", "integer", "long", "double", "
 _DATE_HINTS = ("date", "time", "dt", "timestamp")
 _CODE_SUFFIXES = ("cd", "id", "no", "code")
 _HAS_ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+_PHARMACY_TABLE_HINTS = ("drug", "pharm", "pcy", "medic", "item", "formulary")
+
+
+def _is_pharmacy_table(table: str, comments: str) -> bool:
+    low = (str(table or "") + " " + str(comments or "")).casefold()
+    return any(hint in low for hint in _PHARMACY_TABLE_HINTS)
 
 
 def _detect_module(table: str, comments: str) -> str:
@@ -194,7 +200,12 @@ def _label_ar(comment: str, role: str) -> str:
 def _detect_role(column: str, table: str, comments: str, java_type: str, col_compact=None, col_tokens=None) -> str:
     compact = col_compact if col_compact is not None else _compact(column)
     tokens = col_tokens if col_tokens is not None else _tokens(column, comments)
+    pharmacy_ctx = _is_pharmacy_table(table, comments)
+    if pharmacy_ctx and compact in ("drcd", "dr_cd"):
+        return "drug"
     for role, compiled in _COMPILED_ROLE_RULES:
+        if pharmacy_ctx and role == "doctor_code" and compact in ("drcd", "dr_cd"):
+            continue
         for is_suffix, suffix, hint_compact, hint_tokens in compiled:
             if is_suffix and compact.endswith(suffix):
                 return role
@@ -220,8 +231,17 @@ def enrich_catalog_records(records: Iterable[dict]) -> list[dict]:
         raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
         table = str(item.get("table", "")).upper()
         column = str(item.get("column", "")).upper()
-        table_comment = " ".join(x for x in (str(item.get("table_comment_en", "")), str(item.get("table_comment_ar", ""))) if x)
-        col_comment = " ".join(x for x in (str(item.get("column_comment_en", "")), str(item.get("column_comment_ar", ""))) if x)
+        table_comment = " ".join(x for x in (
+            str(item.get("table_comment_en", "")),
+            str(item.get("table_comment_ar", "")),
+            str(item.get("table_domain", "")),
+            str(item.get("table_purpose", "")),
+        ) if x)
+        col_comment = " ".join(x for x in (
+            str(item.get("column_comment_en", "")),
+            str(item.get("column_comment_ar", "")),
+            str(item.get("column_purpose", "")),
+        ) if x)
         comments = (table_comment + " " + col_comment).strip()
         col_compact = _compact(column)
         col_comment_tokens = _tokens(column, col_comment)

@@ -1,0 +1,1163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="disfrm_j" pageWidth="595" pageHeight="842" whenNoDataType="NoDataSection" columnWidth="555" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="812a1019-97a5-4c3b-b836-8e334bd840e8">
+	<property name="ireport.zoom" value="1.0"/>
+	<property name="ireport.x" value="0"/>
+	<property name="ireport.y" value="0"/>
+	<style name="CellHeader" mode="Transparent" forecolor="#6B7280" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8" isBold="true" isItalic="false" isUnderline="false" isStrikeThrough="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true">
+		<box topPadding="2" leftPadding="6" bottomPadding="2" rightPadding="6">
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<style name="CellRowWhite" mode="Opaque" forecolor="#111827" backcolor="#FFFFFF" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8.5" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true">
+		<box topPadding="2" leftPadding="6" bottomPadding="2" rightPadding="6">
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<style name="CellRowZebra" mode="Opaque" forecolor="#111827" backcolor="#F1F5F9" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8.5" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true">
+		<box topPadding="2" leftPadding="6" bottomPadding="2" rightPadding="6">
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<style name="CellNumWhite" mode="Opaque" forecolor="#6B7280" backcolor="#FFFFFF" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8.5" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true">
+		<box topPadding="2" leftPadding="4" bottomPadding="2" rightPadding="4">
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<style name="CellNumZebra" mode="Opaque" forecolor="#6B7280" backcolor="#F1F5F9" hAlign="Center" vAlign="Middle" fontName="DejaVu Sans" fontSize="8.5" isBold="false" isItalic="false" isUnderline="false" isStrikeThrough="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true">
+		<box topPadding="2" leftPadding="4" bottomPadding="2" rightPadding="4">
+			<pen lineWidth="0.0"/>
+			<topPen lineWidth="0.0"/>
+			<leftPen lineWidth="0.0"/>
+			<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.0"/>
+		</box>
+	</style>
+	<style name="KpiCard" mode="Opaque" backcolor="#FFFFFF">
+		<box>
+			<pen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<topPen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<leftPen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<bottomPen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+			<rightPen lineWidth="0.8" lineStyle="Solid" lineColor="#CBD5E1"/>
+		</box>
+	</style>
+	<parameter name="lang" class="java.lang.String"/>
+	<parameter name="hscd" class="java.lang.String">
+		<defaultValueExpression><![CDATA[]]></defaultValueExpression>
+	</parameter>
+	<parameter name="medical_no" class="java.lang.String"/>
+	<parameter name="casn" class="java.lang.String"/>
+	<queryString>
+		<![CDATA[SELECT  "AMPATBIO"."PBPTNL",   /* distinct not work with blob field */
+         "AMPATBIO"."PBPTNA",
+         "TYDSCHRG"."DHDHNL",
+         "TYDSCHRG"."DHDHNA",
+         "AMDOCMST"."DMDRNL",
+         "AMDOCMST"."DMDRNA",
+         "AMFINCAT"."FCFCNL",
+         "AMFINCAT"."FCFCNA",
+         "AMCASDTA"."CSADDT",
+         "AMCASDTA"."CSADTM",
+         "AMCASDTA"."CSDHDT",
+         "AMCASDTA"."CSDHTM",
+         "AMCASDTA"."CSMEDN",
+         "AMCASDTA"."CSCASN",
+         "TYHSPTAL"."HSHSNL",
+         "TYHSPTAL"."HSHSNA",
+         "MJBAKBON"."BBKEY1",
+         "MJBAKBON"."BBKEY5",
+         "TYDGNCOD"."DGDGNL",
+         "TYDGNCOD"."DGDGNA",
+
+( SELECT "TYDGNCOD"."DGDGNL"
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1"   = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" =  $P{hscd} ) AND
+         ( "MJBAKBON"."BBMEDN"   =  $P{medical_no} ) AND
+         ( "MJBAKBON"."BBCASN"   =  $P{casn} ) AND
+         ( "MJBAKBON"."BBMDTP"   = 'BASDG' ) ) ) DIAG_L,
+
+( SELECT "TYDGNCOD"."DGDGNA"
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1"   = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" =  $P{hscd} ) AND
+         ( "MJBAKBON"."BBMEDN"   =  $P{medical_no} ) AND
+         ( "MJBAKBON"."BBCASN"   =  $P{casn} ) AND
+         ( "MJBAKBON"."BBMDTP"   = 'BASDG' ) ) ) DIAG_A,
+
+"AMCASDTA"."CSUSIP",
+(  SELECT "FMIS"."DMS_STP_BRANCH"."LOGO_CONTENT"
+    FROM "FMIS"."DMS_STP_BRANCH"
+   WHERE FMIS."DMS_STP_BRANCH"."BRANCH_CODE" = $P{hscd} )  image_j,
+
+
+(CASE  $P{lang} WHEN 'L'  THEN"AMPATBIO"."PBPTNL"ELSE "AMPATBIO"."PBPTNA"END)PBPTNLK,
+(CASE  $P{lang} WHEN 'L'  THEN"AMFINCAT"."FCFCNL"ELSE "AMFINCAT"."FCFCNA"END)FINCATK,
+(CASE  $P{lang} WHEN 'L'  THEN"AMDOCMST"."DMDRNL"ELSE "AMDOCMST"."DMDRNA"END)DOCTORK,
+(CASE  $P{lang} WHEN 'L'  THEN"TYDSCHRG"."DHDHNL"ELSE "TYDSCHRG"."DHDHNA"END) DISCHRGK,
+(CASE  $P{lang} WHEN 'L'  THEN"TYDGNCOD"."DGDGNL"ELSE "TYDGNCOD"."DGDGNA"END) FINAL_DIAGK,
+
+( SELECT "MJBAKBON"."BBKEY1"
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1" = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" = $P{hscd}) AND
+         ( "MJBAKBON"."BBMDTP" = 'BASPD' ) AND
+         ( "MJBAKBON"."BBMEDN" =  $P{medical_no}) AND
+         ( "MJBAKBON"."BBCASN" = $P{casn} ) AND
+         ( "MJBAKBON"."BBKEY2" = 'P' ) )  ) DIAG_CODK,
+
+(SELECT  "TYDGNCOD"."DGDGNL"
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1" = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" =  $P{hscd} ) AND
+         ( "MJBAKBON"."BBMDTP" = 'BASPD' ) AND
+         ( "MJBAKBON"."BBMEDN" =  $P{medical_no}) AND
+         ( "MJBAKBON"."BBCASN" =  $P{casn} ) AND
+         ( "MJBAKBON"."BBKEY2" = 'P' ) ) ) DIAG_LATINK,
+
+(SELECT  "TYDGNCOD"."DGDGNA"
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1" = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" =  $P{hscd} ) AND
+         ( "MJBAKBON"."BBMDTP" = 'BASPD' ) AND
+         ( "MJBAKBON"."BBMEDN" =  $P{medical_no}) AND
+         ( "MJBAKBON"."BBCASN" =  $P{casn} ) AND
+         ( "MJBAKBON"."BBKEY2" = 'P' ) ) ) DIAG_ARBK,
+
+
+
+/* SELECT "MJBAKBON"."BBKEY1",
+         "TYDGNCOD"."DGDGNL",
+         "TYDGNCOD"."DGDGNA"
+    INTO :ls_dngcod,
+         :ls_dng_desl,
+         :ls_dng_desa
+    FROM "MJBAKBON",
+         "TYDGNCOD"
+   WHERE ( "MJBAKBON"."BBKEY1" = "TYDGNCOD"."DGDGCD" ) and
+         ( ( "MJBAKBON"."BBHSCD" = :hspcod ) AND
+         ( "MJBAKBON"."BBMDTP" = 'BASPD' ) AND
+         ( "MJBAKBON"."BBMEDN" = :G_MEDN ) AND
+         ( "MJBAKBON"."BBCASN" = :casn ) AND
+         ( "MJBAKBON"."BBKEY2" = 'P' ) )   ; */
+
+         "MJBAKBON"."BBUSIP"
+    FROM "AMCASDTA",
+         "AMDOCMST",
+         "TYDSCHRG",
+         "AMPATBIO",
+         "AMFINCAT",
+         "TYHSPTAL",
+         "MJBAKBON",
+         "TYDGNCOD" ,
+         "AMPATACT"
+   WHERE ( amcasdta.csdrn = amdocmst.dmdrn (+)) and
+         ( amcasdta.csdhcd = tydschrg.dhdhcd (+)) and
+         ( amcasdta.csmedn = ampatbio.pbmedn (+)) and
+         ( AMPATACT.pafccd = amfincat.fcfccd (+)) and
+         ( AMPATACT.pahscd = amfincat.fchscd (+)) and
+         ( amcasdta.cshscd = tyhsptal.hshscd (+)) and
+         (AMPATACT.PAMEDN  = amcasdta.csmedn ) and
+         (AMPATACT.PAcasn  = amcasdta.CSCASN ) and
+         (AMPATACT.PAhscd  = amcasdta.CShscd ) and
+         ( mjbakbon.bbkey1 = tydgncod.dgdgcd (+)) and
+         ( amcasdta.cshscd = mjbakbon.bbhscd (+)) and
+         ( amcasdta.csmedn = mjbakbon.bbmedn (+)) and
+         ( amcasdta.cscasn = mjbakbon.bbcasn (+)) and
+         ( ( "AMCASDTA"."CSHSCD" = $P{hscd}  ) AND
+         ( "AMCASDTA"."CSMEDN" =   $P{medical_no}) AND
+         ( "AMCASDTA"."CSCASN" =  $P{casn}) AND
+         ( "AMCASDTA"."CSPTST" = 'D' ) AND
+         ( "MJBAKBON"."BBMDTP" = 'BASDG' ) AND
+         ( "AMFINCAT"."FCIOFG" in ('I','B') ) )
+
+/* 1002280- 1 */]]>
+	</queryString>
+	<field name="PBPTNL" class="java.lang.String"/>
+	<field name="PBPTNA" class="java.lang.String"/>
+	<field name="DHDHNL" class="java.lang.String"/>
+	<field name="DHDHNA" class="java.lang.String"/>
+	<field name="DMDRNL" class="java.lang.String"/>
+	<field name="DMDRNA" class="java.lang.String"/>
+	<field name="FCFCNL" class="java.lang.String"/>
+	<field name="FCFCNA" class="java.lang.String"/>
+	<field name="CSADDT" class="java.sql.Timestamp"/>
+	<field name="CSADTM" class="java.sql.Timestamp"/>
+	<field name="CSDHDT" class="java.sql.Timestamp"/>
+	<field name="CSDHTM" class="java.sql.Timestamp"/>
+	<field name="CSMEDN" class="java.math.BigDecimal"/>
+	<field name="CSCASN" class="java.math.BigDecimal"/>
+	<field name="HSHSNL" class="java.lang.String"/>
+	<field name="HSHSNA" class="java.lang.String"/>
+	<field name="BBKEY1" class="java.lang.String"/>
+	<field name="BBKEY5" class="java.lang.String"/>
+	<field name="DGDGNL" class="java.lang.String"/>
+	<field name="DGDGNA" class="java.lang.String"/>
+	<field name="DIAG_L" class="java.lang.String"/>
+	<field name="DIAG_A" class="java.lang.String"/>
+	<field name="CSUSIP" class="java.lang.String"/>
+	<field name="IMAGE_J" class="oracle.jdbc.OracleBlob"/>
+	<field name="PBPTNLK" class="java.lang.String"/>
+	<field name="FINCATK" class="java.lang.String"/>
+	<field name="DOCTORK" class="java.lang.String"/>
+	<field name="DISCHRGK" class="java.lang.String"/>
+	<field name="FINAL_DIAGK" class="java.lang.String"/>
+	<field name="DIAG_CODK" class="java.lang.String"/>
+	<field name="DIAG_LATINK" class="java.lang.String"/>
+	<field name="DIAG_ARBK" class="java.lang.String"/>
+	<field name="BBUSIP" class="java.lang.String"/>
+	<pageHeader>
+		<band height="238" splitType="Stretch">
+			<image scaleImage="FillFrame" hAlign="Center" vAlign="Middle" onErrorType="Blank">
+				<reportElement x="465" y="0" width="90" height="80" uuid="ebff7481-bb85-49eb-9a14-e93310bb0327"/>
+				<imageExpression><![CDATA["C:\\HMIS_ORA\\IMAGE\\QRLOGO.PNG"]]></imageExpression>
+			</image>
+			<textField isBlankWhenNull="true">
+				<reportElement x="465" y="82" width="90" height="16" forecolor="#111827" uuid="f1ba2df5-f2bc-4069-b2cb-ff61433818ae">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="9" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' isBold='true' size='" + (($F{HSHSNL} != null ? $F{HSHSNL} : ($F{HSHSNA} != null ? $F{HSHSNA} : "")).length() > 22 ? "7" : (($F{HSHSNL} != null ? $F{HSHSNL} : ($F{HSHSNA} != null ? $F{HSHSNA} : "")).length() > 15 ? "8" : "9")) + "'>" + ($F{HSHSNL} != null ? $F{HSHSNL} : ($F{HSHSNA} != null ? $F{HSHSNA} : "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</style>"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="465" y="82" width="90" height="16" forecolor="#111827" uuid="d605f4cc-57b3-4027-aa59-c018d0d65027">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="9" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' isBold='true' size='" + (($F{HSHSNA} != null ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : "")).length() > 22 ? "7" : (($F{HSHSNA} != null ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : "")).length() > 15 ? "8" : "9")) + "'>" + ($F{HSHSNA} != null ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : "")).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "</style>"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="0" y="6" width="455" height="28" forecolor="#0F6E7A" uuid="183beea6-5dc2-415d-a582-9a35015f4e61">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="21" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Discharge Form]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="0" y="6" width="455" height="28" forecolor="#0F6E7A" uuid="96d77d5c-56de-40eb-82d0-89941cf8e183">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="21" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[نموذج خروج]]></text>
+			</staticText>
+			<textField>
+				<reportElement x="0" y="38" width="455" height="12" forecolor="#6B7280" uuid="eb46fe7b-1e11-443a-a7ae-a3ae9682e783">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Printed at: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="0" y="38" width="455" height="12" forecolor="#6B7280" uuid="198ae2d2-8cd9-4104-aa18-043fb42264f9">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["تاريخ الطباعة: " + new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm").format(new java.util.Date())]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="0" y="50" width="455" height="12" forecolor="#6B7280" uuid="a8a8e36c-7f48-4e64-bab9-65a7b4f7e439">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Printed by: " + ($F{CSUSIP} != null ? $F{CSUSIP} : "")]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="0" y="50" width="455" height="12" forecolor="#6B7280" uuid="35378bf1-094f-41fb-820f-2870cb147e1c">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["طبع بواسطة: " + ($F{CSUSIP} != null ? $F{CSUSIP} : "")]]></textFieldExpression>
+			</textField>
+			<line>
+				<reportElement x="0" y="100" width="555" height="1" uuid="820fe69e-8b5b-42f0-a2ec-e550b214957e"/>
+				<graphicElement>
+					<pen lineWidth="2.5" lineColor="#0F6E7A"/>
+				</graphicElement>
+			</line>
+			<staticText>
+				<reportElement x="0" y="108" width="555" height="16" forecolor="#0F6E7A" uuid="3244f212-c019-4dc0-8542-53864112c388">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Summary]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="0" y="108" width="555" height="16" forecolor="#0F6E7A" uuid="96351a4e-cb33-41aa-a868-bb500821c074">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[الملخص]]></text>
+			</staticText>
+			<rectangle>
+				<reportElement mode="Opaque" x="0" y="128" width="555" height="40" backcolor="#E5E7EB" uuid="982bf069-2437-4fe5-bd41-a11d179369ec"/>
+				<graphicElement>
+					<pen lineWidth="0.0"/>
+				</graphicElement>
+			</rectangle>
+			<textField>
+				<reportElement x="10" y="132" width="535" height="15" forecolor="#111827" uuid="f3e60949-fe8a-4e43-8a6f-5c7822e4e4e7">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Hospital:</style> " + (($P{hscd} == null || $P{hscd}.trim().isEmpty() || "%".equals($P{hscd}.trim())) ? "All" : ($F{HSHSNL} != null ? $F{HSHSNL} : ($F{HSHSNA} != null ? $F{HSHSNA} : $P{hscd}))).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "   <style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Medical No.:</style> " + (($P{medical_no} == null || $P{medical_no}.trim().isEmpty() || "%".equals($P{medical_no}.trim())) ? "All" : $P{medical_no}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "   <style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Case No.:</style> " + (($P{casn} == null || $P{casn}.trim().isEmpty() || "%".equals($P{casn}.trim())) ? "All" : $P{casn}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="10" y="132" width="535" height="15" forecolor="#111827" uuid="f1019022-8f25-445e-969c-aa03864b42de">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>المستشفى:</style> " + (($P{hscd} == null || $P{hscd}.trim().isEmpty() || "%".equals($P{hscd}.trim())) ? "الكل" : ($F{HSHSNA} != null ? $F{HSHSNA} : ($F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd}))).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "   <style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الرقم الطبى:</style> " + (($P{medical_no} == null || $P{medical_no}.trim().isEmpty() || "%".equals($P{medical_no}.trim())) ? "الكل" : $P{medical_no}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") + "   <style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>رقم الحالة:</style> " + (($P{casn} == null || $P{casn}.trim().isEmpty() || "%".equals($P{casn}.trim())) ? "الكل" : $P{casn}).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="10" y="148" width="535" height="15" forecolor="#111827" uuid="f10aa582-b26a-43fa-bfbc-9d5f4bc40d4f">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>Sorted by:</style> Medical No. &gt; Case No."]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="10" y="148" width="535" height="15" forecolor="#111827" uuid="6d3c64a8-590c-4a62-847d-a5027f53c526">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle" markup="styled">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["<style fontName='DejaVu Sans' pdfFontName='DejaVu Sans' pdfEncoding='Identity-H' isPdfEmbedded='true' forecolor='#6B7280' isBold='true'>الترتيب حسب:</style> الرقم الطبى &gt; رقم الحالة"]]></textFieldExpression>
+			</textField>
+			<rectangle>
+				<reportElement style="KpiCard" x="0" y="184" width="133" height="40" uuid="fa04b34e-705c-4143-8a22-6620a18691e2"/>
+			</rectangle>
+			<textField isBlankWhenNull="true">
+				<reportElement x="10" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="bfba6839-e8e5-4323-9826-96d045e31c74">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="10" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="c1b299be-f34a-40e5-af4e-be832b4f2123">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "-"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="10" y="208" width="113" height="12" forecolor="#6B7280" uuid="1985411c-2114-4d04-a814-be260cb65e6b">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Medical No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="10" y="208" width="113" height="12" forecolor="#6B7280" uuid="39b03f5d-bc53-4274-bf88-e048a09d9594">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[الرقم الطبى]]></text>
+			</staticText>
+			<rectangle>
+				<reportElement style="KpiCard" x="141" y="184" width="133" height="40" uuid="8bdba04d-9682-46c9-8395-024468186266"/>
+			</rectangle>
+			<textField isBlankWhenNull="true">
+				<reportElement x="151" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="d605b46e-2e08-4f63-bfee-f71e5b49b03b">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSCASN} != null ? $F{CSCASN}.toPlainString() : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="151" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="a8ae92d3-1554-47f4-8e20-690282a9d312">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSCASN} != null ? $F{CSCASN}.toPlainString() : "-"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="151" y="208" width="113" height="12" forecolor="#6B7280" uuid="b76a8c6b-872f-4e43-8a63-29a6d56f9e36">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Case No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="151" y="208" width="113" height="12" forecolor="#6B7280" uuid="ebff7481-bb85-49eb-9a14-e93310bb0328">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[رقم الحالة]]></text>
+			</staticText>
+			<rectangle>
+				<reportElement style="KpiCard" x="282" y="184" width="133" height="40" uuid="19f47b71-334a-4cf8-a14b-1b758e93fb8e"/>
+			</rectangle>
+			<textField isBlankWhenNull="true">
+				<reportElement x="292" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="d8e8c92a-3269-415d-b779-473380d9e0f2">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSADDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSADDT}) : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="292" y="187" width="113" height="20" forecolor="#0F6E7A" uuid="aa3e1345-8755-43f1-bb92-abcf9ef8c592">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSADDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSADDT}) : "-"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="292" y="208" width="113" height="12" forecolor="#6B7280" uuid="6d3699fa-4483-453f-9d15-bb18bf01500c">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Admission Date]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="292" y="208" width="113" height="12" forecolor="#6B7280" uuid="c1c1e165-1b95-4df8-af43-7e69b752be06">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[تاريخ الدخول]]></text>
+			</staticText>
+			<rectangle>
+				<reportElement style="KpiCard" x="423" y="184" width="132" height="40" uuid="74d7f847-cc4b-4e0e-89fa-34f177c258aa"/>
+			</rectangle>
+			<textField isBlankWhenNull="true">
+				<reportElement x="433" y="187" width="112" height="20" forecolor="#0F6E7A" uuid="3b977234-a4e1-4974-9602-6d56f36fb270">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSDHDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSDHDT}) : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="433" y="187" width="112" height="20" forecolor="#0F6E7A" uuid="2cc4bf4e-c4dc-4c00-abbd-305623d027cc">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="14" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSDHDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSDHDT}) : "-"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement x="433" y="208" width="112" height="12" forecolor="#6B7280" uuid="7a5b0c01-b865-4347-98b5-c80bc79db88a">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Discharge Date]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="433" y="208" width="112" height="12" forecolor="#6B7280" uuid="a8a8e36c-7f48-4e64-bab9-65a7b4f7e43a">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[تاريخ الخروج]]></text>
+			</staticText>
+		</band>
+	</pageHeader>
+	<detail>
+		<band height="288" splitType="Stretch">
+			<rectangle>
+				<reportElement mode="Opaque" x="0" y="0" width="555" height="22" backcolor="#0F6E7A" uuid="3f890e7b-39eb-44fb-b91e-34b3957f82f8"/>
+				<graphicElement>
+					<pen lineWidth="0.0"/>
+				</graphicElement>
+			</rectangle>
+			<textField isBlankWhenNull="true">
+				<reportElement x="10" y="0" width="395" height="22" forecolor="#FFFFFF" uuid="2f7e48f4-4c69-4137-8eb3-85cb05a3335a">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Patient: [" + ($F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "") + "] " + ($F{PBPTNL} != null ? $F{PBPTNL} : ($F{PBPTNA} != null ? $F{PBPTNA} : ""))]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="10" y="0" width="395" height="22" forecolor="#FFFFFF" uuid="4e550463-efda-4df4-b9d1-86b7215e38c2">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="10.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["المريض: [" + ($F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "") + "] " + ($F{PBPTNA} != null ? $F{PBPTNA} : ($F{PBPTNL} != null ? $F{PBPTNL} : ""))]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="410" y="0" width="135" height="22" forecolor="#FFFFFF" uuid="59eb058d-2590-45e0-a6f6-447e78283cb4">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["10 fields"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="410" y="0" width="135" height="22" forecolor="#FFFFFF" uuid="35378bf1-094f-41fb-820f-2870cb147e1d">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["10 حقول"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellHeader" x="0" y="24" width="35" height="18" uuid="e82f3eb1-5d9a-4169-bb3f-2716f1b4c2ea"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[#]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellHeader" x="35" y="24" width="165" height="18" uuid="388502e5-df92-4c9a-9452-8873c4602ef8">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Field]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellHeader" x="35" y="24" width="165" height="18" uuid="820fe69e-8b5b-42f0-a2ec-e550b214957f">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[البيان]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellHeader" x="200" y="24" width="355" height="18" uuid="531f3b86-e17c-4826-ab0f-28901d6e588b">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Details]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellHeader" x="200" y="24" width="355" height="18" uuid="712a1019-97a5-4c3b-b836-8e334bd840e8">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[التفاصيل]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellNumWhite" x="0" y="42" width="35" height="18" uuid="197eb362-56f7-4db1-92f4-11d8a863a5c3"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[1]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="42" width="165" height="18" uuid="4e550463-efda-4df4-b9d1-86b7215e38c3">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Medical No. / Case No.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="42" width="165" height="18" uuid="5c6a3f0b-7637-470c-b636-e794c4259c03">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[الرقم الطبى / رقم الحالة]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="42" width="355" height="18" uuid="820fe69e-8b5b-42f0-a2ec-e550b2149580">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "-") + "   /   " + ($F{CSCASN} != null ? $F{CSCASN}.toPlainString() : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="42" width="355" height="18" uuid="f1019022-8f25-445e-969c-aa03864b42df">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSMEDN} != null ? $F{CSMEDN}.toPlainString() : "-") + "   /   " + ($F{CSCASN} != null ? $F{CSCASN}.toPlainString() : "-")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumZebra" x="0" y="60" width="35" height="18" uuid="a8ae92d3-1554-47f4-8e20-690282a9d313"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[2]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="60" width="165" height="18" uuid="b76a8c6b-872f-4e43-8a63-29a6d56f9e37">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Financial Category]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="60" width="165" height="18" uuid="ebff7481-bb85-49eb-9a14-e93310bb0329">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[الفئة المالية]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="60" width="355" height="18" uuid="19f47b71-334a-4cf8-a14b-1b758e93fb8f">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{FCFCNL} != null ? $F{FCFCNL} : ($F{FCFCNA} != null ? $F{FCFCNA} : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="60" width="355" height="18" uuid="d8e8c92a-3269-415d-b779-473380d9e0f3">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{FCFCNA} != null ? $F{FCFCNA} : ($F{FCFCNL} != null ? $F{FCFCNL} : "-")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumWhite" x="0" y="78" width="35" height="18" uuid="aa3e1345-8755-43f1-bb92-abcf9ef8c593"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[3]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="78" width="165" height="18" uuid="6d3699fa-4483-453f-9d15-bb18bf01500d">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Admission Date & Time]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="78" width="165" height="18" uuid="c1c1e165-1b95-4df8-af43-7e69b752be07">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[تاريخ ووقت الدخول]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="78" width="355" height="18" uuid="74d7f847-cc4b-4e0e-89fa-34f177c258ab">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSADDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSADDT}) : "-") + ($F{CSADTM} != null ? "   " + new java.text.SimpleDateFormat("HH:mm").format($F{CSADTM}) : "")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="78" width="355" height="18" uuid="3b977234-a4e1-4974-9602-6d56f36fb271">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSADDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSADDT}) : "-") + ($F{CSADTM} != null ? "   " + new java.text.SimpleDateFormat("HH:mm").format($F{CSADTM}) : "")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumZebra" x="0" y="96" width="35" height="24" uuid="2cc4bf4e-c4dc-4c00-abbd-305623d027cd"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[4]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="96" width="165" height="24" uuid="7a5b0c01-b865-4347-98b5-c80bc79db88b">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Admission Diagnosis]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="96" width="165" height="24" uuid="a8a8e36c-7f48-4e64-bab9-65a7b4f7e43b">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[تشخيص الدخول]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="96" width="355" height="24" uuid="3f890e7b-39eb-44fb-b91e-34b3957f82f9">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{DIAG_CODK} != null ? "[" + $F{DIAG_CODK} + "] " : "") + ($F{DIAG_LATINK} != null ? $F{DIAG_LATINK} : ($F{DIAG_ARBK} != null ? $F{DIAG_ARBK} : ($F{DIAG_CODK} == null ? "-" : "")))]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="96" width="355" height="24" uuid="2f7e48f4-4c69-4137-8eb3-85cb05a3335b">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{DIAG_CODK} != null ? "[" + $F{DIAG_CODK} + "] " : "") + ($F{DIAG_ARBK} != null ? $F{DIAG_ARBK} : ($F{DIAG_LATINK} != null ? $F{DIAG_LATINK} : ($F{DIAG_CODK} == null ? "-" : "")))]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumWhite" x="0" y="120" width="35" height="18" uuid="4e550463-efda-4df4-b9d1-86b7215e38c4"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[5]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="120" width="165" height="18" uuid="59eb058d-2590-45e0-a6f6-447e78283cb5">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Attending Doctor]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="120" width="165" height="18" uuid="35378bf1-094f-41fb-820f-2870cb147e1e">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[الطبيب المعالج]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="120" width="355" height="18" uuid="e82f3eb1-5d9a-4169-bb3f-2716f1b4c2eb">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DMDRNL} != null ? $F{DMDRNL} : ($F{DMDRNA} != null ? $F{DMDRNA} : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="120" width="355" height="18" uuid="388502e5-df92-4c9a-9452-8873c4602ef9">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DMDRNA} != null ? $F{DMDRNA} : ($F{DMDRNL} != null ? $F{DMDRNL} : "-")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumZebra" x="0" y="138" width="35" height="18" uuid="820fe69e-8b5b-42f0-a2ec-e550b2149581"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[6]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="138" width="165" height="18" uuid="531f3b86-e17c-4826-ab0f-28901d6e588c">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Discharge Code]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="138" width="165" height="18" uuid="712a1019-97a5-4c3b-b836-8e334bd840e9">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[كود الخروج]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="138" width="355" height="18" uuid="197eb362-56f7-4db1-92f4-11d8a863a5c4">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DHDHNL} != null ? $F{DHDHNL} : ($F{DHDHNA} != null ? $F{DHDHNA} : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="138" width="355" height="18" uuid="4e550463-efda-4df4-b9d1-86b7215e38c5">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DHDHNA} != null ? $F{DHDHNA} : ($F{DHDHNL} != null ? $F{DHDHNL} : "-")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumWhite" x="0" y="156" width="35" height="18" uuid="5c6a3f0b-7637-470c-b636-e794c4259c04"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[7]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="156" width="165" height="18" uuid="820fe69e-8b5b-42f0-a2ec-e550b2149582">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Discharge Date & Time]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="156" width="165" height="18" uuid="f1019022-8f25-445e-969c-aa03864b42e0">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[تاريخ ووقت الخروج]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="156" width="355" height="18" uuid="a8ae92d3-1554-47f4-8e20-690282a9d314">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSDHDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSDHDT}) : "-") + ($F{CSDHTM} != null ? "   " + new java.text.SimpleDateFormat("HH:mm").format($F{CSDHTM}) : "")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="156" width="355" height="18" uuid="b76a8c6b-872f-4e43-8a63-29a6d56f9e38">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[($F{CSDHDT} != null ? new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{CSDHDT}) : "-") + ($F{CSDHTM} != null ? "   " + new java.text.SimpleDateFormat("HH:mm").format($F{CSDHTM}) : "")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumZebra" x="0" y="174" width="35" height="24" uuid="ebff7481-bb85-49eb-9a14-e93310bb032a"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[8]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="174" width="165" height="24" uuid="19f47b71-334a-4cf8-a14b-1b758e93fb90">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Final Diagnosis]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="174" width="165" height="24" uuid="d8e8c92a-3269-415d-b779-473380d9e0f4">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[التشخيص النهائى]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="174" width="355" height="24" uuid="aa3e1345-8755-43f1-bb92-abcf9ef8c594">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DIAG_L} != null ? $F{DIAG_L} : ($F{DIAG_A} != null ? $F{DIAG_A} : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="174" width="355" height="24" uuid="6d3699fa-4483-453f-9d15-bb18bf01500e">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DIAG_A} != null ? $F{DIAG_A} : ($F{DIAG_L} != null ? $F{DIAG_L} : "-")]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumWhite" x="0" y="198" width="35" height="28" uuid="c1c1e165-1b95-4df8-af43-7e69b752be08"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[9]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="198" width="165" height="28" uuid="74d7f847-cc4b-4e0e-89fa-34f177c258ac">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Comments]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowWhite" x="35" y="198" width="165" height="28" uuid="3b977234-a4e1-4974-9602-6d56f36fb272">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[ملاحظات]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="198" width="355" height="28" uuid="2cc4bf4e-c4dc-4c00-abbd-305623d027ce">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{BBKEY5} != null ? $F{BBKEY5} : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowWhite" x="200" y="198" width="355" height="28" uuid="7a5b0c01-b865-4347-98b5-c80bc79db88c">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{BBKEY5} != null ? $F{BBKEY5} : "-"]]></textFieldExpression>
+			</textField>
+			<staticText>
+				<reportElement style="CellNumZebra" x="0" y="226" width="35" height="18" uuid="a8a8e36c-7f48-4e64-bab9-65a7b4f7e43c"/>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[10]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="226" width="165" height="18" uuid="3f890e7b-39eb-44fb-b91e-34b3957f82fa">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[User]]></text>
+			</staticText>
+			<staticText>
+				<reportElement style="CellRowZebra" x="35" y="226" width="165" height="18" uuid="2f7e48f4-4c69-4137-8eb3-85cb05a3335c">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[المستخدم]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="226" width="355" height="18" uuid="4e550463-efda-4df4-b9d1-86b7215e38c6">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSUSIP} != null ? $F{CSUSIP} : "-"]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement style="CellRowZebra" x="200" y="226" width="355" height="18" uuid="59eb058d-2590-45e0-a6f6-447e78283cb6">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8.5" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{CSUSIP} != null ? $F{CSUSIP} : "-"]]></textFieldExpression>
+			</textField>
+			<rectangle>
+				<reportElement mode="Opaque" x="0" y="254" width="555" height="26" backcolor="#0F6E7A" uuid="35378bf1-094f-41fb-820f-2870cb147e1f"/>
+				<graphicElement>
+					<pen lineWidth="0.0"/>
+				</graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="12" y="254" width="240" height="26" forecolor="#FFFFFF" uuid="e82f3eb1-5d9a-4169-bb3f-2716f1b4c2ec">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="11.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[Discharge Status]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="12" y="254" width="240" height="26" forecolor="#FFFFFF" uuid="388502e5-df92-4c9a-9452-8873c4602efa">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="11.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[حالة الخروج]]></text>
+			</staticText>
+			<textField isBlankWhenNull="true">
+				<reportElement x="260" y="254" width="285" height="26" forecolor="#FFFFFF" uuid="820fe69e-8b5b-42f0-a2ec-e550b2149583">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="11.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DHDHNL} != null ? $F{DHDHNL} : ($F{DHDHNA} != null ? $F{DHDHNA} : "-")]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="260" y="254" width="285" height="26" forecolor="#FFFFFF" uuid="531f3b86-e17c-4826-ab0f-28901d6e588d">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="11.5" isBold="true" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{DHDHNA} != null ? $F{DHDHNA} : ($F{DHDHNL} != null ? $F{DHDHNL} : "-")]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+	<pageFooter>
+		<band height="24" splitType="Stretch">
+			<line>
+				<reportElement x="0" y="0" width="555" height="1" uuid="712a1019-97a5-4c3b-b836-8e334bd840ea"/>
+				<graphicElement>
+					<pen lineWidth="0.6" lineColor="#CBD5E1"/>
+				</graphicElement>
+			</line>
+			<staticText>
+				<reportElement x="0" y="4" width="220" height="16" forecolor="#6B7280" uuid="197eb362-56f7-4db1-92f4-11d8a863a5c5"/>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[DMS - HMIS]]></text>
+			</staticText>
+			<textField>
+				<reportElement x="335" y="4" width="195" height="16" forecolor="#6B7280" uuid="4e550463-efda-4df4-b9d1-86b7215e38c7">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Page " + $V{PAGE_NUMBER} + " of"]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="335" y="4" width="195" height="16" forecolor="#6B7280" uuid="5c6a3f0b-7637-470c-b636-e794c4259c05">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA["صفحة " + $V{PAGE_NUMBER} + " من"]]></textFieldExpression>
+			</textField>
+			<textField evaluationTime="Report">
+				<reportElement x="530" y="4" width="25" height="16" forecolor="#6B7280" uuid="820fe69e-8b5b-42f0-a2ec-e550b2149584"/>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="8" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<textFieldExpression><![CDATA[" " + $V{PAGE_NUMBER}]]></textFieldExpression>
+			</textField>
+		</band>
+	</pageFooter>
+	<noData>
+		<band height="44" splitType="Stretch">
+			<rectangle>
+				<reportElement mode="Opaque" x="0" y="8" width="555" height="28" backcolor="#FFFFFF" uuid="f1019022-8f25-445e-969c-aa03864b42e1"/>
+				<graphicElement>
+					<pen lineWidth="0.8" lineStyle="Dashed" lineColor="#CBD5E1"/>
+				</graphicElement>
+			</rectangle>
+			<staticText>
+				<reportElement x="10" y="8" width="535" height="28" forecolor="#6B7280" uuid="a8ae92d3-1554-47f4-8e20-690282a9d315">
+					<printWhenExpression><![CDATA["L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="9" isBold="false" isItalic="true" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[No data found matching your search criteria.]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="10" y="8" width="535" height="28" forecolor="#6B7280" uuid="b76a8c6b-872f-4e43-8a63-29a6d56f9e39">
+					<printWhenExpression><![CDATA[!"L".equalsIgnoreCase($P{lang})]]></printWhenExpression>
+				</reportElement>
+				<textElement textAlignment="Right" verticalAlignment="Middle">
+					<font fontName="DejaVu Sans" size="9" isBold="false" isItalic="false" pdfFontName="DejaVu Sans" pdfEncoding="Identity-H" isPdfEmbedded="true"/>
+				</textElement>
+				<text><![CDATA[عفواً، لا توجد بيانات مطابقة لشروط البحث.]]></text>
+			</staticText>
+		</band>
+	</noData>
+</jasperReport>

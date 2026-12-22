@@ -52,9 +52,14 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                 active_glossary.append(frozenset(en_toks))
 
     docs = []
+    active_records = []
     df = {}
     total_len = 0
     for record in records:
+        if str(record.get("rag_enabled", "Y") or "Y").strip().upper() in ("N", "NO", "FALSE", "0"):
+            continue
+        if str(record.get("rag_priority", "") or "").strip().lower() == "ignore":
+            continue
         role_s = str(record.get("role", ""))
         entity_s = str(record.get("entity", ""))
         label_en_s = str(record.get("labelEn", ""))
@@ -66,6 +71,8 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
             table_s, col_s,
             record.get("table_comment_en", ""), record.get("column_comment_en", ""),
             record.get("table_comment_ar", ""), record.get("column_comment_ar", ""),
+            record.get("table_domain", ""), record.get("table_purpose", ""),
+            record.get("column_purpose", ""),
             str(record.get("module", "")), entity_s, role_s,
             str(record.get("language", "")), label_en_s, label_ar_s, aliases_s,
         ))
@@ -74,15 +81,18 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         total_len += len(tokens)
         for token in tf:
             df[token] = df.get(token, 0) + 1
-        sem_text = " ".join((role_s, entity_s, label_en_s, label_ar_s, aliases_s))
+        sem_text = " ".join((role_s, entity_s, label_en_s, label_ar_s, aliases_s, str(record.get("table_domain", ""))))
         docs.append((tokens, tf, sem_text, table_s, col_s))
+        active_records.append(record)
 
     n = len(docs)
+    if not n:
+        return []
     avgdl = total_len / float(max(1, n))
     idf_cache = {tok: math.log(1.0 + (n - df.get(tok, 0) + 0.5) / (df.get(tok, 0) + 0.5)) for tok in expanded_set}
     large_catalog = n > 2000
     ranked = []
-    for record, (tokens, tf, sem_text, table_text, name_text) in zip(records, docs):
+    for record, (tokens, tf, sem_text, table_text, name_text) in zip(active_records, docs):
         length = len(tokens)
         matched_expanded = [token for token in expanded if token in tf]
         bm25 = 0.0
@@ -139,6 +149,13 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                     bm25 += 1.5
                     reasons.append("glossary match")
                     break
+        priority = str(record.get("rag_priority", "") or "").strip().lower()
+        upper_table = str(table_text or "").upper()
+        if priority == "core":
+            bm25 += 2.2
+            reasons.append("core table priority")
+        elif priority == "low" or upper_table.startswith(("TEMP_", "TMP_", "__EF")) or upper_table.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
+            bm25 *= 0.45
         normalized = bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0
         if memory_boost > 0:
             normalized = min(1.0, normalized + memory_boost)
