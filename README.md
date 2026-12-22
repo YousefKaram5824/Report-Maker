@@ -166,3 +166,16 @@ Chart controls remain intentionally disabled for rendering. Configured bar rows 
 `--db-check` tests the Oracle JDBC connection step by step with `--jdbc-url`, `--db-user`, `--driver-jar`, and `--driver-class`; the password is prompted for or read from `HMIS_DB_PASSWORD`. See `docs/oracle-database-tools.md`.
 
 On web-app startup, the Studio loads optional connection settings from gitignored `studio_data/db_config.local.json`, environment variables (`HMIS_JDBC_URL`, `HMIS_DB_USER`, `HMIS_DB_PASSWORD`, `HMIS_DB_DRIVER_JAR`, `HMIS_DB_DRIVER_CLASS`), and CLI flags. If a cached schema catalog (`studio_data/oracle_catalog.csv`) does not exist yet and the connection succeeds, all table and column metadata is fetched once and persisted locally as a UTF-8 CSV file for offline RAG use; subsequent runs load the cache directly without re-fetching schema metadata. Use `--no-auto-db` to skip startup connection checks or `--refresh-db-catalog` to re-sync schema changes. `GET /api/db/status` reports connection and cache status without exposing credentials. The TOAD Schema Explorer uses `GET /api/catalog/tables` (real-time prefix filter + pagination) and `GET /api/catalog/table-columns` (side-by-side column view).
+
+## First-Time Server Setup
+
+1. **Prerequisites:** Python 3.10+, JDK 7 (for iReport 5.6.0 / JasperReports 5.6.0 compilation and PDF preview), and Oracle JDBC driver JAR (`ojdbc7.jar`).
+2. **Local database config:** Copy `studio_data/db_config.local.json.example` to `studio_data/db_config.local.json` (gitignored) and fill in `jdbcUrl`, `username`, `password`, and `driverJar`.
+3. **Start the app:**
+   ```powershell
+   python .\hmis_jrxml_studio_5.py
+   # If port 8765 is in a Windows excluded port range, use another port:
+   python .\hmis_jrxml_studio_5.py --port 9000
+   ```
+4. **Automatic first-run cache:** On first start when `studio_data/oracle_catalog.csv` is absent, the Studio connects once over a single JDBC session, saves `oracle_catalog.csv` and `oracle_relationships.csv` locally (both gitignored), and auto-applies portable annotations from `hmis_jrxml_studio/rag/hmis_seed_knowledge.json`. Subsequent starts load directly from CSV without re-fetching schema metadata.
+5. **Non-destructive refresh:** Running with `--refresh-db-catalog` re-syncs Oracle metadata while preserving curated `TABLE_DOMAIN`, `TABLE_PURPOSE`, `COLUMN_PURPOSE`, `RAG_PRIORITY`, and `RAG_ENABLED` edits.
