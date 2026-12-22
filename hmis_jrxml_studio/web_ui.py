@@ -480,6 +480,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           <section id="ragPlanCard" class="panel" style="display:none;margin-top:8px;" aria-label="Report plan review">
             <h3 style="font-size:12px;">Plan review</h3>
             <div id="ragPlanSummary" style="font-size:12px;margin-bottom:7px;"></div>
+            <div id="ragWarningsGrouped" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
             <div id="ragProfileDiagnostics" class="panel" style="display:none;margin-bottom:7px;font-size:11px;" role="status" aria-live="polite"></div>
             <div id="ragQuestions" style="margin-bottom:7px;"></div>
             <div id="ragBlueprintFilters" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
@@ -2488,7 +2489,16 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const measureText=(p.measures||[]).map(x=>`${x.aggregation||""} ${x.column||"*"}`).join(", ");
       const groupText=(p.groups||[]).map(x=>x.label_en||x.column).join(", ");
       const filterText=(p.filters||[]).map(x=>`${x.label_en||x.column} (${x.parameter||"parameter"})`).join(", ");
-      document.getElementById("ragPlanSummary").innerHTML=`<strong>Understood:</strong> ${escHtml(p.title_en||"Report")}${p.title_ar?` / ${escHtml(p.title_ar)}`:""}<br>${measureText?`Measures: ${escHtml(measureText)}. `:""}${groupText?`Groups: ${escHtml(groupText)}. `:""}${filterText?`Filters: ${escHtml(filterText)}.`:""}<br><span class="muted">Confidence: ${escHtml(p.confidence||"low")}</span>`;
+      const bpBadge=p.matchedPattern&&p.matchedPattern.id?` <span class="panel" style="display:inline-block;padding:1px 6px;font-size:10px;margin-left:4px;">Blueprint: <code>${escHtml(p.matchedPattern.id)}</code></span>`:"";
+      document.getElementById("ragPlanSummary").innerHTML=`<strong>Understood:</strong> ${escHtml(p.title_en||"Report")}${p.title_ar?` / ${escHtml(p.title_ar)}`:""}${bpBadge}<br>${measureText?`Measures: ${escHtml(measureText)}. `:""}${groupText?`Groups: ${escHtml(groupText)}. `:""}${filterText?`Filters: ${escHtml(filterText)}.`:""}<br><span class="muted">Confidence: ${escHtml(p.confidence||"low")}</span>`;
+      const warnRoot=document.getElementById("ragWarningsGrouped");
+      if(warnRoot){
+        const rawWarns=[...new Set((p.warnings||[]).filter(Boolean))];
+        const buckets={Filters:[],Joins:[],Translation:[],Notes:[]};
+        rawWarns.forEach(w=>{const s=String(w);if(/filter|guard|parameter|hscd|from_date/i.test(s))buckets.Filters.push(s);else if(/join|bridge|catalog join/i.test(s))buckets.Joins.push(s);else if(/arabic|translat/i.test(s))buckets.Translation.push(s);else buckets.Notes.push(s);});
+        const parts=Object.entries(buckets).filter(([,list])=>list.length).map(([k,list])=>`<div><strong>${k}:</strong> ${list.map(x=>escHtml(x)).join(" | ")}</div>`);
+        warnRoot.innerHTML=parts.join("");warnRoot.style.display=parts.length?"block":"none";
+      }
       const diagnostics=document.getElementById("ragProfileDiagnostics"),conflicts=data.profileConflicts||[],evidence=data.joinEvidence||[],profiles=data.profiles||{};
       if(diagnostics){const conflictText=conflicts.map(x=>`${x.table}: ${(x.conflicts||[]).join("; ")}`).join(" | ");const confidenceText=Object.keys(profiles).slice(0,6).map(table=>`${table} ${profiles[table].profileConfidence||"unknown"}`).join(" | ");const evidenceText=evidence.slice(0,4).join(" | ");diagnostics.innerHTML=(confidenceText?`<div><strong>Profile confidence:</strong> ${escHtml(confidenceText)}</div>`:"")+(conflictText?`<div style="color:var(--warn,#92400e);"><strong>Profile warnings:</strong> ${escHtml(conflictText)}</div>`:"")+(evidenceText?`<div class="muted"><strong>Join evidence:</strong> ${escHtml(evidenceText)}</div>`:"");diagnostics.style.display=(confidenceText||conflictText||evidenceText)?"block":"none";}
       const sqlBox=document.getElementById("ragSql");sqlBox.value=p.sql||"";sqlBox.readOnly=!!p.fallback_template;

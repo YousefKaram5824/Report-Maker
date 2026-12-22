@@ -619,6 +619,11 @@ class OracleCatalogCacheTests(unittest.TestCase):
             self.assertEqual(len(report["orphans"]), 1)
             self.assertFalse(report["ok"])
 
+    def test_rag_ui_shows_blueprint_badge_and_grouped_warnings(self):
+        html = app.WEB_UI_HTML
+        self.assertIn("ragWarningsGrouped", html)
+        self.assertIn("Blueprint:", html)
+
 
 if __name__ == "__main__":
     unittest.main()
