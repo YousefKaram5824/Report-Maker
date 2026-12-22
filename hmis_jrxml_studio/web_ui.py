@@ -424,10 +424,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     <div id="headerActions" class="toolbar-actions">
       <button id="auditPill" class="status-pill" onclick="switchTab('audit')" title="Open audit details">No report loaded</button>
       <button id="runtimePill" class="status-pill" type="button" onclick="toggleRuntimePopover()">Checking runtime…</button>
+      <span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.28);margin:0 2px;"></span>
       <button class="header-btn" onclick="openWorkflowDrawer('project',this)">Project</button>
       <button class="header-btn" onclick="openWorkflowDrawer('queue',this)">Queue <span id="queueBadge" class="pass" style="display:none;padding:1px 6px;"></span></button>
       <button class="header-btn" onclick="openWorkflowDrawer('authoring',this)">Authoring</button>
-      <button id="clearBtn" class="header-btn" onclick="resetToEmpty()" style="display:none;">Clear Workspace</button>
+      <span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.28);margin:0 2px;"></span>
+      <button id="clearBtn" class="header-btn" onclick="resetToEmpty()" style="display:none;">Clear</button>
       <button id="generateBtn" class="header-btn primary-btn" onclick="generateJrxml()" disabled title="Load or create a report first">▶ Generate &amp; Audit</button>
       <details id="exportMenu"><summary class="header-btn">Export</summary><div class="panel"><button id="downloadBtn" onclick="downloadJrxml()" disabled title="Generate a report first">↓ Download .jrxml</button><button id="compileBtn" onclick="compileJasper()" disabled title="Generate a report and configure Java/Jasper first">Compile .jasper</button><button id="downloadJasperBtn" onclick="downloadJasper()" disabled title="Compile a report first">↓ Download .jasper</button></div></details>
       <button id="downloadZipBtn" class="header-btn" onclick="downloadAllZip()" style="display:none;">↓ Download All (.zip)</button>
@@ -447,51 +449,19 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <div id="activeReportStrip" class="panel" style="display:none;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;"><strong>Loaded reports</strong><button id="addMoreFilesBtn" type="button" onclick="document.getElementById('jrxmlFileInput').click()">Add files</button></div>
       </div>
-      <details id="sidebarSection1" class="panel" open>
-        <summary>1. Choose Reports, Dictionaries &amp; SQL</summary>
+      <details id="sidebarRagSection" class="panel" open>
+        <summary>1. Describe &amp; Build Report (RAG)</summary>
         <div class="section-body">
-        <button onclick="loadSampleReport()" style="padding:2px 7px;font-size:10.5px;margin-bottom:6px;">Load Sample</button>
-        <div class="row">
-          <div class="dropzone">
-            <strong>Choose .jrxml Report(s)</strong>
-            <input id="jrxmlFileInput" type="file" accept=".jrxml,.xml" multiple onchange="handleFileUpload(event)" />
-          </div>
-          <div class="dropzone">
-            <strong>REPORTPARAMETERS (.xlsx/.csv)</strong>
-            <input id="paramsSheet" type="file" accept=".xlsx,.csv" onchange="applyParamsSheet(event)" />
-          </div>
-          <div class="dropzone">
-            <strong>Compiled .jasper</strong>
-            <input id="jasperFileInput" type="file" accept=".jasper,application/octet-stream" multiple onchange="handleJasperUpload(event)" />
-            <div style="font-size:10px;color:var(--muted);margin-top:4px;">Upload a compiled binary to attach it to the selected report.</div>
-          </div>
-        </div>
-        <div id="chosenReportsBox"></div>
-        <div class="dropzone" style="margin-bottom:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>TOAD Oracle Schema Export (.csv / .xlsx)</strong>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;font-size:11px;color:var(--muted);">
             <span id="schemaStatus" style="color:var(--teal-dark);font-weight:700;">No schema loaded</span>
+            <button type="button" style="padding:2px 7px;font-size:10.5px;" onclick="switchTab('schema')">Browse Tables</button>
           </div>
-          <input id="schemaSheet" type="file" accept=".xlsx,.csv" onchange="applySchemaSheet(event)" />
-        </div>
-        <div class="field">
-          <label>Oracle SQL Query</label>
-          <textarea id="queryString" rows="6" placeholder="Paste an Oracle SELECT query or choose .jrxml report(s) above..."></textarea>
-        </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button class="primary-btn" onclick="parseSql()">Extract SQL Fields &amp; Params</button>
-          <button onclick="inferSqlConfig()">Re-Infer Layout from SQL</button>
-          <button onclick="lintSql()">Lint SQL</button>
-          <button onclick="fixOrderBy()">Fix Missing ORDER BY</button>
-        </div>
-        <div id="sqlStatus" style="font-size:11px;margin-top:6px;"></div>
-        <div class="field" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px;">
-          <label for="ragRequest">Create a report</label>
+          <label for="ragRequest" class="sr-only">Describe the report</label>
           __LLM_DISCLOSURE__
-          <textarea id="ragRequest" rows="6" dir="auto" placeholder="Describe the report in English or Arabic…" ondragover="ragPinDragOver(event)" ondragleave="ragPinDragLeave(event)" ondrop="ragPinDrop(event)"></textarea>
+          <textarea id="ragRequest" rows="4" dir="auto" placeholder="Describe the report in English or Arabic…" ondragover="ragPinDragOver(event)" ondragleave="ragPinDragLeave(event)" ondrop="ragPinDrop(event)"></textarea>
           <div id="ragPinnedDropzone" class="rag-pin-zone" ondragover="ragPinDragOver(event)" ondragleave="ragPinDragLeave(event)" ondrop="ragPinDrop(event)">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-              <span style="color:var(--muted);">Pinned RAG context — drag tables/columns here from TOAD Schema Explorer or click <strong>+ RAG</strong>.</span>
+              <span style="color:var(--muted);">Pinned context — drag tables/columns from <strong>Schema Explorer</strong> or click <strong>+ RAG</strong>.</span>
               <button type="button" id="ragClearPinsBtn" style="display:none;padding:2px 7px;font-size:10.5px;" onclick="clearRagPins()">Clear pins</button>
             </div>
             <div id="ragPinnedChips" class="rag-pin-chips"></div>
@@ -539,11 +509,60 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <button id="createRagReportBtn" type="button" class="primary-btn" onclick="createReportFromPlan()" disabled>Create report</button>
           </section>
         </div>
+      </details>
+
+      <details id="sidebarSection1" class="panel">
+        <summary>2. Import Reports &amp; Dictionaries</summary>
+        <div class="section-body">
+          <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+            <button onclick="loadSampleReport()" style="padding:3px 8px;font-size:11px;">Load Sample</button>
+            <span class="muted" style="font-size:10.5px;">Or drop files anywhere on the window.</span>
+          </div>
+          <div class="row">
+            <div class="dropzone">
+              <strong>Choose .jrxml Report(s)</strong>
+              <input id="jrxmlFileInput" type="file" accept=".jrxml,.xml" multiple onchange="handleFileUpload(event)" />
+            </div>
+            <div class="dropzone">
+              <strong>REPORTPARAMETERS (.xlsx/.csv)</strong>
+              <input id="paramsSheet" type="file" accept=".xlsx,.csv" onchange="applyParamsSheet(event)" />
+            </div>
+            <div class="dropzone">
+              <strong>Compiled .jasper</strong>
+              <input id="jasperFileInput" type="file" accept=".jasper,application/octet-stream" multiple onchange="handleJasperUpload(event)" />
+              <div style="font-size:10px;color:var(--muted);margin-top:4px;">Optional compiled binary for the selected report.</div>
+            </div>
+          </div>
+          <div id="chosenReportsBox"></div>
+          <details style="margin-top:8px;">
+            <summary style="cursor:pointer;font-size:11.5px;color:var(--muted);">Import custom TOAD schema export (.csv / .xlsx)</summary>
+            <div class="dropzone" style="margin-top:6px;">
+              <strong>TOAD Oracle Schema Export (.csv / .xlsx)</strong>
+              <input id="schemaSheet" type="file" accept=".xlsx,.csv" onchange="applySchemaSheet(event)" />
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details id="sidebarSqlSection" class="panel">
+        <summary>3. Oracle SQL Query</summary>
+        <div class="section-body">
+          <div class="field">
+            <label for="queryString">Oracle SQL Query</label>
+            <textarea id="queryString" rows="6" placeholder="Paste an Oracle SELECT query or insert columns from Schema Explorer…"></textarea>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="primary-btn" onclick="parseSql()">Extract SQL Fields &amp; Params</button>
+            <button onclick="inferSqlConfig()">Re-Infer Layout from SQL</button>
+            <button onclick="lintSql()">Lint SQL</button>
+            <button onclick="fixOrderBy()">Fix Missing ORDER BY</button>
+          </div>
+          <div id="sqlStatus" style="font-size:11px;margin-top:6px;"></div>
         </div>
       </details>
 
       <details id="sidebarSection2" class="panel">
-        <summary>2. Report Metadata &amp; Branding</summary>
+        <summary>4. Report Metadata &amp; Branding</summary>
         <div class="section-body">
         <div class="row">
           <div class="field">
@@ -618,7 +637,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       </details>
 
       <details id="sidebarSection3" class="panel">
-        <summary>3. Visual Structure Designers</summary>
+        <summary>5. Columns, Groups &amp; Filters</summary>
         <div class="section-body">
         <div class="designer-tabs">
           <button class="designer-tab active" data-dpane="cols" onclick="switchDesignerPane('cols')">Columns</button>
