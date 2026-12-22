@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "patterns": [
+    {
+      "id": "fin_revenue_by_department",
+      "domain": "patient_accounting",
+      "titleEn": "Patient Revenue by Department (Summary)",
+      "titleAr": "إيرادات المرضى حسب القسم (ملخص)",
+      "keywords": ["revenue", "income", "department", "summary", "ايرادات", "القسم", "دخل"],
+      "baseTable": "AHTRNHST",
+      "tables": ["AHTRNHST", "AMCHARGE", "TYDEPART", "TYHSPTAL"],
+      "standardFilters": [
+        "AHTRNHST.THHSCD LIKE NVL($P{hscd}, '%')",
+        "AHTRNHST.THDATE >= $P{from_date}",
+        "AHTRNHST.THDATE <= $P{to_date}",
+        "AHTRNHST.THTYPE <> 'P'",
+        "AHTRNHST.THTTAM > 0",
+        "AHTRNHST.THCNLD IS NULL"
+      ],
+      "keyMetrics": ["THTTAM", "THPTAM", "THHSLT", "THPTDS"]
+    },
+    {
+      "id": "fin_doctor_income",
+      "domain": "patient_accounting",
+      "titleEn": "Doctor Income Analysis",
+      "titleAr": "تحليل دخل الأطباء",
+      "keywords": ["doctor", "income", "service", "physician", "طبيب", "دخل", "أطباء"],
+      "baseTable": "AHTRNHST",
+      "tables": ["AHTRNHST", "AMDOCMST", "AMFINCAT", "AMCHARGE", "AMPATBIO", "TYHSPTAL"],
+      "standardFilters": [
+        "AHTRNHST.THCNLD IS NULL",
+        "AHTRNHST.THTTAM > 0",
+        "AHTRNHST.THDATE >= $P{from_date}",
+        "AHTRNHST.THDATE <= $P{to_date}"
+      ],
+      "keyMetrics": ["THTTAM", "THPTAM", "THHSLT", "THPTDS"]
+    },
+    {
+      "id": "fin_patients_without_final_bill",
+      "domain": "patient_accounting",
+      "titleEn": "Patients Without Final Bill",
+      "titleAr": "المرضى بدون فاتورة نهائية",
+      "keywords": ["final", "bill", "without", "account", "فاتورة", "نهائية", "بدون"],
+      "baseTable": "AMPATACT",
+      "tables": ["AMPATACT", "AHTRNHST", "AMPATBIO", "AMFINCAT", "TYHSPTAL"],
+      "standardFilters": [
+        "AMPATACT.PADHDT IS NOT NULL",
+        "AHTRNHST.THCNLD IS NULL",
+        "(AMPATACT.PAFNBF IS NULL OR AMPATACT.PAFNBF <> 'Y')"
+      ],
+      "keyMetrics": ["THTTAM", "THHSLT", "THPTDS"]
+    },
+    {
+      "id": "inp_bed_occupancy",
+      "domain": "inpatient",
+      "titleEn": "Bed Occupancy by Nursing Station",
+      "titleAr": "إشغال الأسرة حسب محطة التمريض",
+      "keywords": ["bed", "occupancy", "nursing", "station", "ward", "census", "سرير", "إشغال", "تمريض"],
+      "baseTable": "AJDADMIT",
+      "tables": ["AJDADMIT", "AMCASDTA", "AMPATACT", "AMRABMST", "AMNRSSTN"],
+      "standardFilters": [
+        "AMCASDTA.CSIOFG = 'I'",
+        "AMRABMST.RBACTV = 'A'",
+        "AMNRSSTN.NSACTV = 'A'"
+      ],
+      "keyMetrics": ["DANSCD", "DARMCD", "DABDCD", "DASTUS"]
+    },
+    {
+      "id": "pcy_dispensed_and_expiry",
+      "domain": "pharmacy",
+      "titleEn": "Pharmacy Dispensed, Returned & Expiry Drugs",
+      "titleAr": "الأدوية المصروفة والمرتجعة ومنتهية الصلاحية",
+      "keywords": ["pharmacy", "drug", "dispense", "return", "expiry", "stock", "دواء", "أدوية", "صيدلية", "صرف", "صلاحية"],
+      "baseTable": "PMDRGMST",
+      "tables": ["PMDRGMST", "PHTRNHST", "PYADMROT", "PYDSGFRM", "OTORDERS", "OTOCURNC"],
+      "standardFilters": [
+        "PMDRGMST.DUHSCD = $P{hscd}"
+      ],
+      "keyMetrics": ["DUDRCD", "DUADRT"]
+    },
+    {
+      "id": "outpat_appointments",
+      "domain": "outpatient",
+      "titleEn": "Outpatient Appointments by Clinic & Doctor",
+      "titleAr": "مواعيد العيادات الخارجية حسب العيادة والطبيب",
+      "keywords": ["appointment", "clinic", "booking", "schedule", "referral", "status", "موعد", "مواعيد", "عيادة", "حجز"],
+      "baseTable": "BMAPNBOK",
+      "tables": ["BMAPNBOK", "TYCLINIC", "AMDOCMST", "AMPATBIO", "BMRSCMST", "BMPHYSICALRES", "BYAPNSTS", "TYREFRAL"],
+      "standardFilters": [
+        "BMAPNBOK.ABHSCD = $P{hscd}"
+      ],
+      "keyMetrics": ["ABNMBR", "ABDATE", "ABPTAK"]
+    }
+  ]
+}

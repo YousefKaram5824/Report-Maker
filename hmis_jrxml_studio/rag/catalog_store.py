@@ -24,6 +24,7 @@ from .identifiers import normalize_catalog_identifier
 CATALOG_CACHE_FILENAME = "oracle_catalog.csv"
 RELATIONSHIPS_CACHE_FILENAME = "oracle_relationships.csv"
 LEGACY_CATALOG_CACHE_FILENAME = "oracle_catalog.json.gz"
+SEED_KNOWLEDGE_PATH = Path(__file__).with_name("hmis_seed_knowledge.json")
 SCHEMA_VERSION = 3
 MAX_CACHE_BYTES = 64 * 1024 * 1024
 CSV_COLUMNS = (
@@ -289,34 +290,52 @@ def catalog_payload_to_rows(payload: dict) -> list:
     return rows
 
 
+def load_seed_knowledge() -> dict:
+    """Load the portable curated HMIS table/column/join seed JSON."""
+    if not SEED_KNOWLEDGE_PATH.is_file():
+        return {"tables": {}, "columns": {}, "relationships": []}
+    try:
+        data = json.loads(SEED_KNOWLEDGE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError, TypeError):
+        pass
+    return {"tables": {}, "columns": {}, "relationships": []}
+
+
 def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracle-user-catalog", preserve_annotations: bool = True) -> dict:
     """Atomically persist Oracle table/column metadata as a standard UTF-8 CSV file.
 
     When ``preserve_annotations`` is True and an existing ``oracle_catalog.csv``
     is present, user-entered values in ``TABLE_DOMAIN``, ``TABLE_PURPOSE``,
-    ``COLUMN_PURPOSE``, ``RAG_PRIORITY``, and ``RAG_ENABLED`` are kept.
+    ``COLUMN_PURPOSE``, ``RAG_PRIORITY``, and ``RAG_ENABLED`` are kept. Any still-
+    blank entries are populated from the bundled ``hmis_seed_knowledge.json``.
     """
     path = catalog_cache_path(work_dir)
     merged_rows = [dict(r) for r in (rows or []) if isinstance(r, dict)]
-    if preserve_annotations and path.is_file():
-        table_notes, col_notes = _load_existing_annotations(path)
-        for row in merged_rows:
-            t = normalize_catalog_identifier(row.get("TABLE_NAME"))
-            c = normalize_catalog_identifier(row.get("COLUMN_NAME"))
-            if not t or not c:
-                continue
-            tn = table_notes.get(t, {})
-            cn = col_notes.get((t, c), {})
-            if not str(row.get("TABLE_DOMAIN") or "").strip() and tn.get("TABLE_DOMAIN"):
-                row["TABLE_DOMAIN"] = tn["TABLE_DOMAIN"]
-            if not str(row.get("TABLE_PURPOSE") or "").strip() and tn.get("TABLE_PURPOSE"):
-                row["TABLE_PURPOSE"] = tn["TABLE_PURPOSE"]
-            if not str(row.get("COLUMN_PURPOSE") or "").strip() and cn.get("COLUMN_PURPOSE"):
-                row["COLUMN_PURPOSE"] = cn["COLUMN_PURPOSE"]
-            if not str(row.get("RAG_PRIORITY") or "").strip():
-                row["RAG_PRIORITY"] = cn.get("RAG_PRIORITY") or tn.get("RAG_PRIORITY") or ""
-            if not str(row.get("RAG_ENABLED") or "").strip():
-                row["RAG_ENABLED"] = cn.get("RAG_ENABLED") or tn.get("RAG_ENABLED") or ""
+    table_notes, col_notes = _load_existing_annotations(path) if (preserve_annotations and path.is_file()) else ({}, {})
+    seed = load_seed_knowledge() if preserve_annotations else {"tables": {}, "columns": {}}
+    seed_tables = seed.get("tables") or {}
+    seed_cols = seed.get("columns") or {}
+    for row in merged_rows:
+        t = normalize_catalog_identifier(row.get("TABLE_NAME"))
+        c = normalize_catalog_identifier(row.get("COLUMN_NAME"))
+        if not t or not c:
+            continue
+        tn = table_notes.get(t, {})
+        cn = col_notes.get((t, c), {})
+        st = seed_tables.get(t, {})
+        sc = seed_cols.get(f"{t}.{c}", "")
+        if not str(row.get("TABLE_DOMAIN") or "").strip():
+            row["TABLE_DOMAIN"] = tn.get("TABLE_DOMAIN") or st.get("domain") or ""
+        if not str(row.get("TABLE_PURPOSE") or "").strip():
+            row["TABLE_PURPOSE"] = tn.get("TABLE_PURPOSE") or st.get("purpose") or ""
+        if not str(row.get("COLUMN_PURPOSE") or "").strip():
+            row["COLUMN_PURPOSE"] = cn.get("COLUMN_PURPOSE") or sc or ""
+        if not str(row.get("RAG_PRIORITY") or "").strip():
+            row["RAG_PRIORITY"] = cn.get("RAG_PRIORITY") or tn.get("RAG_PRIORITY") or st.get("priority") or ""
+        if not str(row.get("RAG_ENABLED") or "").strip():
+            row["RAG_ENABLED"] = cn.get("RAG_ENABLED") or tn.get("RAG_ENABLED") or st.get("enabled") or ""
     payload = rows_to_catalog_payload(merged_rows, jdbc_url=jdbc_url, source=source)
     flat_rows = catalog_payload_to_rows(payload)
     temp = path.with_name(path.name + ".tmp")

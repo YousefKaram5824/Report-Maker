@@ -149,6 +149,42 @@ def _join_keys(left_table, right_table, columns_by_table, key_hints, semantic_hi
     return []
 
 
+def _find_fk_path(sources, target, key_hints, max_hops=3):
+    """Find the shortest multi-hop foreign-key path from any source table to target.
+
+    Returns a list of ``(from_table, to_table, keys)`` hops, or ``[]`` if no FK
+    path exists within ``max_hops``. Uses only explicit catalog/learned FK edges.
+    """
+    from collections import deque
+    target_id = _safe_ident(target)
+    source_set = {_safe_ident(s) for s in sources if _safe_ident(s)}
+    if not target_id or not source_set or target_id in source_set or not key_hints:
+        return []
+    adj = {}
+    for hint in key_hints:
+        t1, c1, t2, c2 = hint[:4]
+        if not (t1 and c1 and t2 and c2) or t1 == t2:
+            continue
+        reason = hint[4] if len(hint) > 4 else "catalog foreign key"
+        adj.setdefault(t1, {}).setdefault(t2, set()).add((c1, c2, reason))
+        adj.setdefault(t2, {}).setdefault(t1, set()).add((c2, c1, reason))
+    queue = deque((src, []) for src in sorted(source_set))
+    visited = set(source_set)
+    while queue:
+        node, path = queue.popleft()
+        if len(path) >= max_hops:
+            continue
+        for nxt, keys in sorted(adj.get(node, {}).items()):
+            hop = (node, nxt, sorted(keys))
+            new_path = path + [hop]
+            if nxt == target_id:
+                return new_path
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append((nxt, new_path))
+    return []
+
+
 def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
     import re
     columns_by_table = {}
@@ -222,7 +258,30 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
             remaining.remove(table)
             progress = True
         if not progress:
-            break
+            # Try multi-hop (2-3 hop) FK bridge joins through intermediate tables.
+            bridged = False
+            for table in list(remaining):
+                path = _find_fk_path(included, table, hints, max_hops=3)
+                if not path:
+                    continue
+                for parent, hop_table, keys in path:
+                    if hop_table in aliases:
+                        continue
+                    alias = "T%d" % (len(aliases) + 1)
+                    aliases[hop_table] = alias
+                    predicates = ["%s.%s = %s.%s" % (aliases[parent], sql_identifier(left), alias, sql_identifier(right)) for left, right, _reason in keys]
+                    if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(hop_table, set()) and not any("HSCD" in pair[:2] for pair in keys):
+                        predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
+                    joins.append("JOIN %s %s ON %s" % (sql_identifier(hop_table), alias, " AND ".join(predicates)))
+                    hop_tag = "bridge join" if hop_table != table else "join"
+                    notes.append("%s %s to %s on %s" % (hop_tag, hop_table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
+                    included.append(hop_table)
+                if table in aliases:
+                    remaining.remove(table)
+                    bridged = True
+                    progress = True
+            if not bridged:
+                break
     for table in remaining:
         notes.append("no catalog join path found for %s" % table)
     fields, select_parts = [], []

@@ -1,0 +1,42 @@
+[
+  {
+    "request": "patient revenue by department summary",
+    "expected_tables": ["AHTRNHST", "TYDEPART"],
+    "expected_columns": ["TYDEPART.DPDPNL", "AHTRNHST.THTTAM"]
+  },
+  {
+    "request": "doctor income analysis",
+    "expected_tables": ["AHTRNHST", "AMDOCMST"],
+    "expected_columns": ["AMDOCMST.DMDRNL", "AHTRNHST.THTTAM"]
+  },
+  {
+    "request": "patients without final bill",
+    "expected_tables": ["AMPATACT", "AHTRNHST", "AMPATBIO"],
+    "expected_columns": ["AMPATACT.PAFNBF", "AMPATBIO.PBPTNL"]
+  },
+  {
+    "request": "bed occupancy by nursing station",
+    "expected_tables": ["AJDADMIT", "AMNRSSTN"],
+    "expected_columns": ["AJDADMIT.DANSCD", "AJDADMIT.DARMCD"]
+  },
+  {
+    "request": "inpatient admission and discharge",
+    "expected_tables": ["AMCASDTA", "AJDADMIT"],
+    "expected_columns": ["AMCASDTA.CSADDT", "AMCASDTA.CSDHDT"]
+  },
+  {
+    "request": "drug administration routes",
+    "expected_tables": ["PMDRGMST", "PYADMROT"],
+    "expected_columns": ["PMDRGMST.DUADRT", "PYADMROT.ARARCD"]
+  },
+  {
+    "request": "daily appointments by clinic and doctor",
+    "expected_tables": ["BMAPNBOK", "TYCLINIC", "AMDOCMST"],
+    "expected_columns": ["BMAPNBOK.ABNMBR"]
+  },
+  {
+    "request": "outpatient appointment status summary",
+    "expected_tables": ["BMAPNBOK", "BYAPNSTS"],
+    "expected_columns": ["BMAPNBOK.ABNMBR", "BMAPNBOK.ABDATE"]
+  }
+]

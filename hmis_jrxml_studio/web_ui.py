@@ -794,6 +794,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
               </span>
             </div>
             <div id="schemaSelectedTableMeta" class="schema-pane-sub" style="display:none;"></div>
+            <div id="schemaRelatedTablesBar" class="schema-pane-sub" style="display:none;background:#F8FAFC;"></div>
             <div id="schemaColumnsOutput" class="schema-pane-body">
               <div class="audit-item" style="margin:8px;">Choose a table from the list on the left to inspect all of its columns here.</div>
             </div>
@@ -1943,6 +1944,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const countEl = document.getElementById("schemaSelectedTableCount");
       const previewBtn = document.getElementById("schemaPreviewTableBtn");
       const metaEl = document.getElementById("schemaSelectedTableMeta");
+      const relBar = document.getElementById("schemaRelatedTablesBar");
       const box = document.getElementById("schemaColumnsOutput");
       visibleSchemaRows = schemaExplorerState.columns || [];
       if (!box) return;
@@ -1951,6 +1953,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if (countEl) countEl.textContent = "";
         if (previewBtn) previewBtn.style.display = "none";
         if (metaEl) metaEl.style.display = "none";
+        if (relBar) { relBar.style.display = "none"; relBar.innerHTML = ""; }
         box.innerHTML = '<div class="audit-item" style="margin:8px;">Choose a table from the list on the left to inspect all of its columns here.</div>';
         return;
       }
@@ -1959,14 +1962,34 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (previewBtn) previewBtn.style.display = "inline-flex";
       if (metaEl) {
         const bits = [];
+        if (meta.domain) bits.push(`Domain: ${meta.domain}`);
         if (meta.objectType) bits.push(meta.objectType);
         if (meta.owner) bits.push(`Owner: ${meta.owner}`);
-        if (meta.comment) bits.push(meta.comment);
+        if (meta.purpose) bits.push(meta.purpose);
+        else if (meta.comment) bits.push(meta.comment);
         if (bits.length) {
           metaEl.textContent = bits.join(" · ");
           metaEl.style.display = "block";
         } else {
           metaEl.style.display = "none";
+        }
+      }
+      if (relBar) {
+        const rels = Array.isArray(meta.relatedTables) ? meta.relatedTables : [];
+        if (rels.length) {
+          const seen = new Set();
+          const unique = [];
+          for (const item of rels) {
+            if (item && item.relatedTable && !seen.has(item.relatedTable)) {
+              seen.add(item.relatedTable);
+              unique.push(item);
+            }
+          }
+          relBar.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><strong style="font-size:10.5px;color:var(--teal-dark);margin-right:2px;">Related (FK):</strong>${unique.slice(0, 12).map(rel => `<span class="rag-pin-chip" title="${escHtml(rel.column)} = ${escHtml(rel.relatedTable)}.${escHtml(rel.relatedColumn)}"><button type="button" onclick="selectSchemaTable('${escHtml(rel.relatedTable)}')" style="font-weight:700;">${escHtml(rel.relatedTable)}</button><button type="button" onclick="pinTableForRag('${escHtml(rel.relatedTable)}')" title="Pin ${escHtml(rel.relatedTable)} to RAG">+ RAG</button></span>`).join("")}${unique.length > 12 ? `<span class="muted">+${unique.length - 12} more</span>` : ""}</div>`;
+          relBar.style.display = "block";
+        } else {
+          relBar.style.display = "none";
+          relBar.innerHTML = "";
         }
       }
       if (!visibleSchemaRows.length) {

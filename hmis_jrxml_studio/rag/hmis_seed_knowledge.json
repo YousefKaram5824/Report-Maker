@@ -1,0 +1,1234 @@
+{
+  "columns": {
+    "AHTRNHST.THACTN": "Patient account number (account_no)",
+    "AHTRNHST.THBILN": "Bill number",
+    "AHTRNHST.THCHIT": "Charge item code (FK to AMCHARGE.CHCHIT)",
+    "AHTRNHST.THCHRC": "Cash receipt number",
+    "AHTRNHST.THCHTX": "Cash tax amount",
+    "AHTRNHST.THCHVO": "Cash voucher number",
+    "AHTRNHST.THCLCD": "Clinic code (FK to TYCLINIC.CLCLCD)",
+    "AHTRNHST.THCNLD": "Cancelled flag (NULL = active, not cancelled)",
+    "AHTRNHST.THCRDR": "Credit indicator (non-null for credit transactions)",
+    "AHTRNHST.THCRDS": "Credit discount",
+    "AHTRNHST.THCRDT": "Credit date",
+    "AHTRNHST.THCRVO": "Credit voucher number",
+    "AHTRNHST.THCSDS": "Cash discount",
+    "AHTRNHST.THCSHR": "Cash receipt/cashier indicator (non-null for cash transactions)",
+    "AHTRNHST.THDATE": "Transaction date (from_date / to_date)",
+    "AHTRNHST.THDPCD": "Department code (department_code)",
+    "AHTRNHST.THDRN": "Doctor code (FK to AMDOCMST.DMDRN)",
+    "AHTRNHST.THFCCD": "Financial category code (FK to AMFINCAT.FCFCCD)",
+    "AHTRNHST.THHSCD": "Hospital / tenant code (hscd)",
+    "AHTRNHST.THHSLT": "Company / insurance due / credit amount",
+    "AHTRNHST.THICN": "Insurance company code (FK to INSURANCE_COMPANY_VIEW.CODE)",
+    "AHTRNHST.THIOP": "Patient type I=Inpatient / O=Outpatient (patient_type)",
+    "AHTRNHST.THMEDN": "Patient medical record number (medical_no)",
+    "AHTRNHST.THPTAM": "Patient due / patient share amount",
+    "AHTRNHST.THPTDS": "Patient contract discount",
+    "AHTRNHST.THQTY": "Quantity",
+    "AHTRNHST.THRSCD": "Reason code",
+    "AHTRNHST.THSRCD": "Service code",
+    "AHTRNHST.THTTAM": "Total gross amount / revenue",
+    "AHTRNHST.THTTPR": "General total price",
+    "AHTRNHST.THTYPE": "Transaction type (P = payment)",
+    "AHTRNHST.THUSIP": "User ID who entered transaction (FK to TYUSRPRF.USUSID)",
+    "AHTRNHST.THUTPR": "Unit price",
+    "AJDADMIT.DAACTN": "Patient account number",
+    "AJDADMIT.DABDC2": "Secondary/destination bed code",
+    "AJDADMIT.DABDCD": "Bed code",
+    "AJDADMIT.DADATE": "Movement date/time",
+    "AJDADMIT.DAHSCD": "Hospital / tenant code (hscd)",
+    "AJDADMIT.DAMEDN": "Patient medical record number",
+    "AJDADMIT.DANSC2": "Secondary/destination nursing station code",
+    "AJDADMIT.DANSCD": "Nursing station code (FK to AMNRSSTN.NSNSCD)",
+    "AJDADMIT.DARMC2": "Secondary/destination room code",
+    "AJDADMIT.DARMCD": "Room code",
+    "AJDADMIT.DASTUS": "Movement status (A/E/N/T/S/Z/R occupied, D/H/V/C/X/Q discharged/vacated)",
+    "AJDADMIT.DATRNN": "Movement sequence number",
+    "AMCASDTA.CSADDT": "Admission date",
+    "AMCASDTA.CSADTM": "Admission time",
+    "AMCASDTA.CSCASN": "Inpatient case number (casn)",
+    "AMCASDTA.CSDHDT": "Discharge date (NULL = still admitted)",
+    "AMCASDTA.CSDHTM": "Discharge time",
+    "AMCASDTA.CSDRN": "Attending doctor code (FK to AMDOCMST.DMDRN)",
+    "AMCASDTA.CSHSCD": "Hospital / tenant code (hscd)",
+    "AMCASDTA.CSIOFG": "Patient type I=Inpatient / O=Outpatient",
+    "AMCASDTA.CSMEDN": "Patient medical record number (medical_no)",
+    "AMCASDTA.CSUSIP": "User ID who registered case",
+    "AMCHARGE.CHACTV": "Active flag",
+    "AMCHARGE.CHCHIT": "Charge item code",
+    "AMCHARGE.CHGLCS": "GL cost center / department code (FK to TYDEPART.DPDPCD)",
+    "AMCHARGE.CHHSCD": "Hospital / tenant code",
+    "AMCHARGE.CHITNA": "Charge item name (Arabic)",
+    "AMCHARGE.CHITNL": "Charge item name (English)",
+    "AMDOCMST.DMACTV": "Active flag",
+    "AMDOCMST.DMDRN": "Doctor code (doctor / drcd)",
+    "AMDOCMST.DMDRNA": "Doctor name (Arabic)",
+    "AMDOCMST.DMDRNL": "Doctor name (English)",
+    "AMDOCMST.DMHSCD": "Hospital / tenant code",
+    "AMFINCAT.FCFCCD": "Financial category code (fin_cat)",
+    "AMFINCAT.FCFCNA": "Financial category name (Arabic)",
+    "AMFINCAT.FCFCNL": "Financial category name (English)",
+    "AMFINCAT.FCHSCD": "Hospital / tenant code",
+    "AMFINCAT.FCHSCS": "Category type flag ('F' = Financial Category, 'I' = Insurance Company)",
+    "AMFINCAT.FCIOFG": "Patient type flag (I/O/B)",
+    "AMNRSSTN.NSACTV": "Active flag ('A' = active)",
+    "AMNRSSTN.NSHSCD": "Hospital / tenant code",
+    "AMNRSSTN.NSNSCD": "Nursing station code",
+    "AMNRSSTN.NSNSNA": "Nursing station name (Arabic)",
+    "AMNRSSTN.NSNSNL": "Nursing station name (English)",
+    "AMPATACT.PAACTN": "Patient account number",
+    "AMPATACT.PAADDT": "Admission date",
+    "AMPATACT.PADHDT": "Discharge date",
+    "AMPATACT.PAFCCD": "Financial category code",
+    "AMPATACT.PAFNBF": "Final bill flag (Y = has final bill)",
+    "AMPATACT.PAHSCD": "Hospital / tenant code",
+    "AMPATACT.PAIOFG": "Patient type (I/O)",
+    "AMPATACT.PAMEDN": "Patient medical record number",
+    "AMPATBIO.PBMEDN": "Patient medical record number (MRN)",
+    "AMPATBIO.PBPTNA": "Patient name (Arabic)",
+    "AMPATBIO.PBPTNL": "Patient name (English)",
+    "AMPATBIO.PBSXCD": "Patient gender/sex code (FK to TYSEXCOD.SXSXCD)",
+    "AMPATBIO_EXTEN.PBBLGR": "Blood group",
+    "AMPATBIO_EXTEN.PBBLRH": "Blood Rh factor",
+    "AMPATBIO_EXTEN.PBEMAIL": "Patient email",
+    "AMPATBIO_EXTEN.PBMEDN": "Patient medical record number (FK to AMPATBIO.PBMEDN)",
+    "AMPATBIO_EXTEN.PBMOBILE": "Patient mobile number",
+    "AMPATBIO_EXTEN.PBNTCD": "Nationality code (FK to TYNATION.NANTCD)",
+    "AMRABMST.RBACTV": "Active flag ('A' = active bed)",
+    "AMRABMST.RBBDCD": "Bed code",
+    "AMRABMST.RBHSCD": "Hospital / tenant code",
+    "AMRABMST.RBNSCD": "Nursing station code (FK to AMNRSSTN.NSNSCD)",
+    "AMRABMST.RBRMCD": "Room code",
+    "BMAPNBOK.ABCLCD": "Clinic code (FK to TYCLINIC.CLCLCD)",
+    "BMAPNBOK.ABDRN": "Doctor code (FK to AMDOCMST.DMDRN)",
+    "BMAPNBOK.ABFCCD": "Financial category code (FK to AMFINCAT.FCFCCD)",
+    "BMAPNBOK.ABHSCD": "Hospital / tenant code (hscd)",
+    "BMAPNBOK.ABMEDN": "Patient medical record number (FK to AMPATBIO.PBMEDN)",
+    "BMAPNBOK.ABNMBR": "Appointment booking number (PK)",
+    "BMAPNBOK.ABPTAK": "Appointment status code (FK to BYAPNSTS.ASASCD)",
+    "BMAPNBOK.ABRFCD": "Referral source code (FK to TYREFRAL.RFRFCD)",
+    "BMAPNBOK.ABRSCD": "Resource code (FK to BMRSCMST.RMRCCD / BMPHYSICALRES.PRRSCD)",
+    "BMAPNBOK.ABSPCD": "Doctor specialty code (FK to TYDOCSPC.DODOCD)",
+    "BMMORPRC.MPCHIT": "Charge item code",
+    "BMMORPRC.MPHSCD": "Hospital / tenant code",
+    "BMMORPRC.MPNMBR": "Appointment booking number (FK to BMAPNBOK.ABNMBR)",
+    "BMMORPRC.MPPRCD": "Procedure code (FK to TYPRCCOD.PCPCCD)",
+    "BMMORPRC.MPRSCD": "Resource code",
+    "BMPHYSICALRES.PRHSCD": "Hospital / tenant code",
+    "BMPHYSICALRES.PRRSCD": "Physical resource code",
+    "BMRSCMST.RMHSCD": "Hospital / tenant code",
+    "BMRSCMST.RMRCCD": "Resource code",
+    "BYAPNSTS.ASASCD": "Appointment status code",
+    "INSURANCE_COMPANY_VIEW.CODE": "Insurance company code (insurance_comp)",
+    "INSURANCE_COMPANY_VIEW.HOSPITAL_CODE": "Hospital / tenant code",
+    "INSURANCE_COMPANY_VIEW.NAME_ARABIC": "Insurance company name (Arabic)",
+    "INSURANCE_COMPANY_VIEW.NAME_LATIN": "Insurance company name (English)",
+    "MJBAKBON.BBCASN": "Inpatient case number",
+    "MJBAKBON.BBHSCD": "Hospital / tenant code",
+    "MJBAKBON.BBKEY1": "Primary code (FK to TYDGNCOD.DGDGCD for diagnosis)",
+    "MJBAKBON.BBMDTP": "Record type ('BASDG'=Diagnosis, 'BASPD'=Procedure)",
+    "MJBAKBON.BBMEDN": "Patient medical record number",
+    "OTOCURNC.OCCHIT": "Item code (FK to OTORDERS.ORCHIT)",
+    "OTOCURNC.OCHSCD": "Hospital / tenant code",
+    "OTOCURNC.OCORDN": "Order number (FK to OTORDERS.ORORDN)",
+    "OTORDERS.ORCHIT": "Ordered drug/charge item code (FK to PMDRGMST.DUDRCD)",
+    "OTORDERS.ORHSCD": "Hospital / tenant code",
+    "OTORDERS.ORMEDN": "Patient medical record number (FK to AMPATBIO.PBMEDN)",
+    "OTORDERS.ORORDN": "Order number",
+    "PMDRGMST.DUADRT": "Administration route code (FK to PYADMROT.ARARCD)",
+    "PMDRGMST.DUDRCD": "Drug / item code (charge item)",
+    "PMDRGMST.DUHSCD": "Hospital / tenant code",
+    "PYADMROT.ARARCD": "Administration route code",
+    "REPORTPARAMETERS.DATE_PARAM": "Flags date parameter",
+    "REPORTPARAMETERS.DEFAULTVALUE": "Default parameter value",
+    "REPORTPARAMETERS.DEPEND_ON": "Parent parameter dependency ID",
+    "REPORTPARAMETERS.DEPEND_TO": "Child parameter dependency ID",
+    "REPORTPARAMETERS.ID": "Parameter unique ID",
+    "REPORTPARAMETERS.LIST_PARAM": "Flags list/dropdown parameter",
+    "REPORTPARAMETERS.MULTI_VALUE": "Flags multi-value parameter",
+    "REPORTPARAMETERS.PARAM_KEY": "Internal JRXML parameter name (key)",
+    "REPORTPARAMETERS.PARAM_NAME_AR": "Arabic parameter display label",
+    "REPORTPARAMETERS.PARAM_NAME_EN": "English parameter display label",
+    "TYCLINIC.CLCLCD": "Clinic code",
+    "TYCLINIC.CLHSCD": "Hospital / tenant code",
+    "TYDEPART.DPDPCD": "Department code (department_code / dpcd)",
+    "TYDEPART.DPDPNA": "Department name (Arabic)",
+    "TYDEPART.DPDPNL": "Department name (English)",
+    "TYDEPART.DPHSCD": "Hospital / tenant code",
+    "TYDGNCOD.DGDGCD": "Diagnosis code",
+    "TYDGNCOD.DGDGNA": "Diagnosis description (Arabic)",
+    "TYDGNCOD.DGDGNL": "Diagnosis description (English)",
+    "TYDOCSPC.DODOCD": "Doctor specialty code",
+    "TYDSCHRG.DHDHNA": "Discharge type/status (Arabic)",
+    "TYDSCHRG.DHDHNL": "Discharge type/status (English)",
+    "TYHSPTAL.HSHSCD": "Hospital code (hscd)",
+    "TYHSPTAL.HSHSNA": "Hospital name (Arabic)",
+    "TYHSPTAL.HSHSNL": "Hospital name (English)",
+    "TYIDNTYP.ITIDDA": "ID type (Arabic)",
+    "TYIDNTYP.ITIDDL": "ID type (English)",
+    "TYMARTAL.MAMANA": "Marital status (Arabic)",
+    "TYMARTAL.MAMANL": "Marital status (English)",
+    "TYMEDSRV.MSMSNA": "Medical service name (Arabic)",
+    "TYMEDSRV.MSMSNL": "Medical service name (English)",
+    "TYNATION.NANANA": "Nationality name (Arabic)",
+    "TYNATION.NANANL": "Nationality name (English)",
+    "TYNATION.NANTCD": "Nationality code (nationality_code)",
+    "TYPRCCOD.PCPCCD": "Procedure code",
+    "TYREFRAL.RFRFCD": "Referral source code",
+    "TYRELIGN.RERENA": "Religion (Arabic)",
+    "TYRELIGN.RERENL": "Religion (English)",
+    "TYSERCOD.SEACTV": "Active flag",
+    "TYSERCOD.SESENA": "Service code name (Arabic)",
+    "TYSERCOD.SESENL": "Service code name (English)",
+    "TYSEXCOD.SXSXCD": "Gender/sex code",
+    "TYSEXCOD.SXSXNA": "Gender/sex name (Arabic)",
+    "TYSEXCOD.SXSXNL": "Gender/sex name (English)",
+    "TYUSRPRF.USEPNA": "User full name (Arabic)",
+    "TYUSRPRF.USEPNL": "User full name (English)",
+    "TYUSRPRF.USUSID": "User ID (USER_ID / user_code)"
+  },
+  "relationships": [
+    {
+      "COLUMN_NAME": "THCHIT",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMCHARGE_CHIT",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CHCHIT",
+      "REFERENCED_TABLE": "AMCHARGE",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMCHARGE_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CHHSCD",
+      "REFERENCED_TABLE": "AMCHARGE",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "CHGLCS",
+      "CONSTRAINT_NAME": "RL_AMCHARGE_TYDEPART_DPCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DPDPCD",
+      "REFERENCED_TABLE": "TYDEPART",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCHARGE"
+    },
+    {
+      "COLUMN_NAME": "CHHSCD",
+      "CONSTRAINT_NAME": "RL_AMCHARGE_TYDEPART_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "DPHSCD",
+      "REFERENCED_TABLE": "TYDEPART",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCHARGE"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_TYHSPTAL_HSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "HSHSCD",
+      "REFERENCED_TABLE": "TYHSPTAL",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THUSIP",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_TYUSRPRF_USID",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "USUSID",
+      "REFERENCED_TABLE": "TYUSRPRF",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THMEDN",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMPATBIO_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PBMEDN",
+      "REFERENCED_TABLE": "AMPATBIO",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THDRN",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMDOCMST_DRN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DMDRN",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMDOCMST_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "DMHSCD",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THFCCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMFINCAT_FCCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "FCFCCD",
+      "REFERENCED_TABLE": "AMFINCAT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMFINCAT_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "FCHSCD",
+      "REFERENCED_TABLE": "AMFINCAT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THICN",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_INS_CODE",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CODE",
+      "REFERENCED_TABLE": "INSURANCE_COMPANY_VIEW",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_INS_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "HOSPITAL_CODE",
+      "REFERENCED_TABLE": "INSURANCE_COMPANY_VIEW",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "PAMEDN",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AHTRNHST_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "THMEDN",
+      "REFERENCED_TABLE": "AHTRNHST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PAACTN",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AHTRNHST_ACTN",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "THACTN",
+      "REFERENCED_TABLE": "AHTRNHST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PAHSCD",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AHTRNHST_HSCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "THHSCD",
+      "REFERENCED_TABLE": "AHTRNHST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PAMEDN",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AMPATBIO_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PBMEDN",
+      "REFERENCED_TABLE": "AMPATBIO",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PAHSCD",
+      "CONSTRAINT_NAME": "RL_AMPATACT_TYHSPTAL_HSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "HSHSCD",
+      "REFERENCED_TABLE": "TYHSPTAL",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PBMEDN",
+      "CONSTRAINT_NAME": "RL_AMPATBIO_EXT_AHTRNHST",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "THMEDN",
+      "REFERENCED_TABLE": "AHTRNHST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATBIO_EXTEN"
+    },
+    {
+      "COLUMN_NAME": "PBNTCD",
+      "CONSTRAINT_NAME": "RL_AMPATBIO_EXT_TYNATION",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "NANTCD",
+      "REFERENCED_TABLE": "TYNATION",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATBIO_EXTEN"
+    },
+    {
+      "COLUMN_NAME": "PBSXCD",
+      "CONSTRAINT_NAME": "RL_AMPATBIO_TYSEXCOD_SXCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "SXSXCD",
+      "REFERENCED_TABLE": "TYSEXCOD",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATBIO"
+    },
+    {
+      "COLUMN_NAME": "THICN",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_AMFINCAT_ICN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "FCFCCD",
+      "REFERENCED_TABLE": "AMFINCAT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "CSMEDN",
+      "CONSTRAINT_NAME": "RL_AMCASDTA_AMPATBIO_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PBMEDN",
+      "REFERENCED_TABLE": "AMPATBIO",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCASDTA"
+    },
+    {
+      "COLUMN_NAME": "CSDRN",
+      "CONSTRAINT_NAME": "RL_AMCASDTA_AMDOCMST_DRN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DMDRN",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCASDTA"
+    },
+    {
+      "COLUMN_NAME": "CSHSCD",
+      "CONSTRAINT_NAME": "RL_AMCASDTA_AMDOCMST_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "DMHSCD",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCASDTA"
+    },
+    {
+      "COLUMN_NAME": "CSHSCD",
+      "CONSTRAINT_NAME": "RL_AMCASDTA_TYHSPTAL_HSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "HSHSCD",
+      "REFERENCED_TABLE": "TYHSPTAL",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMCASDTA"
+    },
+    {
+      "COLUMN_NAME": "PAMEDN",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AMCASDTA_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CSMEDN",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PACASN",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AMCASDTA_CASN",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CSCASN",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "PAHSCD",
+      "CONSTRAINT_NAME": "RL_AMPATACT_AMCASDTA_HSCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "CSHSCD",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMPATACT"
+    },
+    {
+      "COLUMN_NAME": "DAACTN",
+      "CONSTRAINT_NAME": "RL_AJDADMIT_AMPATACT_ACTN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PAACTN",
+      "REFERENCED_TABLE": "AMPATACT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AJDADMIT"
+    },
+    {
+      "COLUMN_NAME": "DAMEDN",
+      "CONSTRAINT_NAME": "RL_AJDADMIT_AMPATACT_MEDN",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "PAMEDN",
+      "REFERENCED_TABLE": "AMPATACT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AJDADMIT"
+    },
+    {
+      "COLUMN_NAME": "DAHSCD",
+      "CONSTRAINT_NAME": "RL_AJDADMIT_AMPATACT_HSCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "PAHSCD",
+      "REFERENCED_TABLE": "AMPATACT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AJDADMIT"
+    },
+    {
+      "COLUMN_NAME": "DANSCD",
+      "CONSTRAINT_NAME": "RL_AJDADMIT_AMNRSSTN_NSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "NSNSCD",
+      "REFERENCED_TABLE": "AMNRSSTN",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AJDADMIT"
+    },
+    {
+      "COLUMN_NAME": "DAHSCD",
+      "CONSTRAINT_NAME": "RL_AJDADMIT_AMNRSSTN_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "NSHSCD",
+      "REFERENCED_TABLE": "AMNRSSTN",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AJDADMIT"
+    },
+    {
+      "COLUMN_NAME": "RBNSCD",
+      "CONSTRAINT_NAME": "RL_AMRABMST_AMNRSSTN_NSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "NSNSCD",
+      "REFERENCED_TABLE": "AMNRSSTN",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMRABMST"
+    },
+    {
+      "COLUMN_NAME": "RBHSCD",
+      "CONSTRAINT_NAME": "RL_AMRABMST_AMNRSSTN_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "NSHSCD",
+      "REFERENCED_TABLE": "AMNRSSTN",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AMRABMST"
+    },
+    {
+      "COLUMN_NAME": "BBKEY1",
+      "CONSTRAINT_NAME": "RL_MJBAKBON_TYDGNCOD_CD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DGDGCD",
+      "REFERENCED_TABLE": "TYDGNCOD",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "MJBAKBON"
+    },
+    {
+      "COLUMN_NAME": "BBMEDN",
+      "CONSTRAINT_NAME": "RL_MJBAKBON_AMCASDTA_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CSMEDN",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "MJBAKBON"
+    },
+    {
+      "COLUMN_NAME": "BBCASN",
+      "CONSTRAINT_NAME": "RL_MJBAKBON_AMCASDTA_CASN",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CSCASN",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "MJBAKBON"
+    },
+    {
+      "COLUMN_NAME": "BBHSCD",
+      "CONSTRAINT_NAME": "RL_MJBAKBON_AMCASDTA_HSCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "CSHSCD",
+      "REFERENCED_TABLE": "AMCASDTA",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "MJBAKBON"
+    },
+    {
+      "COLUMN_NAME": "OCORDN",
+      "CONSTRAINT_NAME": "RL_OTOCURNC_OTORDERS_ORDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "ORORDN",
+      "REFERENCED_TABLE": "OTORDERS",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTOCURNC"
+    },
+    {
+      "COLUMN_NAME": "OCCHIT",
+      "CONSTRAINT_NAME": "RL_OTOCURNC_OTORDERS_CHIT",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "ORCHIT",
+      "REFERENCED_TABLE": "OTORDERS",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTOCURNC"
+    },
+    {
+      "COLUMN_NAME": "OCHSCD",
+      "CONSTRAINT_NAME": "RL_OTOCURNC_OTORDERS_HSCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "ORHSCD",
+      "REFERENCED_TABLE": "OTORDERS",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTOCURNC"
+    },
+    {
+      "COLUMN_NAME": "ORMEDN",
+      "CONSTRAINT_NAME": "RL_OTORDERS_AMPATBIO_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PBMEDN",
+      "REFERENCED_TABLE": "AMPATBIO",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTORDERS"
+    },
+    {
+      "COLUMN_NAME": "ORCHIT",
+      "CONSTRAINT_NAME": "RL_OTORDERS_PMDRGMST_DRCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DUDRCD",
+      "REFERENCED_TABLE": "PMDRGMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTORDERS"
+    },
+    {
+      "COLUMN_NAME": "ORHSCD",
+      "CONSTRAINT_NAME": "RL_OTORDERS_PMDRGMST_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "DUHSCD",
+      "REFERENCED_TABLE": "PMDRGMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "OTORDERS"
+    },
+    {
+      "COLUMN_NAME": "DUADRT",
+      "CONSTRAINT_NAME": "RL_PMDRGMST_PYADMROT_ADRT",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "ARARCD",
+      "REFERENCED_TABLE": "PYADMROT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "PMDRGMST"
+    },
+    {
+      "COLUMN_NAME": "ABCLCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_TYCLINIC_CLCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CLCLCD",
+      "REFERENCED_TABLE": "TYCLINIC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_TYCLINIC_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CLHSCD",
+      "REFERENCED_TABLE": "TYCLINIC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABDRN",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_AMDOCMST_DRN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DMDRN",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_AMDOCMST_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "DMHSCD",
+      "REFERENCED_TABLE": "AMDOCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_TYHSPTAL_HSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "HSHSCD",
+      "REFERENCED_TABLE": "TYHSPTAL",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABMEDN",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_AMPATBIO_MEDN",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PBMEDN",
+      "REFERENCED_TABLE": "AMPATBIO",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABRSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMRSCMST_RSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "RMRCCD",
+      "REFERENCED_TABLE": "BMRSCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMRSCMST_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "RMHSCD",
+      "REFERENCED_TABLE": "BMRSCMST",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABRSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMPHYSRES_RSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PRRSCD",
+      "REFERENCED_TABLE": "BMPHYSICALRES",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMPHYSRES_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "PRHSCD",
+      "REFERENCED_TABLE": "BMPHYSICALRES",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABFCCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_AMFINCAT_FCCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "FCFCCD",
+      "REFERENCED_TABLE": "AMFINCAT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_AMFINCAT_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "FCHSCD",
+      "REFERENCED_TABLE": "AMFINCAT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABNMBR",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMMORPRC_NMBR",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "MPNMBR",
+      "REFERENCED_TABLE": "BMMORPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMMORPRC_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "MPHSCD",
+      "REFERENCED_TABLE": "BMMORPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABNMBR",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMAPNCMT_NMBR",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "ACNMBR",
+      "REFERENCED_TABLE": "BMAPNCMT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABHSCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BMAPNCMT_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "ACHSCD",
+      "REFERENCED_TABLE": "BMAPNCMT",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABSPCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_TYDOCSPC_SPCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "DODOCD",
+      "REFERENCED_TABLE": "TYDOCSPC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABRFCD",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_TYREFRAL_RFCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "RFRFCD",
+      "REFERENCED_TABLE": "TYREFRAL",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "ABPTAK",
+      "CONSTRAINT_NAME": "RL_BMAPNBOK_BYAPNSTS_PTAK",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "ASASCD",
+      "REFERENCED_TABLE": "BYAPNSTS",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMAPNBOK"
+    },
+    {
+      "COLUMN_NAME": "MPPRCD",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_TYPRCCOD_PRCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PCPCCD",
+      "REFERENCED_TABLE": "TYPRCCOD",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "MPRSCD",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_BMRSCPRC_RSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "RPRCCD",
+      "REFERENCED_TABLE": "BMRSCPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "MPCHIT",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_BMRSCPRC_CHIT",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "RPCHIT",
+      "REFERENCED_TABLE": "BMRSCPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "MPPRCD",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_BMRSCPRC_PRCD",
+      "POSITION": "3",
+      "REFERENCED_COLUMN": "RPPRCD",
+      "REFERENCED_TABLE": "BMRSCPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "MPPRCD",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_BMCLNPRC_PRCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CPPRCD",
+      "REFERENCED_TABLE": "BMCLNPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "MPCHIT",
+      "CONSTRAINT_NAME": "RL_BMMORPRC_BMCLNPRC_CHIT",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CPCHIT",
+      "REFERENCED_TABLE": "BMCLNPRC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "BMMORPRC"
+    },
+    {
+      "COLUMN_NAME": "THCLCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_TYCLINIC_CLCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "CLCLCD",
+      "REFERENCED_TABLE": "TYCLINIC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_TYCLINIC_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "CLHSCD",
+      "REFERENCED_TABLE": "TYCLINIC",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THRSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_BMPHYSRES_RSCD",
+      "POSITION": "1",
+      "REFERENCED_COLUMN": "PRRSCD",
+      "REFERENCED_TABLE": "BMPHYSICALRES",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    },
+    {
+      "COLUMN_NAME": "THHSCD",
+      "CONSTRAINT_NAME": "RL_AHTRNHST_BMPHYSRES_HSCD",
+      "POSITION": "2",
+      "REFERENCED_COLUMN": "PRHSCD",
+      "REFERENCED_TABLE": "BMPHYSICALRES",
+      "SOURCE": "report-learned",
+      "TABLE_NAME": "AHTRNHST"
+    }
+  ],
+  "schemaVersion": 1,
+  "tables": {
+    "AHPAYDTL": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Patient payment details history table"
+    },
+    "AHTRNHST": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Core patient accounting transaction history fact table (charges, revenue, discounts, patient/company due, doctor, department, insurance)"
+    },
+    "AJDADMIT": {
+      "domain": "inpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Inpatient bed movement, transfer, admission, discharge, and occupancy history"
+    },
+    "AMCASDTA": {
+      "domain": "inpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Inpatient admission cases master (medical no, case no, doctor, admission/discharge date & time, I/O flag)"
+    },
+    "AMCHARGE": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Charge items and medical services catalog linked to cost centers/departments"
+    },
+    "AMDOCMST": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Doctors master table with English and Arabic names and active status"
+    },
+    "AMFINCAT": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Financial categories master table (cash, credit, insurance, inpatient/outpatient)"
+    },
+    "AMNRSSTN": {
+      "domain": "inpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Nursing stations / wards master table with English and Arabic names"
+    },
+    "AMPATACT": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Patient accounts, admissions, discharges, and final bill status"
+    },
+    "AMPATBIO": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Patient biography master table (medical number, English and Arabic names)"
+    },
+    "AMPATBIO_EXTEN": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Extended patient profile including nationality code"
+    },
+    "AMRABMST": {
+      "domain": "inpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Hospital rooms and beds master table linked to nursing stations"
+    },
+    "BILL_DATA": {
+      "domain": "billing",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Billing data records with date, cost, and employee"
+    },
+    "BMAPNBOK": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Core outpatient appointments booking table (clinic, doctor, resource, patient, date, status, referral)"
+    },
+    "BMAPNCMT": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Outpatient appointment comments / notes table"
+    },
+    "BMCLNPRC": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Clinic-to-procedure mapping and pricing table"
+    },
+    "BMDLYSCD": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Daily clinic/resource appointment schedule table"
+    },
+    "BMMORPRC": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Additional procedures booked on outpatient appointments"
+    },
+    "BMPHYSICALRES": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Physical clinic resources / rooms lookup table"
+    },
+    "BMRSCMST": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Appointment resources master table (doctors, rooms, equipment)"
+    },
+    "BMRSCPRC": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Resource-to-procedure mapping and pricing table"
+    },
+    "BYAPNSTS": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Appointment status lookup table"
+    },
+    "DEPARTMENTS_N": {
+      "domain": "other_module",
+      "enabled": "Y",
+      "priority": "normal",
+      "purpose": "Secondary departments table (not TYDEPART core HMIS departments)"
+    },
+    "DOCTORS": {
+      "domain": "other_module",
+      "enabled": "Y",
+      "priority": "normal",
+      "purpose": "Secondary/dental doctors table (not AMDOCMST core HMIS doctors)"
+    },
+    "DRUGDATA": {
+      "domain": "other_module",
+      "enabled": "Y",
+      "priority": "normal",
+      "purpose": "Secondary drug reference table (not PMDRGMST core HMIS drug master)"
+    },
+    "FINALBILL_DETAILS": {
+      "domain": "billing",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Detailed final bill line items with quantity, cost, sale value, and tax"
+    },
+    "INSURANCE_COMPANY_VIEW": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Insurance companies view with code, hospital code, English and Arabic names"
+    },
+    "MJBAKBON": {
+      "domain": "clinical",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Case clinical backbone linking admissions to diagnoses (BASDG) and procedures (BASPD)"
+    },
+    "OTOCURNC": {
+      "domain": "orders",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Scheduled order occurrences / medication administration times"
+    },
+    "OTORDERS": {
+      "domain": "orders",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Patient clinical and medication orders"
+    },
+    "PATIENT": {
+      "domain": "patients",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Patient master table with medical record ID, national ID, insurance number, and birth date"
+    },
+    "PATIENTS": {
+      "domain": "other_module",
+      "enabled": "Y",
+      "priority": "normal",
+      "purpose": "Secondary patients table (not AMPATBIO core HMIS patients)"
+    },
+    "PHTRNHST": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Pharmacy transaction history (dispensed drugs, returns, patient/charge linkage)"
+    },
+    "PMDRGCST": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Drug cost master table"
+    },
+    "PMDRGMST": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Core HMIS drug/medication master table (code, names, route, dosage, barcode, hospital)"
+    },
+    "PMPMCSTK": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Pharmacy stock balance table"
+    },
+    "PMSPLMST": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Pharmacy suppliers master table"
+    },
+    "PMTRNTYP": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Pharmacy transaction types lookup table"
+    },
+    "PYADMROT": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Drug administration routes lookup table (oral, IV, etc.)"
+    },
+    "PYDSGFRM": {
+      "domain": "pharmacy",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Drug dosage forms lookup table (tablet, syrup, vial, etc.)"
+    },
+    "REPORTPARAMETERS": {
+      "domain": "reporting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Stores report parameter definitions, bilingual labels, input types, and dependencies"
+    },
+    "TYCLINIC": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Outpatient clinics master table with English and Arabic names"
+    },
+    "TYDEPART": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Hospital departments master table with English and Arabic names"
+    },
+    "TYDGNCOD": {
+      "domain": "clinical",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Diagnosis codes (ICD) lookup table with English and Arabic descriptions"
+    },
+    "TYDOCSPC": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Doctor specialties lookup table with English and Arabic names"
+    },
+    "TYDSCHRG": {
+      "domain": "inpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Discharge status / type lookup table with English and Arabic names"
+    },
+    "TYHSPTAL": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Hospitals/facilities master table with English and Arabic names"
+    },
+    "TYIDNTYP": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Identity document types lookup with English and Arabic descriptions"
+    },
+    "TYMARTAL": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Marital status lookup table with English and Arabic names"
+    },
+    "TYMEDSRV": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Medical services master table with English and Arabic names"
+    },
+    "TYNATION": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Nationalities lookup table with English and Arabic names"
+    },
+    "TYPRCCOD": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Outpatient procedure codes lookup table"
+    },
+    "TYREFRAL": {
+      "domain": "outpatient",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Appointment referral sources lookup table"
+    },
+    "TYRELIGN": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Religions lookup table with English and Arabic names"
+    },
+    "TYSERCOD": {
+      "domain": "patient_accounting",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Service codes master table with English and Arabic names"
+    },
+    "TYSEXCOD": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "Gender/sex lookup table with English and Arabic names"
+    },
+    "TYUSRPRF": {
+      "domain": "core_hmis",
+      "enabled": "Y",
+      "priority": "core",
+      "purpose": "System user profiles table with English and Arabic display names"
+    },
+    "USERS": {
+      "domain": "security",
+      "enabled": "Y",
+      "priority": "normal",
+      "purpose": "Application user accounts with user ID, name, type, and active status"
+    },
+    "__EFMigrationsHistory": {
+      "domain": "system",
+      "enabled": "N",
+      "priority": "ignore",
+      "purpose": "Entity Framework migration tracking table (not for reports)"
+    }
+  }
+}

@@ -359,6 +359,46 @@ def catalog_tables_page(prefix: str = "", page: int = 1, page_size: int = 50) ->
     }
 
 
+def catalog_table_relations(table_name: str) -> list:
+    """Return all cached FK/learned relationships involving ``table_name``."""
+    target = str(table_name or "").strip().upper()
+    if not target:
+        return []
+    seen = set()
+    items = []
+    for rel in load_oracle_relationships(WORK_DIR_OVERRIDE):
+        t = str(rel.get("TABLE_NAME") or "").strip().upper()
+        c = str(rel.get("COLUMN_NAME") or "").strip().upper()
+        rt = str(rel.get("REFERENCED_TABLE") or "").strip().upper()
+        rc = str(rel.get("REFERENCED_COLUMN") or "").strip().upper()
+        if not (t and c and rt and rc):
+            continue
+        if t == target:
+            key = (rt, c, rc, "outgoing")
+            if key not in seen:
+                seen.add(key)
+                items.append({
+                    "relatedTable": rt,
+                    "column": c,
+                    "relatedColumn": rc,
+                    "direction": "outgoing",
+                    "source": str(rel.get("SOURCE") or ""),
+                })
+        elif rt == target:
+            key = (t, rc, c, "incoming")
+            if key not in seen:
+                seen.add(key)
+                items.append({
+                    "relatedTable": t,
+                    "column": rc,
+                    "relatedColumn": c,
+                    "direction": "incoming",
+                    "source": str(rel.get("SOURCE") or ""),
+                })
+    items.sort(key=lambda x: (x["relatedTable"], x["column"], x["relatedColumn"]))
+    return items
+
+
 def catalog_table_columns(table_name: str) -> dict:
     """Return all columns for one exact table from the active catalog."""
     catalog = load_builtin_catalog()
@@ -414,8 +454,12 @@ def catalog_table_columns(table_name: str) -> dict:
         "objectType": object_type,
         "owner": owner,
         "comment": table_comment,
+        "domain": str(meta.get("domain") or ""),
+        "purpose": str(meta.get("purpose") or ""),
+        "priority": str(meta.get("priority") or ""),
         "columnCount": len(columns),
         "columns": columns,
+        "relatedTables": catalog_table_relations(resolved_name),
     }
 
 
@@ -4848,6 +4892,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             table_name = qs.get("table", [""])[0]
             result = catalog_table_columns(table_name)
             self._send_json(result, 200 if result.get("found") else 404)
+        elif path == "/api/catalog/table-relations":
+            qs = parse_qs(urlparse(self.path).query)
+            table_name = qs.get("table", [""])[0]
+            self._send_json({"tableName": table_name, "relations": catalog_table_relations(table_name)})
         elif path == "/api/db/status":
             self._send_json(_public_db_status(self.server))
         elif path == "/api/runtime":

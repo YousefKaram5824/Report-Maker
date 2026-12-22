@@ -193,8 +193,36 @@ class OracleCatalogCacheTests(unittest.TestCase):
                     rows = app.builtin_catalog_rows("", 50)
                     visit_row = next(r for r in rows if r["TABLE_NAME"] == "VISITS" and r["COLUMN_NAME"] == "VISIT_DT")
                     self.assertEqual(visit_row["KEY_REFERENCES"], [{"table": "DOCTORS", "column": "DRCD"}])
+                    rels = app.catalog_table_relations("DOCTORS")
+                    self.assertEqual(len(rels), 1)
+                    self.assertEqual(rels[0]["relatedTable"], "VISITS")
                 finally:
                     app.invalidate_builtin_catalog_cache()
+
+    def test_multi_hop_fk_bridge_join_and_related_ui(self):
+        from hmis_jrxml_studio.authoring import _draft_plan_sql
+        rows = [
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTTAM", "DATA_TYPE": "NUMBER"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THCHIT", "DATA_TYPE": "VARCHAR2", "KEY_REFERENCES": [{"table": "AMCHARGE", "column": "CHCHIT"}]},
+            {"TABLE_NAME": "AMCHARGE", "COLUMN_NAME": "CHCHIT", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "AMCHARGE", "COLUMN_NAME": "CHGLCS", "DATA_TYPE": "VARCHAR2", "KEY_REFERENCES": [{"table": "TYDEPART", "column": "DPDPCD"}]},
+            {"TABLE_NAME": "TYDEPART", "COLUMN_NAME": "DPDPCD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "TYDEPART", "COLUMN_NAME": "DPDPNL", "DATA_TYPE": "VARCHAR2"},
+        ]
+        plan = {
+            "columns": [
+                {"table": "AHTRNHST", "column": "THTTAM", "field": "THTTAM"},
+                {"table": "TYDEPART", "column": "DPDPNL", "field": "DPDPNL"},
+            ],
+            "groups": [],
+            "measures": [],
+            "filters": [],
+        }
+        draft = _draft_plan_sql(plan, rows)
+        self.assertIn("JOIN AMCHARGE", draft["sql"])
+        self.assertIn("JOIN TYDEPART", draft["sql"])
+        self.assertTrue(any("bridge join AMCHARGE" in n for n in draft["joinNotes"]))
+        self.assertIn('id="schemaRelatedTablesBar"', app.WEB_UI_HTML)
 
     def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
         with tempfile.TemporaryDirectory() as td:
