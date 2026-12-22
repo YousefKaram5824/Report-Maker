@@ -512,6 +512,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
               <label for="ragSql">SQL draft — edit and review lint findings</label>
               <details><summary>Show SQL and lint findings</summary>
                 <textarea id="ragSql" rows="7" spellcheck="false" oninput="updateRagCreateButton();queueRagSqlLint()"></textarea>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+                  <button type="button" onclick="sendRagSqlToOracleData()">Run in Oracle Data</button>
+                </div>
                 <div id="ragLintFindings" style="font-size:11px;margin-top:4px;"></div>
               </details>
             </div>
@@ -752,8 +755,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           </section>
           <section class="schema-pane" aria-label="Selected table columns">
             <div class="schema-pane-head">
-              <span id="schemaSelectedTableTitle">Select a table to view its columns</span>
-              <span id="schemaSelectedTableCount" style="font-size:11px;font-weight:600;"></span>
+              <span id="schemaSelectedTableTitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Select a table to view its columns</span>
+              <span style="display:flex;gap:6px;align-items:center;flex:0 0 auto;">
+                <span id="schemaSelectedTableCount" style="font-size:11px;font-weight:600;"></span>
+                <button type="button" id="schemaPreviewTableBtn" style="display:none;padding:2px 8px;font-size:11px;" onclick="previewSelectedTableRows()">Preview 50 rows</button>
+              </span>
             </div>
             <div id="schemaSelectedTableMeta" class="schema-pane-sub" style="display:none;"></div>
             <div id="schemaColumnsOutput" class="schema-pane-body">
@@ -796,11 +802,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     <section id="utilityDbSection" class="utility-section" role="tabpanel" aria-labelledby="utilityDbTab" hidden>
         <div id="dbTools" class="panel" style="display:none;">
           <div class="panel-title">Oracle / JDBC data tools</div>
-          <div class="muted">Credentials are kept only in this page and sent to the local Studio for each request. Database reads use read-only transactions. Ordinary SELECT results are capped at 200 rows; schema metadata is paged locally for RAG indexing, up to 60,000 columns. Sample/query rows and credentials are never sent to a model.</div>
+          <div class="muted">Schema metadata is cached once in <code>studio_data/oracle_catalog.csv</code> (maximum 60,000 columns). Database queries are read-only and capped at 200 rows; leave Password blank on localhost to use the startup session password. Sample/query rows and credentials are never sent to a model.</div>
           <div class="row-3" style="margin-top:8px;">
             <div class="field"><label for="dbJdbcUrl">JDBC URL (SID)</label><input id="dbJdbcUrl" value="jdbc:oracle:thin:@192.168.1.60:1521:jwebdb" autocomplete="off"></div>
             <div class="field"><label for="dbUsername">Username</label><input id="dbUsername" value="HMIS" autocomplete="username"></div>
-            <div class="field"><label for="dbPassword">Password (not saved)</label><input id="dbPassword" type="password" autocomplete="current-password"></div>
+            <div class="field"><label for="dbPassword">Password (optional on localhost)</label><input id="dbPassword" type="password" autocomplete="current-password" placeholder="Uses startup session if blank"></div>
           </div>
           <div class="row-3">
             <div class="field"><label for="dbDriverJar">Oracle JDBC driver JAR (local file path)</label><input id="dbDriverJar" list="dbDriverJarOptions" value="C:\ojdbc7.jar" placeholder="C:\ojdbc7.jar" autocomplete="off"><datalist id="dbDriverJarOptions"></datalist></div>
@@ -836,14 +842,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
   <section id="round5Panel" class="panel">
     <h3>Workflow &amp; authoring</h3>
     <div id="workflowControlRow" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-      <input id="projectName" placeholder="Project name" style="max-width:180px;" />
-      <button onclick="saveCurrentProject()">Save project</button><button data-readonly-safe onclick="loadProjectList()">Load project</button><button onclick="loadVersionHistory()">Version history</button>
-      <button onclick="round5Undo()">Undo</button><button onclick="round5Redo()">Redo</button>
-      <select id="queueDeliveryMode" aria-label="Queue delivery mode"><option value="manual">Manual delivery</option><option value="auto">Automatic delivery</option></select><button onclick="queueCurrentReports()">Queue reports</button><button onclick="refreshQueue()">Refresh queue</button><button id="logoutButton" onclick="logoutStudio()" style="display:none;">Logout</button>
-      <select id="archetypeSelect" style="max-width:200px;"><option value="">New from archetype…</option></select><button onclick="applySelectedArchetype()">Preview matches</button>
-      <select id="pagePresetSelect" style="max-width:180px;"><option value="">Page preset (unchanged)</option></select>
-      <label class="chk-inline"><input type="checkbox" id="excelFriendlyToggle" /> Excel-friendly copy</label>
-      <button onclick="draftSqlFromDescription()">Draft SQL</button>
+      <input id="projectName" data-drawer-section="project" placeholder="Project name" style="max-width:180px;" />
+      <button data-drawer-section="project" onclick="saveCurrentProject()">Save project</button><button data-drawer-section="project" data-readonly-safe onclick="loadProjectList()">Load project</button><button data-drawer-section="project" onclick="loadVersionHistory()">Version history</button>
+      <button data-drawer-section="project" onclick="round5Undo()">Undo</button><button data-drawer-section="project" onclick="round5Redo()">Redo</button>
+      <select id="queueDeliveryMode" data-drawer-section="queue" aria-label="Queue delivery mode"><option value="manual">Manual delivery</option><option value="auto">Automatic delivery</option></select><button data-drawer-section="queue" onclick="queueCurrentReports()">Queue reports</button><button data-drawer-section="queue" onclick="refreshQueue()">Refresh queue</button><button id="logoutButton" data-drawer-section="project" onclick="logoutStudio()" style="display:none;">Logout</button>
+      <select id="archetypeSelect" data-drawer-section="authoring" style="max-width:200px;"><option value="">New from archetype…</option></select><button data-drawer-section="authoring" onclick="applySelectedArchetype()">Preview matches</button>
+      <select id="pagePresetSelect" data-drawer-section="authoring" style="max-width:180px;"><option value="">Page preset (unchanged)</option></select>
+      <label class="chk-inline" data-drawer-section="authoring"><input type="checkbox" id="excelFriendlyToggle" /> Excel-friendly copy</label>
+      <button data-drawer-section="authoring" onclick="draftSqlFromDescription()">Draft SQL</button>
     </div>
     <div id="archetypeReview" style="display:none;"></div>
     <div id="projectChooser" style="display:none;"></div>
@@ -852,9 +858,19 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <div class="field"><label>Parameter dictionary</label><input id="dictSearch" placeholder="Search parameters" oninput="renderDictionaryTable()"><div id="dictTable"></div><div id="dictDirty" class="muted">Saved</div><button onclick="addDictionaryRow()">Add row</button><button id="saveDictionaryBtn" onclick="saveParamsDictionary()" disabled>Save dictionary</button><button id="discardDictionaryBtn" onclick="discardDictionary()" disabled>Discard</button><button data-readonly-safe onclick="window.open('/api/params-dict/export','_blank','noopener')">Export dictionary CSV</button><div id="paramsUsedBy" class="muted"></div><textarea id="paramsDictEditor" rows="3" style="display:none"></textarea></div>
     </div>
     <div class="field"><label>Learned RAG mappings</label><div id="ragMemoryTable" class="data-table-wrap"><div class="muted">No mappings loaded.</div></div><button type="button" onclick="loadRagMemory()">Refresh mappings</button><button type="button" data-readonly-safe onclick="deleteSelectedRagMappings()">Delete selected</button></div>
-    <div class="field"><label>Offline RAG evaluation</label><textarea id="ragEvalCases" rows="3" spellcheck="false" placeholder='[{"request":"total income by department","expected_tables":["VISITS"],"expected_columns":["VISITS.NET_AMT"]}]'></textarea><button type="button" onclick="loadRagEvalCorpus()">Load bilingual corpus</button><button type="button" onclick="runRagEval()">Run offline evaluation</button><button type="button" id="ragEvalExportBtn" onclick="exportRagEval()" disabled>Export summary</button><button type="button" data-readonly-safe onclick="saveRagEvalRun()" id="ragEvalSaveBtn" disabled>Save run</button><div id="ragEvalResult" class="muted" style="margin-top:5px;"></div><div style="margin-top:5px;"><button type="button" onclick="loadRagEvalHistory()">Refresh run history</button><button type="button" onclick="loadRagEvalAnalytics()">Show trend analytics</button><label for="ragEvalMetric" style="margin-left:8px;">Trend metric</label><select id="ragEvalMetric" onchange="loadRagEvalAnalytics()"><option value="precision">Precision</option><option value="recall">Recall</option><option value="tableAccuracy">Table accuracy</option><option value="passed">Passed</option><option value="failed">Failed</option><option value="errors">Errors</option><option value="cases">Cases</option></select><button type="button" onclick="compareSelectedRagEvalRuns()">Compare selected</button><div id="ragEvalHistory" class="data-table-wrap" style="margin-top:4px;"><div class="muted">No saved evaluation runs.</div></div><div id="ragEvalAnalytics" class="muted" style="margin-top:4px;"></div><div id="ragEvalCompare" class="muted" style="margin-top:4px;"></div><div style="margin-top:6px;border-top:1px solid #E2E8F0;padding-top:6px;"><strong>Quality gates</strong><label for="ragEvalBaseline" style="margin-left:8px;">Baseline</label><select id="ragEvalBaseline"><option value="">No baseline</option></select><label style="margin-left:8px;">Precision ≥ <input id="ragGatePrecision" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><label style="margin-left:8px;">Recall ≥ <input id="ragGateRecall" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><button type="button" onclick="runRagQualityGates()">Evaluate gates</button><button type="button" id="ragQualityExportBtn" onclick="exportRagQualityGates()" disabled>Export gates</button><div id="ragQualityResult" class="muted" style="margin-top:4px;">Select a saved run and evaluate its aggregate quality.</div></div></div></div>
+    <details data-drawer-section="authoring" style="margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;">
+      <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--teal-dark);">RAG Evaluation &amp; Quality Gates (diagnostics)</summary>
+      <div class="field" style="margin-top:8px;"><label>Offline RAG evaluation</label><textarea id="ragEvalCases" rows="3" spellcheck="false" placeholder='[{"request":"total income by department","expected_tables":["VISITS"],"expected_columns":["VISITS.NET_AMT"]}]'></textarea><button type="button" onclick="loadRagEvalCorpus()">Load bilingual corpus</button><button type="button" onclick="runRagEval()">Run offline evaluation</button><button type="button" id="ragEvalExportBtn" onclick="exportRagEval()" disabled>Export summary</button><button type="button" data-readonly-safe onclick="saveRagEvalRun()" id="ragEvalSaveBtn" disabled>Save run</button><div id="ragEvalResult" class="muted" style="margin-top:5px;"></div><div style="margin-top:5px;"><button type="button" onclick="loadRagEvalHistory()">Refresh run history</button><button type="button" onclick="loadRagEvalAnalytics()">Show trend analytics</button><label for="ragEvalMetric" style="margin-left:8px;">Trend metric</label><select id="ragEvalMetric" onchange="loadRagEvalAnalytics()"><option value="precision">Precision</option><option value="recall">Recall</option><option value="tableAccuracy">Table accuracy</option><option value="passed">Passed</option><option value="failed">Failed</option><option value="errors">Errors</option><option value="cases">Cases</option></select><button type="button" onclick="compareSelectedRagEvalRuns()">Compare selected</button><div id="ragEvalHistory" class="data-table-wrap" style="margin-top:4px;"><div class="muted">No saved evaluation runs.</div></div><div id="ragEvalAnalytics" class="muted" style="margin-top:4px;"></div><div id="ragEvalCompare" class="muted" style="margin-top:4px;"></div><div style="margin-top:6px;border-top:1px solid #E2E8F0;padding-top:6px;"><strong>Quality gates</strong><label for="ragEvalBaseline" style="margin-left:8px;">Baseline</label><select id="ragEvalBaseline"><option value="">No baseline</option></select><label style="margin-left:8px;">Precision ≥ <input id="ragGatePrecision" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><label style="margin-left:8px;">Recall ≥ <input id="ragGateRecall" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><button type="button" onclick="runRagQualityGates()">Evaluate gates</button><button type="button" id="ragQualityExportBtn" onclick="exportRagQualityGates()" disabled>Export gates</button><div id="ragQualityResult" class="muted" style="margin-top:4px;">Select a saved run and evaluate its aggregate quality.</div></div></div></div>
+    </details>
     <div id="featureNotice" class="unavailable-option" style="margin:6px 0;" hidden>Some saved options are retained but unavailable: generation ignores fragment overrides and sends useFragments: false.</div>
-    <div class="row-3" style="margin-top:6px;"><div class="field" data-drawer-section="authoring"><label>KPI layout <span class="unavailable-option">Not available yet</span></label><select id="kpiLayoutSelect" disabled title="Not available yet"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select><label class="chk-inline"><input type="checkbox" id="arabicIndicDigitsToggle" disabled title="Not available yet"> Arabic-Indic digits in Arabic output <span class="unavailable-option">Not available yet</span></label><label class="chk-inline"><input type="checkbox" id="useFragmentsToggle" disabled title="Not available yet"> Apply fragment overrides <span class="unavailable-option">Not available yet</span></label><details><summary>Fragment status</summary><div id="fragmentStatus"></div></details></div><div class="field" data-drawer-section="authoring"><label>Charts <span class="unavailable-option">Not available yet</span></label><div id="chartsTable"></div><button onclick="addChartRow()" disabled title="Not available yet">Add chart — Not available yet</button><span id="chartNotice" class="muted">Charts are not emitted. Existing saved chart values are retained.</span><textarea id="chartsEditor" rows="2" style="display:none"></textarea></div><div class="field" data-drawer-section="authoring"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea><div id="sqlAliases" class="muted"></div></div></div>
+    <div class="field" data-drawer-section="authoring" style="margin-top:6px;"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea><div id="sqlAliases" class="muted"></div></div>
+    <details data-drawer-section="authoring" style="margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;">
+      <summary style="cursor:pointer;font-size:12px;color:var(--muted);">Upcoming / disabled options (KPI layout, digits, fragments, charts)</summary>
+      <div class="row-2" style="margin-top:8px;">
+        <div class="field"><label>KPI layout <span class="unavailable-option">Not available yet</span></label><select id="kpiLayoutSelect" disabled title="Not available yet"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select><label class="chk-inline"><input type="checkbox" id="arabicIndicDigitsToggle" disabled title="Not available yet"> Arabic-Indic digits in Arabic output <span class="unavailable-option">Not available yet</span></label><label class="chk-inline"><input type="checkbox" id="useFragmentsToggle" disabled title="Not available yet"> Apply fragment overrides <span class="unavailable-option">Not available yet</span></label><details><summary>Fragment status</summary><div id="fragmentStatus"></div></details></div>
+        <div class="field"><label>Charts <span class="unavailable-option">Not available yet</span></label><div id="chartsTable"></div><button onclick="addChartRow()" disabled title="Not available yet">Add chart — Not available yet</button><span id="chartNotice" class="muted">Charts are not emitted. Existing saved chart values are retained.</span><textarea id="chartsEditor" rows="2" style="display:none"></textarea></div>
+      </div>
+    </details>
     <div id="runtimeStatus" class="muted" style="font-size:11px;margin-top:6px;"></div>
     <div id="queueOutput" style="font-size:11px;margin-top:6px;"></div>
     <div id="versionHistoryPanel" style="font-size:11px;margin-top:6px;"></div>
@@ -1002,9 +1018,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const chosen=document.getElementById("chosenReportsBox");
       if(chosen)document.getElementById("activeReportStrip").appendChild(chosen);
       initializeSidebarSections();
-      const row = document.getElementById("workflowControlRow");
-      const kids = Array.from(row.children);
-      ["project","project","project","project","project","project","queue","queue","queue","project","authoring","authoring","authoring","authoring","authoring"].forEach((tag,i)=>{if(kids[i])kids[i].dataset.drawerSection=tag;});
       const pair = document.querySelector("#round5Panel > .row");
       if(pair) Array.from(pair.children).forEach((el,i)=>el.dataset.drawerSection=i===0?"glossary":"parameters");
       const projectName = document.getElementById("projectName"); if(projectName)projectName.title="Project name";
@@ -1864,6 +1877,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function _renderSchemaColumnsPane(meta = {}) {
       const titleEl = document.getElementById("schemaSelectedTableTitle");
       const countEl = document.getElementById("schemaSelectedTableCount");
+      const previewBtn = document.getElementById("schemaPreviewTableBtn");
       const metaEl = document.getElementById("schemaSelectedTableMeta");
       const box = document.getElementById("schemaColumnsOutput");
       visibleSchemaRows = schemaExplorerState.columns || [];
@@ -1871,12 +1885,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (!schemaExplorerState.selectedTable) {
         if (titleEl) titleEl.textContent = "Select a table to view its columns";
         if (countEl) countEl.textContent = "";
+        if (previewBtn) previewBtn.style.display = "none";
         if (metaEl) metaEl.style.display = "none";
         box.innerHTML = '<div class="audit-item" style="margin:8px;">Choose a table from the list on the left to inspect all of its columns here.</div>';
         return;
       }
       if (titleEl) titleEl.textContent = schemaExplorerState.selectedTable;
       if (countEl) countEl.textContent = `${visibleSchemaRows.length} column${visibleSchemaRows.length === 1 ? "" : "s"}`;
+      if (previewBtn) previewBtn.style.display = "inline-flex";
       if (metaEl) {
         const bits = [];
         if (meta.objectType) bits.push(meta.objectType);
@@ -2044,12 +2060,39 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       renderSchema();
     }
 
+    function _quoteOracleIdent(name) {
+      const s = String(name || "").trim();
+      if (!s) return "";
+      if (/^[A-Z][A-Z0-9_$#]*$/.test(s)) return s;
+      return `"${s.replace(/"/g, '""')}"`;
+    }
+
     function insertSchemaField(idx) {
       const r = visibleSchemaRows[idx];
       if (!r || !r.COLUMN_NAME) return;
       const q = document.getElementById("queryString");
-      q.value += (q.value.trim().endsWith(",") ? " " : "\n, ") + r.COLUMN_NAME;
-      showToast("Inserted " + r.COLUMN_NAME + " into SQL", "success");
+      const expr = r.TABLE_NAME ? `${_quoteOracleIdent(r.TABLE_NAME)}.${_quoteOracleIdent(r.COLUMN_NAME)}` : _quoteOracleIdent(r.COLUMN_NAME);
+      q.value += (q.value.trim().endsWith(",") ? " " : "\n, ") + expr;
+      showToast("Inserted " + expr + " into SQL", "success");
+    }
+
+    function previewSelectedTableRows() {
+      const name = schemaExplorerState.selectedTable;
+      if (!name) return;
+      const sqlBox = document.getElementById("dbSql");
+      if (sqlBox) sqlBox.value = `SELECT * FROM ${_quoteOracleIdent(name)} WHERE ROWNUM <= 50`;
+      openUtilityPanel("db");
+      showToast(`Ready to preview rows from ${name}`, "success");
+    }
+
+    function sendRagSqlToOracleData() {
+      const ragSql = document.getElementById("ragSql");
+      const sql = ragSql ? ragSql.value.trim() : "";
+      if (!sql) { showToast("Draft a SQL query first.", "warning"); return; }
+      const sqlBox = document.getElementById("dbSql");
+      if (sqlBox) sqlBox.value = sql;
+      openUtilityPanel("db");
+      showToast("Copied RAG SQL to Oracle Data tools", "success");
     }
 
     function addSchemaColumn(idx) {
@@ -2396,8 +2439,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if(status)status.textContent=`Created report with ${(data.config.fields||[]).length} declared fields.`;showToast(data.memoryMappingsSaved?`Created report; learned ${data.memoryMappingsSaved} catalog mapping(s).`:"Created a report from the reviewed plan","success");
       }catch(e){if(status)status.textContent=e.message;showToast(e.message,"error");}
     }
-    async function generateFromRequest(){return showRagPlan();}
-
     async function parseSql() {
       const sql = document.getElementById("queryString").value.trim();
       if (!sql) {
@@ -2936,6 +2977,17 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     window.addEventListener("resize",()=>{document.getElementById("mobileHeaderToggle").style.display=window.innerWidth<1024?"inline-flex":"none";if(window.innerWidth>=1024){document.body.classList.remove("mobile-menu-open");document.getElementById("mobileHeaderToggle").setAttribute("aria-expanded","false");}});
     document.addEventListener("keydown", e => {
       if(e.key==="Escape"&&document.body.classList.contains("mobile-menu-open")){toggleMobileHeaderMenu();return;}
+      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target;
+        const editable = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        const schemaTab = document.getElementById("tab-schema");
+        if (!editable && schemaTab && schemaTab.classList.contains("active")) {
+          e.preventDefault();
+          const search = document.getElementById("schemaSearch");
+          if (search) { search.focus(); search.select(); }
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && hasActiveReport) { e.preventDefault(); generateJrxml(); }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && latestJrxml) { e.preventDefault(); downloadJrxml(); }
     });
