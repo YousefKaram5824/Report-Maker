@@ -36,7 +36,7 @@ def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     actual = [str(_mapping_get(x, "name")).upper() for x in parsed.get("fields", [])]
     expected = [str(_mapping_get(x, "field")).upper() for x in draft.get("fields", [])]
     if not actual or actual != expected:
-        return None, "Edited SQL SELECT fields must match the report plan in name and order."
+        return None, "Edited SQL SELECT fields must match the report plan in name and order (SQL: %s; Plan: %s)." % (", ".join(actual) or "none", ", ".join(expected) or "none")
     if not re.search(r"\bFROM\b", clean, re.I):
         return None, "Edited SQL needs a FROM clause."
     allowed_parameters = {"lang", "hscd"}

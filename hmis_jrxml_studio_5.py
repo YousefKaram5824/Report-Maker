@@ -5114,11 +5114,15 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 result = rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}), join_schema_rows=join_rows)
                 if normalized_pinned_cols and isinstance(result.get("plan"), dict) and not data.get("plan"):
                     existing = {(str(c.get("table", "")).upper(), str(c.get("column", "")).upper()) for c in result["plan"].get("columns", [])}
+                    added_pin = False
                     for t, c in normalized_pinned_cols:
                         if (t, c) not in existing:
                             result["plan"].setdefault("columns", []).append({"table": t, "column": c, "field": c, "header_en": c, "header_ar": "", "reason": "pinned by user", "score": 1.0})
                             existing.add((t, c))
+                            added_pin = True
                     result["plan"]["tables"] = sorted({str(x).upper() for x in result["plan"].get("tables", [])} | {t for t, _ in normalized_pinned_cols})
+                    if added_pin:
+                        result = rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, result["plan"], data.get("editRequest", ""), getattr(self.server, "llm_settings", {}), join_schema_rows=join_rows)
                 self._send_json(result)
             else:
                 result = _rag_generate_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("sql"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}), join_schema_rows=join_rows)

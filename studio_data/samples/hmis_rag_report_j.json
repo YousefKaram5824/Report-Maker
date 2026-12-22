@@ -1,61 +1,61 @@
 [
   {
-    "DEPT_NAME": "Dept Name 1",
-    "NAME": "Name 1",
+    "DPDPNL": "Dpdpnl 1",
+    "TOTAL_THTTAM": 10.5,
     "HSHSNL": "Hshsnl 1",
     "HSHSNA": "Hshsna 1"
   },
   {
-    "DEPT_NAME": "Dept Name 2",
-    "NAME": "Name 2",
+    "DPDPNL": "Dpdpnl 2",
+    "TOTAL_THTTAM": 21.0,
     "HSHSNL": "Hshsnl 2",
     "HSHSNA": "Hshsna 2"
   },
   {
-    "DEPT_NAME": "Dept Name 3",
-    "NAME": "Name 3",
+    "DPDPNL": "Dpdpnl 3",
+    "TOTAL_THTTAM": 31.5,
     "HSHSNL": "Hshsnl 3",
     "HSHSNA": "Hshsna 3"
   },
   {
-    "DEPT_NAME": "Dept Name 4",
-    "NAME": "Name 4",
+    "DPDPNL": "Dpdpnl 4",
+    "TOTAL_THTTAM": 42.0,
     "HSHSNL": "Hshsnl 4",
     "HSHSNA": "Hshsna 4"
   },
   {
-    "DEPT_NAME": "Dept Name 5",
-    "NAME": "Name 5",
+    "DPDPNL": "Dpdpnl 5",
+    "TOTAL_THTTAM": 52.5,
     "HSHSNL": "Hshsnl 5",
     "HSHSNA": "Hshsna 5"
   },
   {
-    "DEPT_NAME": "Dept Name 6",
-    "NAME": "Name 6",
+    "DPDPNL": "Dpdpnl 6",
+    "TOTAL_THTTAM": 63.0,
     "HSHSNL": "Hshsnl 6",
     "HSHSNA": "Hshsna 6"
   },
   {
-    "DEPT_NAME": "Dept Name 7",
-    "NAME": "Name 7",
+    "DPDPNL": "Dpdpnl 7",
+    "TOTAL_THTTAM": 73.5,
     "HSHSNL": "Hshsnl 7",
     "HSHSNA": "Hshsna 7"
   },
   {
-    "DEPT_NAME": "Dept Name 8",
-    "NAME": "Name 8",
+    "DPDPNL": "Dpdpnl 8",
+    "TOTAL_THTTAM": 84.0,
     "HSHSNL": "Hshsnl 8",
     "HSHSNA": "Hshsna 8"
   },
   {
-    "DEPT_NAME": "Dept Name 9",
-    "NAME": "Name 9",
+    "DPDPNL": "Dpdpnl 9",
+    "TOTAL_THTTAM": 94.5,
     "HSHSNL": "Hshsnl 9",
     "HSHSNA": "Hshsna 9"
   },
   {
-    "DEPT_NAME": "Dept Name 10",
-    "NAME": "Name 10",
+    "DPDPNL": "Dpdpnl 10",
+    "TOTAL_THTTAM": 105.0,
     "HSHSNL": "Hshsnl 10",
     "HSHSNA": "Hshsna 10"
   }

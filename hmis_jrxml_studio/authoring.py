@@ -308,7 +308,7 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         if agg == "count" and col == "*":
             expr = "COUNT(*)"
         elif col in columns_by_table.get(table, set()) and agg in ("sum", "avg", "count"):
-            if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE)", col):
+            if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE|TAM$|PTAM$|HSAM$|HSLT$)", col):
                 notes.append("aggregation requested on a column without an amount-like name: %s" % col)
             expr = "%s(%s.%s)" % (agg.upper(), aliases[table], sql_identifier(col))
         else:

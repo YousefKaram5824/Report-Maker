@@ -71,7 +71,12 @@ def merge_edited_plan(original, edited, records):
                 else:
                     coltype = str(record.get("type", "") or record.get("java_class", "")).casefold()
                     numeric = not coltype or any(x in coltype for x in ("number", "numeric", "decimal", "integer", "long", "double", "float", "bigdecimal"))
-                    amount_like = bool(re.search(r"AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE", column))
+                    purpose_l = " ".join(str(record.get(k, "") or "") for k in ("column_purpose", "column_comment_en")).lower()
+                    amount_like = bool(
+                        record.get("isMeasure")
+                        or re.search(r"AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE|TAM$|PTAM$|HSAM$|HSLT$", column)
+                        or re.search(r"\b(amount|total|revenue|income|cost|fee|price|charge|value|gross|net)\b", purpose_l)
+                    )
                     if not numeric or not amount_like or re.search(r"(?:^|_)(?:ID|CD|CODE|NO|NUM)(?:_|$)", column):
                         warnings.append("A non-numeric or identifier measure was ignored.")
                         continue
