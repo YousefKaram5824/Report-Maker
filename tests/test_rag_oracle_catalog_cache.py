@@ -575,6 +575,50 @@ class OracleCatalogCacheTests(unittest.TestCase):
             self.assertTrue(any(re.search(r"[A-Za-z]", k) for k in kws), f"Missing EN keyword in {pat.get('id')}")
             self.assertTrue(any(re.search(r"[\u0600-\u06FF]", k) for k in kws), f"Missing AR keyword in {pat.get('id')}")
 
+    def test_catalog_refresh_preserves_annotations_and_audits_relationships(self):
+        from hmis_jrxml_studio.rag.catalog_store import audit_oracle_relationships, save_oracle_relationships
+        with tempfile.TemporaryDirectory() as td:
+            annotated = [
+                {
+                    "TABLE_NAME": "DOCTORS",
+                    "COLUMN_NAME": "DRCD",
+                    "DATA_TYPE": "NUMBER",
+                    "TABLE_DOMAIN": "hr_medical",
+                    "TABLE_PURPOSE": "Curated doctors master",
+                    "COLUMN_PURPOSE": "Curated doctor code",
+                    "RAG_PRIORITY": "core",
+                    "RAG_ENABLED": "Y",
+                },
+                {
+                    "TABLE_NAME": "DEPT",
+                    "COLUMN_NAME": "DPCD",
+                    "DATA_TYPE": "NUMBER",
+                },
+            ]
+            save_oracle_catalog(td, annotated)
+            refreshed = [
+                {"TABLE_NAME": "DOCTORS", "COLUMN_NAME": "DRCD", "DATA_TYPE": "NUMBER"},
+                {"TABLE_NAME": "DEPT", "COLUMN_NAME": "DPCD", "DATA_TYPE": "NUMBER"},
+            ]
+            save_oracle_catalog(td, refreshed, preserve_annotations=True)
+            reloaded = load_oracle_catalog(td)
+            doc_tbl = reloaded["tables"]["DOCTORS"]
+            self.assertEqual(doc_tbl["domain"], "hr_medical")
+            self.assertEqual(doc_tbl["purpose"], "Curated doctors master")
+            self.assertEqual(doc_tbl["priority"], "core")
+            self.assertEqual(doc_tbl["columns"][0]["purpose"], "Curated doctor code")
+
+            save_oracle_relationships(td, [
+                {"TABLE_NAME": "DOCTORS", "COLUMN_NAME": "DRCD", "REFERENCED_TABLE": "DEPT", "REFERENCED_COLUMN": "DPCD"},
+                {"TABLE_NAME": "DOCTORS", "COLUMN_NAME": "DRCD", "REFERENCED_TABLE": "DEPT", "REFERENCED_COLUMN": "DPCD"},
+                {"TABLE_NAME": "DOCTORS", "COLUMN_NAME": "MISSING_COL", "REFERENCED_TABLE": "DEPT", "REFERENCED_COLUMN": "DPCD"},
+            ])
+            report = audit_oracle_relationships(td)
+            self.assertEqual(report["total"], 3)
+            self.assertEqual(len(report["duplicates"]), 1)
+            self.assertEqual(len(report["orphans"]), 1)
+            self.assertFalse(report["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

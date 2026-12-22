@@ -501,3 +501,43 @@ def load_oracle_relationships(work_dir) -> list:
             return list(csv.DictReader(stream))
     except (OSError, ValueError, csv.Error):
         return []
+
+
+def audit_oracle_relationships(work_dir) -> dict:
+    """Report duplicates, orphan table/column references, and self-links in the FK cache."""
+    rels = load_oracle_relationships(work_dir)
+    catalog = load_oracle_catalog(work_dir) or {}
+    cols_by_table = {
+        str(t).upper(): {str(c.get("name") or "").upper() for c in (info.get("columns") or []) if isinstance(c, dict)}
+        for t, info in (catalog.get("tables") or {}).items()
+        if isinstance(info, dict)
+    }
+    seen = set()
+    duplicates = []
+    orphans = []
+    self_links = []
+    for row in rels:
+        t = str(row.get("TABLE_NAME") or "").strip().upper()
+        c = str(row.get("COLUMN_NAME") or "").strip().upper()
+        rt = str(row.get("REFERENCED_TABLE") or "").strip().upper()
+        rc = str(row.get("REFERENCED_COLUMN") or "").strip().upper()
+        key = (t, c, rt, rc)
+        if key in seen:
+            duplicates.append(f"{t}.{c} -> {rt}.{rc}")
+        else:
+            seen.add(key)
+        if t and rt and t == rt:
+            self_links.append(f"{t}.{c} -> {rt}.{rc}")
+        if cols_by_table:
+            if t not in cols_by_table or c not in cols_by_table.get(t, set()):
+                orphans.append(f"missing source {t}.{c}")
+            if rt not in cols_by_table or rc not in cols_by_table.get(rt, set()):
+                orphans.append(f"missing target {rt}.{rc}")
+    return {
+        "total": len(rels),
+        "unique": len(seen),
+        "duplicates": duplicates,
+        "orphans": orphans,
+        "selfLinks": self_links,
+        "ok": not duplicates and not orphans,
+    }
