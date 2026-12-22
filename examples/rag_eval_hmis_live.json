@@ -1,0 +1,52 @@
+[
+  {
+    "request": "display all doctors",
+    "expected_tables": ["DOCTORS"],
+    "expected_columns": ["DOCTORS.DR_FIRST_NAME", "DOCTORS.DR_LAST_NAME"]
+  },
+  {
+    "request": "عرض جميع الأطباء",
+    "expected_tables": ["DOCTORS"],
+    "expected_columns": ["DOCTORS.DR_FIRST_NAME"]
+  },
+  {
+    "request": "departments list with arabic description",
+    "expected_tables": ["DEPARTMENTS_N"],
+    "expected_columns": ["DEPARTMENTS_N.DEPT_ID", "DEPARTMENTS_N.DEPT_DESC_EN", "DEPARTMENTS_N.DEPT_DESC_AR"]
+  },
+  {
+    "request": "قائمة الأقسام",
+    "expected_tables": ["DEPARTMENTS_N"],
+    "expected_columns": ["DEPARTMENTS_N.DEPT_ID", "DEPARTMENTS_N.DEPT_DESC_AR"]
+  },
+  {
+    "request": "list all patients with birth date",
+    "expected_tables": ["PATIENTS", "PATIENT"],
+    "expected_columns": ["PATIENTS.MR", "PATIENTS.NAME", "PATIENTS.DOB"]
+  },
+  {
+    "request": "قائمة المرضى",
+    "expected_tables": ["PATIENTS", "PATIENT"],
+    "expected_columns": ["PATIENTS.MR", "PATIENTS.NAME"]
+  },
+  {
+    "request": "drug prices and generic names",
+    "expected_tables": ["DRUGDATA"],
+    "expected_columns": ["DRUGDATA.DRCD", "DRUGDATA.TRADENAME", "DRUGDATA.PRICE", "DRUGDATA.GENERICNAME"]
+  },
+  {
+    "request": "أسعار الأدوية",
+    "expected_tables": ["DRUGDATA"],
+    "expected_columns": ["DRUGDATA.TRADENAME", "DRUGDATA.PRICE"]
+  },
+  {
+    "request": "total bill cost and tax details",
+    "expected_tables": ["FINALBILL_DETAILS", "BILL_DATA"],
+    "expected_columns": ["FINALBILL_DETAILS.DTLVALUE", "FINALBILL_DETAILS.DTLTAXVALUE"]
+  },
+  {
+    "request": "report parameters names in arabic and english",
+    "expected_tables": ["REPORTPARAMETERS"],
+    "expected_columns": ["REPORTPARAMETERS.PARAM_KEY", "REPORTPARAMETERS.PARAM_NAME_EN", "REPORTPARAMETERS.PARAM_NAME_AR"]
+  }
+]

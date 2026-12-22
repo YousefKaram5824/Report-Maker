@@ -1,16 +1,27 @@
 {
   "groups": [
-    {"canonical": "amount", "terms": ["amount", "amt", "revenue", "income", "earning", "earnings", "total", "net", "gross", "fee", "charge", "price", "cost", "مبلغ", "إيراد", "إيرادات", "يرادات", "دخل", "إجمالي", "اجمالي"]},
+    {"canonical": "amount", "terms": ["amount", "amt", "revenue", "income", "earning", "earnings", "total", "net", "gross", "fee", "charge", "price", "prices", "cost", "tax", "value", "due", "share", "مبلغ", "إيراد", "إيرادات", "يرادات", "دخل", "إجمالي", "اجمالي", "سعر", "أسعار", "اسعار", "تكلفة", "ضريبة", "قيمة", "مستحق", "حصة", "صافي"]},
+    {"canonical": "discount", "terms": ["discount", "discounts", "deduction", "خصم", "خصومات"]},
     {"canonical": "count", "terms": ["count", "number", "quantity", "عدد", "كمية"]},
     {"canonical": "average", "terms": ["average", "avg", "mean", "متوسط", "معدل"]},
-    {"canonical": "doctor", "terms": ["doctor", "physician", "provider", "consultant", "clinician", "drcd", "drnm", "doctor name", "physician name", "دكتور", "طبيب", "الأطباء", "طباء", "اطباء"]},
-    {"canonical": "department", "terms": ["department", "dept", "dpcd", "dpnm", "department name", "clinic", "unit", "section", "قسم", "القسم", "قسم", "إدارة", "عيادة"]},
-    {"canonical": "patient", "terms": ["patient", "person", "mrn", "pat", "مريض", "المريض", "زيارة"]},
-    {"canonical": "visit", "terms": ["visit", "encounter", "appointment", "زيارة", "موعد"]},
-    {"canonical": "date", "terms": ["date", "dt", "visit_dt", "day", "month", "year", "time", "period", "تاريخ", "يوم", "شهر", "سنة"]},
-    {"canonical": "hospital", "terms": ["hospital", "facility", "center", "hscd", "مستشفى", "مركز"]},
-    {"canonical": "name", "terms": ["name", "label", "description", "title", "اسم", "الاسم", "وصف"]},
+    {"canonical": "doctor", "terms": ["doctor", "doctors", "physician", "provider", "consultant", "clinician", "doctor name", "physician name", "دكتور", "طبيب", "أطباء", "الأطباء", "طباء", "اطباء"]},
+    {"canonical": "department", "terms": ["department", "departments", "dept", "department name", "clinic", "unit", "section", "cost center", "قسم", "القسم", "أقسام", "الأقسام", "اقسام", "إدارة", "عيادة"]},
+    {"canonical": "patient", "terms": ["patient", "patients", "person", "mrn", "مريض", "المريض", "مرضى", "المرضى", "مرضي"]},
+    {"canonical": "visit", "terms": ["visit", "visits", "encounter", "appointment", "appointments", "booking", "schedule", "outpatient", "clinic", "clinics", "referral", "resource", "status", "specialty", "زيارة", "زيارات", "موعد", "مواعيد", "حجز", "جدول", "عيادة", "عيادات", "تحويلة", "إحالة", "حالة", "تخصص"]},
+    {"canonical": "hospital", "terms": ["hospital", "facility", "center", "مستشفى", "مركز"]},
+    {"canonical": "insurance", "terms": ["insurance", "company", "insurer", "payer", "credit", "تأمين", "شركة", "شركات", "ائتمان", "آجل"]},
+    {"canonical": "financial_category", "terms": ["financial", "category", "categories", "فئة", "فئات", "مالية"]},
+    {"canonical": "charge_item", "terms": ["service", "services", "charge", "item", "خدمة", "خدمات", "بند"]},
+    {"canonical": "nationality", "terms": ["nationality", "nation", "جنسية", "الجنسية"]},
+    {"canonical": "gender", "terms": ["gender", "sex", "جنس", "نوع"]},
+    {"canonical": "inpatient", "terms": ["inpatient", "admission", "admit", "admitted", "discharge", "discharged", "bed", "beds", "occupancy", "census", "room", "rooms", "ward", "nursing", "station", "تنويم", "دخول", "خروج", "سرير", "أسرة", "اسرة", "إشغال", "اشغال", "غرفة", "غرف", "تمريض", "محطة"]},
+    {"canonical": "diagnosis", "terms": ["diagnosis", "diagnoses", "icd", "procedure", "تشخيص", "إجراء", "اجراء"]},
+    {"canonical": "drug", "terms": ["drug", "drugs", "medicine", "medicines", "pharmacy", "dispense", "dispensed", "return", "returned", "expiry", "expired", "batch", "lot", "dosage", "route", "barcode", "generic", "tradename", "دواء", "أدوية", "الأدوية", "ادوية", "ادويه", "صيدلية", "صرف", "مرتجع", "صلاحية", "انتهاء", "منتهي", "تشغيلة"]},
+    {"canonical": "bill", "terms": ["bill", "billing", "invoice", "invoices", "receipt", "deposit", "final", "account", "accounts", "فاتورة", "فواتير", "إيصال", "ايصال", "أمانة", "حساب", "حسابات", "نهائية"]},
+    {"canonical": "date", "terms": ["date", "dt", "dob", "birth", "birthdate", "day", "month", "year", "time", "period", "تاريخ", "ميلاد", "يوم", "شهر", "سنة"]},
+    {"canonical": "parameter", "terms": ["parameter", "parameters", "param", "params", "باراميتر", "معامل", "معاملات", "متغير", "متغيرات", "تقرير", "تقارير"]},
+    {"canonical": "name", "terms": ["name", "names", "label", "description", "title", "اسم", "الاسم", "أسماء", "اسماء", "وصف"]},
     {"canonical": "code", "terms": ["code", "identifier", "id", "number", "no", "رمز", "رقم"]},
-    {"canonical": "store_item", "terms": ["store", "item", "inventory", "product", "مخزون", "صنف"]}
+    {"canonical": "store_item", "terms": ["store", "warehouse", "stock", "transfer", "issue", "issued", "supplier", "item", "unit", "inventory", "product", "مخزون", "مخزن", "مستودع", "تحويل", "مورد", "صنف", "وحدة"]}
   ]
 }

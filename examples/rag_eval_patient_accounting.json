@@ -1,0 +1,32 @@
+[
+  {
+    "request": "patient revenue by department summary",
+    "expected_tables": ["AHTRNHST", "AMCHARGE", "TYDEPART"],
+    "expected_columns": ["TYDEPART.DPDPNL", "AHTRNHST.THTTAM", "AHTRNHST.THPTAM", "AHTRNHST.THHSLT"]
+  },
+  {
+    "request": "إيرادات المرضى حسب القسم",
+    "expected_tables": ["AHTRNHST", "TYDEPART"],
+    "expected_columns": ["TYDEPART.DPDPNA", "AHTRNHST.THTTAM"]
+  },
+  {
+    "request": "doctor income by department and service",
+    "expected_tables": ["AHTRNHST", "AMDOCMST", "AMCHARGE"],
+    "expected_columns": ["AMDOCMST.DMDRNL", "AHTRNHST.THTTAM", "AHTRNHST.THPTDS"]
+  },
+  {
+    "request": "patients without final bill",
+    "expected_tables": ["AMPATACT", "AHTRNHST", "AMPATBIO"],
+    "expected_columns": ["AMPATBIO.PBPTNL", "AMPATACT.PAFNBF", "AHTRNHST.THTTAM"]
+  },
+  {
+    "request": "credit list report by nationality",
+    "expected_tables": ["AHTRNHST", "AMPATBIO", "TYNATION"],
+    "expected_columns": ["AHTRNHST.THHSLT", "AMPATBIO.PBPTNL", "TYNATION.NANANL"]
+  },
+  {
+    "request": "temporary account services by insurance company",
+    "expected_tables": ["AHTRNHST", "INSURANCE_COMPANY_VIEW", "AMFINCAT"],
+    "expected_columns": ["INSURANCE_COMPANY_VIEW.NAME_LATIN", "AMFINCAT.FCFCNL", "AHTRNHST.THTTAM"]
+  }
+]

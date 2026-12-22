@@ -151,8 +151,8 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                     break
         priority = str(record.get("rag_priority", "") or "").strip().lower()
         upper_table = str(table_text or "").upper()
-        if priority == "core":
-            bm25 += 2.2
+        if priority == "core" and matched_expanded:
+            bm25 += 6.0
             reasons.append("core table priority")
         elif priority == "low" or upper_table.startswith(("TEMP_", "TMP_", "__EF")) or upper_table.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
             bm25 *= 0.45
