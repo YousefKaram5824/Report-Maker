@@ -81,7 +81,75 @@ class OracleCatalogCacheTests(unittest.TestCase):
             flat = catalog_payload_to_rows(loaded)
             self.assertEqual(len(flat), 3)
             self.assertEqual({r["TABLE_NAME"] for r in flat}, {"DOCTORS", "VISITS"})
-            self.assertNotIn("password", json.dumps(loaded).lower())
+            self.assertTrue(catalog_cache_path(td).name.endswith(".csv"))
+            csv_text = catalog_cache_path(td).read_text(encoding="utf-8-sig")
+            self.assertTrue(csv_text.startswith("TABLE_NAME,COLUMN_NAME,DATA_TYPE,"))
+            self.assertNotIn("password", csv_text.lower())
+
+    def test_catalog_tables_page_prefix_filter_and_table_columns(self):
+        rows = _sample_rows() + [
+            {"TABLE_NAME": "__EFMigrationsHistory", "COLUMN_NAME": "MigrationId", "DATA_TYPE": "NVARCHAR2"},
+            {"TABLE_NAME": "DEPARTMENTS", "COLUMN_NAME": "DPCD", "DATA_TYPE": "VARCHAR2"},
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            save_oracle_catalog(td, rows)
+            with patch.object(app, "WORK_DIR_OVERRIDE", td):
+                app.invalidate_builtin_catalog_cache()
+                try:
+                    all_page = app.catalog_tables_page("", page=1, page_size=10)
+                    self.assertTrue(all_page["available"])
+                    self.assertEqual(all_page["totalTables"], 4)
+                    self.assertEqual(all_page["totalColumns"], 5)
+                    self.assertEqual(all_page["matchedTables"], 4)
+                    self.assertEqual(all_page["format"], "csv")
+
+                    starts_with_d = app.catalog_tables_page("d", page=1, page_size=10)
+                    self.assertEqual([t["tableName"] for t in starts_with_d["tables"]], ["DEPARTMENTS", "DOCTORS"])
+                    self.assertEqual(starts_with_d["matchMode"], "prefix")
+
+                    star_prefix = app.catalog_tables_page("*d", page=1, page_size=10)
+                    self.assertEqual([t["tableName"] for t in star_prefix["tables"]], ["DEPARTMENTS", "DOCTORS"])
+                    self.assertEqual(star_prefix["matchMode"], "prefix")
+
+                    ends_with_s = app.catalog_tables_page("TS*", page=1, page_size=10)
+                    self.assertEqual([t["tableName"] for t in ends_with_s["tables"]], ["DEPARTMENTS", "VISITS"])
+                    self.assertEqual(ends_with_s["matchMode"], "suffix")
+
+                    contains_mig = app.catalog_tables_page("*MIG*", page=1, page_size=10)
+                    self.assertEqual([t["tableName"] for t in contains_mig["tables"]], ["__EFMigrationsHistory"])
+                    self.assertEqual(contains_mig["matchMode"], "contains")
+
+                    only_stars = app.catalog_tables_page("**", page=1, page_size=10)
+                    self.assertEqual(only_stars["matchedTables"], 4)
+                    self.assertEqual(only_stars["matchMode"], "all")
+
+                    cols = app.catalog_table_columns("DOCTORS")
+                    self.assertTrue(cols["found"])
+                    self.assertEqual(cols["columnCount"], 2)
+                    self.assertEqual([c["COLUMN_NAME"] for c in cols["columns"]], ["DRCD", "DR_AMT"])
+
+                    ef_cols = app.catalog_table_columns("__EFMigrationsHistory")
+                    self.assertTrue(ef_cols["found"])
+                    self.assertEqual(ef_cols["columns"][0]["COLUMN_NAME"], "MigrationId")
+
+                    missing = app.catalog_table_columns("DOES_NOT_EXIST")
+                    self.assertFalse(missing["found"])
+                finally:
+                    app.invalidate_builtin_catalog_cache()
+
+    def test_schema_explorer_ui_has_prefix_filter_pagination_and_columns_pane(self):
+        html = app.WEB_UI_HTML
+        for marker in (
+            'id="schemaSearch"',
+            'oninput="onSchemaFilterInput()"',
+            'id="schemaPageSize"',
+            'id="schemaTablesList"',
+            'id="schemaColumnsOutput"',
+            "/api/catalog/tables",
+            "/api/catalog/table-columns",
+            "selectSchemaTable",
+        ):
+            self.assertIn(marker, html)
 
     def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
         with tempfile.TemporaryDirectory() as td:

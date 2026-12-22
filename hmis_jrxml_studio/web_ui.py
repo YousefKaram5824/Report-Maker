@@ -300,7 +300,27 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .chk-inline input { width: auto; }
     .schema-table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
     .schema-table th, .schema-table td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; font-size: 11.5px; }
-    .schema-table th { background: var(--tint); color: var(--teal-dark); }
+    .schema-table th { background: var(--tint); color: var(--teal-dark); position: sticky; top: 0; z-index: 1; }
+    .schema-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .schema-toolbar input[type="search"], .schema-toolbar input#schemaSearch { flex: 1 1 240px; min-width: 180px; }
+    .schema-meta-pill { font-size: 11px; color: var(--teal-dark); background: var(--tint); border: 1px solid var(--teal-light); border-radius: 999px; padding: 3px 10px; font-weight: 700; white-space: nowrap; }
+    .schema-explorer-grid { display: grid; grid-template-columns: minmax(250px, 34%) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+    .schema-pane { background: var(--white); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 440px; max-height: 68vh; overflow: hidden; }
+    .schema-pane-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: var(--tint); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--teal-dark); font-weight: 700; }
+    .schema-pane-sub { font-size: 11px; color: var(--muted); font-weight: 400; padding: 5px 12px; border-bottom: 1px solid var(--line); background: #FAFCFD; }
+    .schema-pane-body { flex: 1 1 auto; overflow: auto; }
+    .schema-table-item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; background: #fff; border: 0; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; border-radius: 0; padding: 7px 11px; cursor: pointer; font-size: 11.5px; color: var(--ink); }
+    .schema-table-item:hover { background: var(--zebra); }
+    .schema-table-item.active { background: var(--tint); border-left-color: var(--teal); color: var(--teal-dark); font-weight: 700; }
+    .schema-table-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+    .schema-table-comment { display: block; font-family: inherit; font-weight: 400; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; margin-top: 1px; }
+    .schema-col-badge { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; color: var(--teal-dark); background: var(--zebra); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; }
+    .schema-pager { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 7px 10px; border-top: 1px solid var(--line); background: #FAFCFD; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+    .schema-pager button { padding: 3px 8px; font-size: 11px; }
+    @media (max-width: 860px) {
+      .schema-explorer-grid { grid-template-columns: 1fr; }
+      .schema-pane { min-height: 260px; max-height: 46vh; }
+    }
     .toast-stack { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
     .toast { min-width: 240px; max-width: 400px; padding: 10px 13px; border-radius: 8px; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); font-size: 12px; font-weight: 600; }
     #utilityBackdrop { position:fixed; inset:0; z-index:44; background:rgba(15,23,42,.24); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .16s ease-out,visibility 0s linear .16s; }
@@ -699,8 +719,48 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       </div>
 
       <div id="tab-schema" class="tab-content desk">
-        <input id="schemaSearch" placeholder="Search TOAD table, column, or comment…" oninput="renderSchema()" />
-        <div id="schemaOutput" style="margin-top:10px;"></div>
+        <div class="schema-toolbar">
+          <input id="schemaSearch" type="search" autocomplete="off" placeholder="Filter tables: *PAT (starts with), PAT* (ends with), *PAT* (contains)…" oninput="onSchemaFilterInput()" />
+          <button type="button" onclick="clearSchemaFilter()">Clear</button>
+          <select id="schemaPageSize" style="width:auto;" aria-label="Tables per page" onchange="setSchemaPageSize(this.value)">
+            <option value="25">25 / page</option>
+            <option value="50" selected>50 / page</option>
+            <option value="100">100 / page</option>
+            <option value="200">200 / page</option>
+          </select>
+          <button type="button" id="schemaResetSourceBtn" style="display:none;" onclick="resetSchemaToSavedCatalog()">Use saved CSV catalog</button>
+          <span id="schemaExplorerSummary" class="schema-meta-pill">No schema loaded</span>
+        </div>
+        <div id="schemaOutput" class="schema-explorer-grid">
+          <section class="schema-pane" aria-label="Database tables">
+            <div class="schema-pane-head">
+              <span>Tables</span>
+              <span id="schemaTableMatchInfo" style="font-size:11px;font-weight:600;">—</span>
+            </div>
+            <div id="schemaTablesList" class="schema-pane-body">
+              <div class="audit-item" style="margin:8px;">Loading schema catalog…</div>
+            </div>
+            <div class="schema-pager">
+              <span id="schemaPageInfo">Page 0 of 0</span>
+              <div style="display:flex;gap:4px;">
+                <button type="button" id="schemaFirstBtn" onclick="goSchemaPage(1)" title="First page">«</button>
+                <button type="button" id="schemaPrevBtn" onclick="goSchemaPage(schemaExplorerState.page - 1)">Prev</button>
+                <button type="button" id="schemaNextBtn" onclick="goSchemaPage(schemaExplorerState.page + 1)">Next</button>
+                <button type="button" id="schemaLastBtn" onclick="goSchemaPage(schemaExplorerState.totalPages)" title="Last page">»</button>
+              </div>
+            </div>
+          </section>
+          <section class="schema-pane" aria-label="Selected table columns">
+            <div class="schema-pane-head">
+              <span id="schemaSelectedTableTitle">Select a table to view its columns</span>
+              <span id="schemaSelectedTableCount" style="font-size:11px;font-weight:600;"></span>
+            </div>
+            <div id="schemaSelectedTableMeta" class="schema-pane-sub" style="display:none;"></div>
+            <div id="schemaColumnsOutput" class="schema-pane-body">
+              <div class="audit-item" style="margin:8px;">Choose a table from the list on the left to inspect all of its columns here.</div>
+            </div>
+          </section>
+        </div>
       </div>
     </section>
   </main>
@@ -1337,12 +1397,15 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const result = await postOracleDb("catalog", payload);
         const metadataRows = Array.isArray(result.rows) ? result.rows : [];
         schemaRows = metadataRows;
+        schemaExplorerState.useLocalRows = false;
+        schemaExplorerState.page = 1;
+        schemaExplorerState.selectedTable = "";
         const tableCount = new Set(metadataRows.map(row => row.TABLE_NAME)).size;
         const shownRows = metadataRows.slice(0, 50);
         renderOracleResults({columns: ["TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "COLUMN_COMMENTS"], rows: shownRows}, `Oracle schema metadata preview (first ${shownRows.length} of ${metadataRows.length})`);
         const summary = document.getElementById("dbResultSummary");
         if (summary) summary.textContent = `Complete RAG catalog: ${metadataRows.length} columns across ${tableCount} tables, fetched in ${result.pageCount || 0} page(s). Showing ${shownRows.length} metadata rows below.`;
-        document.getElementById("schemaStatus").textContent = `Oracle schema: ${tableCount} tables / ${metadataRows.length} columns indexed (saved locally)`;
+        document.getElementById("schemaStatus").textContent = `Oracle schema: ${tableCount} tables / ${metadataRows.length} columns indexed (saved locally as CSV)`;
         if (button) button.textContent = "Refresh saved HMIS schema";
         refreshFieldSuggestions();
         renderSchema();
@@ -1678,34 +1741,307 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       markActiveAndSchedule();
     }
 
-    function renderSchema() {
-      const q = (document.getElementById("schemaSearch")?.value || "").toLowerCase();
-      visibleSchemaRows = schemaRows.filter(r => JSON.stringify(r).toLowerCase().includes(q)).slice(0, 300);
-      const box = document.getElementById("schemaOutput");
+    const schemaExplorerState = {
+      query: "",
+      page: 1,
+      pageSize: 50,
+      totalPages: 1,
+      totalTables: 0,
+      totalColumns: 0,
+      matchedTables: 0,
+      selectedTable: "",
+      tables: [],
+      columns: [],
+      useLocalRows: false,
+      tablesReqSeq: 0,
+      colsReqSeq: 0,
+    };
+
+    function _formatOracleColumnType(r) {
+      const base = String(r.DATA_TYPE || "").trim();
+      const precision = String(r.DATA_PRECISION || "").trim();
+      const scale = String(r.DATA_SCALE || "").trim();
+      const len = String(r.DATA_LENGTH || "").trim();
+      if (!base) return "";
+      if (precision) return scale ? `${base}(${precision},${scale})` : `${base}(${precision})`;
+      if (len && /^(VAR)?CHAR|^N?CHAR|^RAW$/i.test(base)) return `${base}(${len})`;
+      return base;
+    }
+
+    function _parseSchemaFilter(rawQuery) {
+      const q = String(rawQuery || "").trim().toUpperCase();
+      if (!q) return { mode: "all", term: "" };
+      const starts = q.startsWith("*");
+      const ends = q.endsWith("*");
+      const term = q.replace(/^\*+|\*+$/g, "").trim();
+      if (!term) return { mode: "all", term: "" };
+      if (starts && ends) return { mode: "contains", term };
+      if (ends) return { mode: "suffix", term };
+      return { mode: "prefix", term };
+    }
+
+    function _formatSchemaMatchLabel(count, rawQuery, mode, term) {
+      const n = Number(count || 0).toLocaleString();
+      if (!rawQuery || mode === "all" || !term) return `${n} total`;
+      if (mode === "contains") return `${n} contain "${term}"`;
+      if (mode === "suffix") return `${n} end with "${term}"`;
+      return `${n} start with "${term}"`;
+    }
+
+    function _localTablesGrouped() {
+      const map = new Map();
+      for (const r of (schemaRows || [])) {
+        const name = String(r.TABLE_NAME || "").trim();
+        if (!name) continue;
+        let entry = map.get(name);
+        if (!entry) {
+          entry = { tableName: name, objectType: String(r.OBJECT_TYPE || "TABLE"), owner: String(r.OWNER || ""), comment: String(r.TABLE_COMMENTS || ""), columns: [] };
+          map.set(name, entry);
+        } else if (!entry.comment && r.TABLE_COMMENTS) {
+          entry.comment = String(r.TABLE_COMMENTS || "");
+        }
+        entry.columns.push(r);
+      }
+      return map;
+    }
+
+    function _renderSchemaTablesPane() {
+      const list = document.getElementById("schemaTablesList");
+      const summary = document.getElementById("schemaExplorerSummary");
+      const matchInfo = document.getElementById("schemaTableMatchInfo");
+      const pageInfo = document.getElementById("schemaPageInfo");
+      const resetBtn = document.getElementById("schemaResetSourceBtn");
+      if (resetBtn) resetBtn.style.display = schemaExplorerState.useLocalRows ? "inline-flex" : "none";
+      if (summary) {
+        if (!schemaExplorerState.totalTables) {
+          summary.textContent = "No schema loaded";
+        } else {
+          const fmt = schemaExplorerState.useLocalRows ? "uploaded export" : "saved CSV";
+          summary.textContent = `${schemaExplorerState.totalTables.toLocaleString()} tables · ${schemaExplorerState.totalColumns.toLocaleString()} columns (${fmt})`;
+        }
+      }
+      const parsedFilter = _parseSchemaFilter(schemaExplorerState.query);
+      if (matchInfo) {
+        matchInfo.textContent = _formatSchemaMatchLabel(schemaExplorerState.matchedTables, schemaExplorerState.query, parsedFilter.mode, parsedFilter.term);
+      }
+      if (pageInfo) {
+        pageInfo.textContent = schemaExplorerState.matchedTables
+          ? `Page ${schemaExplorerState.page} of ${schemaExplorerState.totalPages}`
+          : "Page 0 of 0";
+      }
+      const firstBtn = document.getElementById("schemaFirstBtn");
+      const prevBtn = document.getElementById("schemaPrevBtn");
+      const nextBtn = document.getElementById("schemaNextBtn");
+      const lastBtn = document.getElementById("schemaLastBtn");
+      const atStart = schemaExplorerState.page <= 1 || !schemaExplorerState.matchedTables;
+      const atEnd = schemaExplorerState.page >= schemaExplorerState.totalPages || !schemaExplorerState.matchedTables;
+      if (firstBtn) firstBtn.disabled = atStart;
+      if (prevBtn) prevBtn.disabled = atStart;
+      if (nextBtn) nextBtn.disabled = atEnd;
+      if (lastBtn) lastBtn.disabled = atEnd;
+      if (!list) return;
+      if (!schemaExplorerState.tables.length) {
+        let msg = "No schema loaded yet. Save your Oracle catalog or upload a TOAD CSV/XLSX export.";
+        if (parsedFilter.mode === "contains") msg = `No tables contain "${escHtml(parsedFilter.term)}".`;
+        else if (parsedFilter.mode === "suffix") msg = `No tables end with "${escHtml(parsedFilter.term)}".`;
+        else if (parsedFilter.mode === "prefix") msg = `No tables start with "${escHtml(parsedFilter.term)}".`;
+        list.innerHTML = `<div class="audit-item" style="margin:8px;">${msg}</div>`;
+        return;
+      }
+      list.innerHTML = schemaExplorerState.tables.map((t) => {
+        const active = t.tableName === schemaExplorerState.selectedTable ? " active" : "";
+        const comment = t.comment ? `<span class="schema-table-comment" title="${escHtml(t.comment)}">${escHtml(t.comment)}</span>` : "";
+        return `<button type="button" class="schema-table-item${active}" data-table="${escHtml(t.tableName)}" onclick="selectSchemaTable(this.dataset.table)">
+          <span style="min-width:0;flex:1 1 auto;overflow:hidden;">
+            <span class="schema-table-name" title="${escHtml(t.tableName)}">${escHtml(t.tableName)}</span>
+            ${comment}
+          </span>
+          <span class="schema-col-badge" title="${t.columnCount} columns">${t.columnCount}</span>
+        </button>`;
+      }).join("");
+    }
+
+    function _renderSchemaColumnsPane(meta = {}) {
+      const titleEl = document.getElementById("schemaSelectedTableTitle");
+      const countEl = document.getElementById("schemaSelectedTableCount");
+      const metaEl = document.getElementById("schemaSelectedTableMeta");
+      const box = document.getElementById("schemaColumnsOutput");
+      visibleSchemaRows = schemaExplorerState.columns || [];
       if (!box) return;
+      if (!schemaExplorerState.selectedTable) {
+        if (titleEl) titleEl.textContent = "Select a table to view its columns";
+        if (countEl) countEl.textContent = "";
+        if (metaEl) metaEl.style.display = "none";
+        box.innerHTML = '<div class="audit-item" style="margin:8px;">Choose a table from the list on the left to inspect all of its columns here.</div>';
+        return;
+      }
+      if (titleEl) titleEl.textContent = schemaExplorerState.selectedTable;
+      if (countEl) countEl.textContent = `${visibleSchemaRows.length} column${visibleSchemaRows.length === 1 ? "" : "s"}`;
+      if (metaEl) {
+        const bits = [];
+        if (meta.objectType) bits.push(meta.objectType);
+        if (meta.owner) bits.push(`Owner: ${meta.owner}`);
+        if (meta.comment) bits.push(meta.comment);
+        if (bits.length) {
+          metaEl.textContent = bits.join(" · ");
+          metaEl.style.display = "block";
+        } else {
+          metaEl.style.display = "none";
+        }
+      }
       if (!visibleSchemaRows.length) {
-        box.innerHTML = '<div class="audit-item">Upload a TOAD ALL_TAB_COLUMNS CSV/XLSX export to explore tables and columns.</div>';
+        box.innerHTML = '<div class="audit-item" style="margin:8px;">No columns found for this table.</div>';
         return;
       }
       box.innerHTML = `
         <table class="schema-table">
-          <thead><tr><th>Table / View</th><th>Column</th><th>Oracle Type</th><th>Java Class</th><th>Comments</th><th>Actions</th></tr></thead>
+          <thead><tr><th>#</th><th>Column</th><th>Oracle Type</th><th>Null</th><th>Comments</th><th>Actions</th></tr></thead>
           <tbody>
             ${visibleSchemaRows.map((r, i) => `
               <tr>
-                <td><strong>${escHtml(r.TABLE_NAME || "")}</strong> <span style="color:var(--muted)">(${escHtml(r.OBJECT_TYPE || "TABLE")})</span></td>
+                <td style="color:var(--muted);width:34px;">${i + 1}</td>
                 <td><code>${escHtml(r.COLUMN_NAME || "")}</code></td>
-                <td>${escHtml(r.DATA_TYPE || "")}</td>
-                <td>${escHtml(r.JAVA_CLASS || "")}</td>
-                <td>${escHtml(r.COLUMN_COMMENTS || r.TABLE_COMMENTS || "")}</td>
-                <td style="display:flex;gap:4px;">
-                  <button onclick="insertSchemaField(${i})">+ SQL</button>
-                  <button onclick="addSchemaColumn(${i})">+ Col</button>
+                <td style="white-space:nowrap;">${escHtml(_formatOracleColumnType(r))}</td>
+                <td style="width:42px;">${escHtml(r.NULLABLE || "")}</td>
+                <td>${escHtml(r.COLUMN_COMMENTS || "")}</td>
+                <td style="display:flex;gap:4px;white-space:nowrap;">
+                  <button type="button" onclick="insertSchemaField(${i})">+ SQL</button>
+                  <button type="button" onclick="addSchemaColumn(${i})">+ Col</button>
                 </td>
               </tr>
             `).join("")}
           </tbody>
         </table>`;
+    }
+
+    async function selectSchemaTable(tableName) {
+      schemaExplorerState.selectedTable = String(tableName || "");
+      _renderSchemaTablesPane();
+      if (!schemaExplorerState.selectedTable) {
+        schemaExplorerState.columns = [];
+        _renderSchemaColumnsPane();
+        return;
+      }
+      if (schemaExplorerState.useLocalRows) {
+        const grouped = _localTablesGrouped();
+        const entry = grouped.get(schemaExplorerState.selectedTable);
+        schemaExplorerState.columns = entry ? entry.columns : [];
+        _renderSchemaColumnsPane(entry || {});
+        return;
+      }
+      const seq = ++schemaExplorerState.colsReqSeq;
+      const box = document.getElementById("schemaColumnsOutput");
+      if (box) box.innerHTML = '<div class="audit-item" style="margin:8px;">Loading columns…</div>';
+      try {
+        const r = await fetch(`/api/catalog/table-columns?table=${encodeURIComponent(schemaExplorerState.selectedTable)}`);
+        const d = await r.json();
+        if (seq !== schemaExplorerState.colsReqSeq) return;
+        schemaExplorerState.columns = Array.isArray(d.columns) ? d.columns : [];
+        _renderSchemaColumnsPane(d);
+      } catch (e) {
+        if (seq !== schemaExplorerState.colsReqSeq) return;
+        schemaExplorerState.columns = [];
+        if (box) box.innerHTML = '<div class="audit-item" style="margin:8px;">Could not load columns for this table.</div>';
+      }
+    }
+
+    async function renderSchema() {
+      const input = document.getElementById("schemaSearch");
+      if (input) schemaExplorerState.query = input.value.trim();
+      const parsedFilter = _parseSchemaFilter(schemaExplorerState.query);
+      if (schemaExplorerState.useLocalRows) {
+        const grouped = _localTablesGrouped();
+        const allNames = Array.from(grouped.keys()).sort((a, b) => a.toUpperCase().localeCompare(b.toUpperCase()) || a.localeCompare(b));
+        let matched = allNames;
+        if (parsedFilter.mode === "contains") matched = allNames.filter(n => n.toUpperCase().includes(parsedFilter.term));
+        else if (parsedFilter.mode === "suffix") matched = allNames.filter(n => n.toUpperCase().endsWith(parsedFilter.term));
+        else if (parsedFilter.mode === "prefix") matched = allNames.filter(n => n.toUpperCase().startsWith(parsedFilter.term));
+        schemaExplorerState.totalTables = allNames.length;
+        schemaExplorerState.totalColumns = (schemaRows || []).length;
+        schemaExplorerState.matchedTables = matched.length;
+        schemaExplorerState.totalPages = Math.max(1, Math.ceil(matched.length / schemaExplorerState.pageSize));
+        schemaExplorerState.page = Math.max(1, Math.min(schemaExplorerState.page, schemaExplorerState.totalPages));
+        const start = (schemaExplorerState.page - 1) * schemaExplorerState.pageSize;
+        schemaExplorerState.tables = matched.slice(start, start + schemaExplorerState.pageSize).map(name => {
+          const e = grouped.get(name);
+          return { tableName: name, objectType: e.objectType, owner: e.owner, comment: e.comment, columnCount: e.columns.length };
+        });
+        const stillVisible = schemaExplorerState.selectedTable && matched.includes(schemaExplorerState.selectedTable);
+        if (!stillVisible) {
+          schemaExplorerState.selectedTable = schemaExplorerState.tables.length ? schemaExplorerState.tables[0].tableName : "";
+        }
+        _renderSchemaTablesPane();
+        const entry = schemaExplorerState.selectedTable ? grouped.get(schemaExplorerState.selectedTable) : null;
+        schemaExplorerState.columns = entry ? entry.columns : [];
+        _renderSchemaColumnsPane(entry || {});
+        return;
+      }
+      const seq = ++schemaExplorerState.tablesReqSeq;
+      try {
+        const url = `/api/catalog/tables?q=${encodeURIComponent(schemaExplorerState.query)}&page=${schemaExplorerState.page}&pageSize=${schemaExplorerState.pageSize}`;
+        const r = await fetch(url);
+        const d = await r.json();
+        if (seq !== schemaExplorerState.tablesReqSeq) return;
+        schemaExplorerState.totalTables = Number(d.totalTables || 0);
+        schemaExplorerState.totalColumns = Number(d.totalColumns || 0);
+        schemaExplorerState.matchedTables = Number(d.matchedTables || 0);
+        schemaExplorerState.page = Number(d.page || 1);
+        schemaExplorerState.totalPages = Number(d.totalPages || 1);
+        schemaExplorerState.tables = Array.isArray(d.tables) ? d.tables : [];
+        const statusEl = document.getElementById("schemaStatus");
+        if (statusEl && d.available && !schemaExplorerState.useLocalRows) {
+          const fmt = d.format ? ` (${String(d.format).toUpperCase()})` : "";
+          statusEl.textContent = `Saved catalog: ${schemaExplorerState.totalTables.toLocaleString()} tables / ${schemaExplorerState.totalColumns.toLocaleString()} columns${fmt}`;
+        }
+        const inPage = schemaExplorerState.selectedTable && schemaExplorerState.tables.some(t => t.tableName === schemaExplorerState.selectedTable);
+        _renderSchemaTablesPane();
+        if (!inPage) {
+          if (schemaExplorerState.tables.length) {
+            await selectSchemaTable(schemaExplorerState.tables[0].tableName);
+          } else {
+            schemaExplorerState.selectedTable = "";
+            schemaExplorerState.columns = [];
+            _renderSchemaColumnsPane();
+          }
+        }
+      } catch (e) {
+        if (seq !== schemaExplorerState.tablesReqSeq) return;
+        const list = document.getElementById("schemaTablesList");
+        if (list) list.innerHTML = '<div class="audit-item" style="margin:8px;">Could not load catalog tables.</div>';
+      }
+    }
+
+    function onSchemaFilterInput() {
+      schemaExplorerState.page = 1;
+      renderSchema();
+    }
+
+    function clearSchemaFilter() {
+      const input = document.getElementById("schemaSearch");
+      if (input) input.value = "";
+      schemaExplorerState.query = "";
+      schemaExplorerState.page = 1;
+      renderSchema();
+    }
+
+    function setSchemaPageSize(value) {
+      schemaExplorerState.pageSize = Math.max(10, Math.min(200, Number(value) || 50));
+      schemaExplorerState.page = 1;
+      renderSchema();
+    }
+
+    function goSchemaPage(page) {
+      const target = Math.max(1, Math.min(Number(page) || 1, schemaExplorerState.totalPages || 1));
+      if (target === schemaExplorerState.page) return;
+      schemaExplorerState.page = target;
+      renderSchema();
+    }
+
+    function resetSchemaToSavedCatalog() {
+      schemaExplorerState.useLocalRows = false;
+      schemaExplorerState.page = 1;
+      schemaExplorerState.selectedTable = "";
+      renderSchema();
     }
 
     function insertSchemaField(idx) {
@@ -2140,6 +2476,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const d = await r.json();
       if (d.error) { showToast(d.error, "error"); return; }
       schemaRows = d.rows || [];
+      schemaExplorerState.useLocalRows = true;
+      schemaExplorerState.page = 1;
+      schemaExplorerState.selectedTable = "";
       document.getElementById("schemaStatus").textContent = `${d.count} columns loaded (${d.encoding || "encoding unknown"})`;
       refreshFieldSuggestions();
       renderSchema();
@@ -2483,15 +2822,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     async function loadBuiltinCatalog() {
       try {
-        const r = await fetch("/api/catalog?limit=20000");
-        const d = await r.json();
-        if (d.available) {
-          schemaRows = d.rows || [];
-          document.getElementById("schemaStatus").textContent = `Built-in catalog: ${d.tableCount} tables / ${schemaRows.length} columns`;
-          refreshFieldSuggestions();
-          renderSchema();
-          renderRagExamples();
-        }
+        schemaExplorerState.useLocalRows = false;
+        schemaExplorerState.page = 1;
+        await renderSchema();
+        renderRagExamples();
       } catch (e) {}
     }
 
@@ -2509,7 +2843,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     window.addEventListener("drop",e=>{e.preventDefault();routeDroppedFiles(e.dataTransfer&&e.dataTransfer.files);});
 
     loadConfigToForm(currentConfig);
-    renderSchema();
     loadBuiltinCatalog();
     loadRuntimeStatus();
     renderEmptyWorkspace();

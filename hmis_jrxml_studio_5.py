@@ -277,6 +277,145 @@ def _database_column_type_index() -> dict:
     return index
 
 
+def _parse_table_filter(raw_query: str) -> tuple:
+    """Parse table wildcard filter into (mode, normalized_term).
+
+    Rules:
+    - ``*NAME*`` -> ("contains", "NAME")
+    - ``*NAME``  -> ("prefix", "NAME")
+    - ``NAME*``  -> ("suffix", "NAME")
+    - ``NAME``   -> ("prefix", "NAME")
+    """
+    q = str(raw_query or "").strip().upper()
+    if not q:
+        return "all", ""
+    starts = q.startswith("*")
+    ends = q.endswith("*")
+    term = q.strip("*").strip()
+    if not term:
+        return "all", ""
+    if starts and ends:
+        return "contains", term
+    if ends:
+        return "suffix", term
+    return "prefix", term
+
+
+def catalog_tables_page(prefix: str = "", page: int = 1, page_size: int = 50) -> dict:
+    """Return a paginated, wildcard-filtered list of tables from the active catalog."""
+    catalog = load_builtin_catalog()
+    tables_map = catalog.get("tables") or {}
+    mode, term = _parse_table_filter(prefix)
+    all_names = sorted(tables_map.keys(), key=lambda name: (name.upper(), name))
+    total_columns = sum(
+        len(t.get("columns", [])) for t in tables_map.values() if isinstance(t, dict)
+    )
+    if mode == "contains":
+        matched_names = [name for name in all_names if term in name.upper()]
+    elif mode == "suffix":
+        matched_names = [name for name in all_names if name.upper().endswith(term)]
+    elif mode == "prefix":
+        matched_names = [name for name in all_names if name.upper().startswith(term)]
+    else:
+        matched_names = all_names
+    try:
+        size = max(10, min(int(page_size or 50), 200))
+    except (TypeError, ValueError):
+        size = 50
+    total_pages = max(1, (len(matched_names) + size - 1) // size)
+    try:
+        current_page = max(1, min(int(page or 1), total_pages))
+    except (TypeError, ValueError):
+        current_page = 1
+    start = (current_page - 1) * size
+    page_names = matched_names[start:start + size]
+    items = []
+    for name in page_names:
+        meta = tables_map.get(name) or {}
+        items.append({
+            "tableName": name,
+            "objectType": meta.get("objectType", "TABLE"),
+            "owner": meta.get("owner", ""),
+            "comment": meta.get("comment", ""),
+            "columnCount": len(meta.get("columns", [])),
+        })
+    return {
+        "available": bool(all_names),
+        "totalTables": len(all_names),
+        "totalColumns": total_columns,
+        "matchedTables": len(matched_names),
+        "page": current_page,
+        "pageSize": size,
+        "totalPages": total_pages,
+        "query": str(prefix or "").strip(),
+        "matchMode": mode,
+        "matchTerm": term,
+        "source": str(catalog.get("source") or ""),
+        "format": str(catalog.get("format") or ""),
+        "tables": items,
+    }
+
+
+def catalog_table_columns(table_name: str) -> dict:
+    """Return all columns for one exact table from the active catalog."""
+    catalog = load_builtin_catalog()
+    tables_map = catalog.get("tables") or {}
+    raw_name = str(table_name or "").strip()
+    meta = tables_map.get(raw_name)
+    resolved_name = raw_name
+    if meta is None and raw_name:
+        upper = raw_name.upper()
+        if upper in tables_map:
+            meta = tables_map[upper]
+            resolved_name = upper
+        else:
+            for candidate, candidate_meta in tables_map.items():
+                if candidate.upper() == upper:
+                    meta = candidate_meta
+                    resolved_name = candidate
+                    break
+    if not isinstance(meta, dict):
+        return {
+            "found": False,
+            "tableName": raw_name,
+            "objectType": "",
+            "owner": "",
+            "comment": "",
+            "columnCount": 0,
+            "columns": [],
+        }
+    owner = str(meta.get("owner") or "")
+    object_type = str(meta.get("objectType") or "TABLE")
+    table_comment = str(meta.get("comment") or "")
+    columns = []
+    for col in meta.get("columns") or []:
+        if not isinstance(col, dict):
+            continue
+        columns.append({
+            "OWNER": owner,
+            "OBJECT_TYPE": object_type,
+            "TABLE_NAME": resolved_name,
+            "TABLE_COMMENTS": table_comment,
+            "COLUMN_NAME": col.get("name", ""),
+            "COLUMN_COMMENTS": col.get("comment", ""),
+            "DATA_TYPE": col.get("dataType", ""),
+            "JAVA_CLASS": col.get("javaClass", ""),
+            "DATA_LENGTH": col.get("length", ""),
+            "DATA_PRECISION": col.get("precision", ""),
+            "DATA_SCALE": col.get("scale", ""),
+            "NULLABLE": col.get("nullable", ""),
+        })
+    return {
+        "found": True,
+        "tableName": resolved_name,
+        "objectType": object_type,
+        "owner": owner,
+        "comment": table_comment,
+        "columnCount": len(columns),
+        "columns": columns,
+    }
+
+
 def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
     catalog = load_builtin_catalog()
     q = (query or "").strip().lower()
@@ -4513,11 +4652,34 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(rendered_html)
         elif path == "/api/catalog":
-            query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
-            try: limit = int(parse_qs(urlparse(self.path).query).get("limit", [300])[0])
+            qs = parse_qs(urlparse(self.path).query)
+            query = qs.get("q", [""])[0]
+            try: limit = int(qs.get("limit", [300])[0])
             except ValueError: limit = 300
             catalog = load_builtin_catalog()
-            self._send_json({"available": bool(catalog.get("tableCount")), "tableCount": catalog.get("tableCount", 0), "rows": builtin_catalog_rows(query, limit)})
+            total_columns = sum(
+                len(t.get("columns", [])) for t in (catalog.get("tables") or {}).values() if isinstance(t, dict)
+            )
+            self._send_json({
+                "available": bool(catalog.get("tableCount")),
+                "tableCount": catalog.get("tableCount", 0),
+                "totalColumns": total_columns,
+                "format": str(catalog.get("format") or ""),
+                "rows": builtin_catalog_rows(query, limit),
+            })
+        elif path == "/api/catalog/tables":
+            qs = parse_qs(urlparse(self.path).query)
+            prefix = qs.get("q", [""])[0]
+            try: page = int(qs.get("page", [1])[0])
+            except ValueError: page = 1
+            try: page_size = int(qs.get("pageSize", [50])[0])
+            except ValueError: page_size = 50
+            self._send_json(catalog_tables_page(prefix, page, page_size))
+        elif path == "/api/catalog/table-columns":
+            qs = parse_qs(urlparse(self.path).query)
+            table_name = qs.get("table", [""])[0]
+            result = catalog_table_columns(table_name)
+            self._send_json(result, 200 if result.get("found") else 404)
         elif path == "/api/db/status":
             self._send_json(_public_db_status(self.server))
         elif path == "/api/runtime":

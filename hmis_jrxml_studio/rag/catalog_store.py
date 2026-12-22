@@ -1,9 +1,10 @@
-"""Persistent, metadata-only Oracle schema catalog cache for offline RAG use.
+"""Persistent, metadata-only Oracle schema catalog cache (CSV) for offline RAG use.
 
 Stores table and column dictionary metadata (never credentials or data rows)
-in a gzipped JSON file under the configured work directory so the application
-only fetches schema metadata from Oracle once.
+in a standard UTF-8 CSV file under the configured work directory so it can be
+opened directly in Excel/TOAD tools and only fetched from Oracle once.
 """
+import csv
 import datetime
 import gzip
 import json
@@ -13,9 +14,25 @@ import threading
 
 from .identifiers import normalize_catalog_identifier
 
-CATALOG_CACHE_FILENAME = "oracle_catalog.json.gz"
-SCHEMA_VERSION = 1
-MAX_CACHE_BYTES = 32 * 1024 * 1024
+CATALOG_CACHE_FILENAME = "oracle_catalog.csv"
+LEGACY_CATALOG_CACHE_FILENAME = "oracle_catalog.json.gz"
+SCHEMA_VERSION = 2
+MAX_CACHE_BYTES = 64 * 1024 * 1024
+CSV_COLUMNS = (
+    "TABLE_NAME",
+    "COLUMN_NAME",
+    "DATA_TYPE",
+    "JAVA_CLASS",
+    "DATA_LENGTH",
+    "DATA_PRECISION",
+    "DATA_SCALE",
+    "NULLABLE",
+    "OWNER",
+    "OBJECT_TYPE",
+    "TABLE_COMMENTS",
+    "COLUMN_COMMENTS",
+    "SOURCE",
+)
 _LOCK = threading.RLock()
 
 
@@ -23,8 +40,20 @@ def catalog_cache_path(work_dir) -> Path:
     return Path(work_dir).resolve() / CATALOG_CACHE_FILENAME
 
 
+def _legacy_cache_path(work_dir) -> Path:
+    return Path(work_dir).resolve() / LEGACY_CATALOG_CACHE_FILENAME
+
+
 def _utc_now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _file_mtime_iso(path: Path) -> str:
+    try:
+        ts = path.stat().st_mtime
+        return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    except OSError:
+        return ""
 
 
 def oracle_data_type_to_java(data_type: str, precision="", scale="") -> str:
@@ -113,9 +142,12 @@ def catalog_payload_to_rows(payload: dict) -> list:
     rows = []
     if not isinstance(payload, dict):
         return rows
+    default_source = str(payload.get("source") or "oracle-user-catalog")
     for table_name, table in (payload.get("tables") or {}).items():
         if not isinstance(table, dict):
             continue
+        owner = str(table.get("owner") or "")
+        object_type = str(table.get("objectType") or "TABLE")
         table_comment = str(table.get("comment") or "")
         for col in table.get("columns") or []:
             if not isinstance(col, dict):
@@ -124,29 +156,40 @@ def catalog_payload_to_rows(payload: dict) -> list:
                 "TABLE_NAME": table_name,
                 "COLUMN_NAME": col.get("name", ""),
                 "DATA_TYPE": col.get("dataType", ""),
-                "NULLABLE": col.get("nullable", ""),
+                "JAVA_CLASS": col.get("javaClass", ""),
                 "DATA_LENGTH": col.get("length", ""),
                 "DATA_PRECISION": col.get("precision", ""),
                 "DATA_SCALE": col.get("scale", ""),
+                "NULLABLE": col.get("nullable", ""),
+                "OWNER": owner,
+                "OBJECT_TYPE": object_type,
                 "TABLE_COMMENTS": table_comment,
                 "COLUMN_COMMENTS": col.get("comment", ""),
-                "SOURCE": str(payload.get("source") or "oracle-user-catalog"),
+                "SOURCE": default_source,
             })
     return rows
 
 
 def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracle-user-catalog") -> dict:
-    """Atomically persist Oracle table/column metadata as gzipped JSON."""
+    """Atomically persist Oracle table/column metadata as a standard UTF-8 CSV file."""
     payload = rows_to_catalog_payload(rows, jdbc_url=jdbc_url, source=source)
-    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if len(raw) > MAX_CACHE_BYTES:
-        raise ValueError("Oracle catalog cache payload exceeds the 32 MB safety limit.")
+    flat_rows = catalog_payload_to_rows(payload)
     path = catalog_cache_path(work_dir)
     temp = path.with_name(path.name + ".tmp")
     with _LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(temp, "wb", compresslevel=6) as stream:
-            stream.write(raw)
+        with temp.open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=CSV_COLUMNS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(flat_rows)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if temp.stat().st_size > MAX_CACHE_BYTES:
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+            raise ValueError("Oracle catalog CSV exceeds the 64 MB safety limit.")
         try:
             os.chmod(temp, 0o600)
         except OSError:
@@ -154,6 +197,7 @@ def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracl
         os.replace(str(temp), str(path))
     return {
         "cached": True,
+        "format": "csv",
         "path": str(path),
         "savedAt": payload["savedAt"],
         "tableCount": payload["tableCount"],
@@ -164,14 +208,30 @@ def save_oracle_catalog(work_dir, rows, jdbc_url: str = "", source: str = "oracl
     }
 
 
-def load_oracle_catalog(work_dir):
-    """Load the persisted Oracle catalog dictionary, or return None if absent/invalid."""
-    path = catalog_cache_path(work_dir)
-    if not path.is_file():
+def _load_csv_catalog(path: Path):
+    if not path.is_file() or path.stat().st_size > MAX_CACHE_BYTES:
         return None
     try:
-        if path.stat().st_size > MAX_CACHE_BYTES:
-            return None
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            if not reader.fieldnames:
+                return None
+            rows = list(reader)
+    except (OSError, ValueError, csv.Error):
+        return None
+    if not rows:
+        return None
+    source = str(rows[0].get("SOURCE") or "oracle-user-catalog")
+    payload = rows_to_catalog_payload(rows, source=source)
+    payload["savedAt"] = _file_mtime_iso(path)
+    payload["format"] = "csv"
+    return payload
+
+
+def _load_legacy_gz_catalog(path: Path):
+    if not path.is_file() or path.stat().st_size > MAX_CACHE_BYTES:
+        return None
+    try:
         with gzip.open(path, "rt", encoding="utf-8") as stream:
             payload = json.load(stream)
     except (OSError, ValueError, TypeError):
@@ -184,17 +244,31 @@ def load_oracle_catalog(work_dir):
         payload["columnCount"] = sum(
             len(t.get("columns", [])) for t in tables.values() if isinstance(t, dict)
         )
+    payload.setdefault("format", "json.gz")
     return payload
 
 
+def load_oracle_catalog(work_dir):
+    """Load the persisted Oracle catalog CSV (falling back to legacy json.gz if needed)."""
+    csv_path = catalog_cache_path(work_dir)
+    if csv_path.is_file():
+        return _load_csv_catalog(csv_path)
+    legacy_path = _legacy_cache_path(work_dir)
+    if legacy_path.is_file():
+        return _load_legacy_gz_catalog(legacy_path)
+    return None
+
+
 def catalog_status(work_dir) -> dict:
-    """Return lightweight metadata about the saved catalog without reading all rows."""
-    path = catalog_cache_path(work_dir)
+    """Return lightweight metadata about the saved catalog."""
+    csv_path = catalog_cache_path(work_dir)
+    active_path = csv_path if csv_path.is_file() else _legacy_cache_path(work_dir)
     payload = load_oracle_catalog(work_dir)
     if not payload:
         return {
             "cached": False,
-            "path": str(path),
+            "format": "csv",
+            "path": str(csv_path),
             "savedAt": "",
             "tableCount": 0,
             "columnCount": 0,
@@ -204,11 +278,12 @@ def catalog_status(work_dir) -> dict:
         }
     return {
         "cached": True,
-        "path": str(path),
+        "format": str(payload.get("format") or "csv"),
+        "path": str(active_path),
         "savedAt": str(payload.get("savedAt") or ""),
         "tableCount": int(payload.get("tableCount") or 0),
         "columnCount": int(payload.get("columnCount") or 0),
-        "bytes": path.stat().st_size if path.exists() else 0,
+        "bytes": active_path.stat().st_size if active_path.exists() else 0,
         "source": str(payload.get("source") or "oracle-user-catalog"),
         "jdbcUrl": str(payload.get("jdbcUrl") or ""),
     }
