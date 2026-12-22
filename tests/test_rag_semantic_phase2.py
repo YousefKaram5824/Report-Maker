@@ -3,6 +3,7 @@ import unittest
 from hmis_jrxml_studio.rag.plan import build_report_plan
 from hmis_jrxml_studio.rag.retrieve import retrieve_catalog
 from hmis_jrxml_studio.rag.semantic import enrich_catalog_records
+from hmis_jrxml_studio.rag.patterns import match_report_pattern, pattern_column_boosts
 
 
 class SemanticPhase2Tests(unittest.TestCase):
@@ -90,6 +91,17 @@ class SemanticPhase2Tests(unittest.TestCase):
         self.assertEqual(record["table"], "VISITS")
         self.assertEqual(record["column"], "HSCD")
         self.assertEqual(record["column_comment_en"], "Hospital code")
+
+    def test_blueprint_recall_promotes_opaque_department_dimension(self):
+        pattern = match_report_pattern("patient revenue by department summary", available_tables={"AHTRNHST", "TYDEPART"})
+        boosts = pattern_column_boosts(pattern, "patient revenue by department summary")
+        self.assertIn("TYDEPART", boosts[0])
+        rows = [
+            {"table": "AHTRNHST", "column": "THTTAM", "type": "NUMBER", "column_comment_en": "Total revenue"},
+            {"table": "TYDEPART", "column": "DPDPNL", "type": "VARCHAR2", "column_comment_en": "Department name"},
+        ]
+        matches = retrieve_catalog("patient revenue by department summary", enrich_catalog_records(rows), pattern_boosts=boosts)
+        self.assertTrue(any(x["table"] == "TYDEPART" and x["selected"] for x in matches))
 
 
 if __name__ == "__main__":

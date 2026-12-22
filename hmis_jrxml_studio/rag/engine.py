@@ -20,6 +20,58 @@ def _mapping_get(value: object, key: str, default: Any = "") -> Any:
     return value.get(key, default) if isinstance(value, Mapping) else default
 
 
+def _apply_blueprint_recall(plan, retrieved, pattern, request):
+    """Carry high-confidence blueprint dimensions into the explainable plan.
+
+    Lookup tables can be absent from lexical top-k results at planning time,
+    even after ranking boosts, because the planner intentionally keeps only
+    the best grouping/measure candidates.  This small, deterministic bridge
+    promotes one business-relevant field per contextually promoted table.
+    """
+    if not isinstance(pattern, dict):
+        return
+    current_tables = {str(x).upper() for x in plan.get("tables", [])}
+    current_columns = {(str(x.get("table", "")).upper(), str(x.get("column", "")).upper()) for x in plan.get("columns", []) if isinstance(x, dict)}
+    table_boosts, metrics = pattern_column_boosts(pattern, request)
+    preferred = {
+        "DOCTORS": ("DR_FIRST_NAME", "DR_LAST_NAME"),
+        "DEPARTMENTS_N": ("DEPT_ID", "DEPT_DESC_EN", "DEPT_DESC_AR"),
+        "PATIENTS": ("MR", "NAME", "DOB"),
+        "PATIENT": ("MR", "NAME", "BIRTHDATE"),
+        "DRUGDATA": ("DRCD", "TRADENAME", "PRICE", "GENERICNAME"),
+        "FINALBILL_DETAILS": ("DTLVALUE", "DTLTAXVALUE"),
+        "BILL_DATA": ("BILL_DATE", "COST"),
+        "REPORTPARAMETERS": ("PARAM_KEY", "PARAM_NAME_EN", "PARAM_NAME_AR"),
+        "TYDEPART": ("DPDPNL", "DPDPNA", "SHORT_LATIN_NAME", "SHORT_ARABIC_NAME"),
+        "AMDOCMST": ("DMDRNL", "DMDRNA"),
+        "AMCHARGE": ("CHITNL", "CHITNA", "CHCHIT"),
+        "AMPATBIO": ("PBPTNL", "PBPTNA"),
+        "AMCASDTA": ("CSADDT", "CSDHDT"),
+        "AJDADMIT": ("DANSCD", "DARMCD", "DABDCD"),
+        "AMNRSSTN": ("NSNSNL", "NSNSNA"),
+        "PMDRGMST": ("DUADRT", "DUDRCD", "DUGNNM"),
+        "PYADMROT": ("ARARCD", "ARMAPDNAM"),
+        "BMAPNBOK": ("ABNMBR", "ABDATE"),
+        "BYAPNSTS": ("ASASCD", "ASASNL"),
+        "TYCLINIC": ("CLCLNL", "CLCLNA"),
+    }
+    records = [x for x in retrieved if x.get("table") in table_boosts] + [x for x in retrieved if x.get("table") not in table_boosts]
+    for table in table_boosts:
+        candidates = [x for x in records if str(x.get("table", "")).upper() == table]
+        if not candidates:
+            continue
+        ordered = list(preferred.get(table, ()))
+        chosen = next((next((x for x in candidates if str(x.get("column", "")).upper() == col), None) for col in ordered if next((x for x in candidates if str(x.get("column", "")).upper() == col), None)), None)
+        chosen = chosen or next((x for x in candidates if str(x.get("column", "")).upper() in metrics), None) or candidates[0]
+        key = (table, str(chosen.get("column", "")).upper())
+        if key in current_columns:
+            continue
+        plan.setdefault("columns", []).append({"table": chosen.get("table"), "column": chosen.get("column"), "field": chosen.get("column"), "type": chosen.get("type", chosen.get("java_class", "")), "header_en": chosen.get("labelEn", chosen.get("column", "")), "header_ar": chosen.get("labelAr", ""), "reason": "blueprint table recall", "score": chosen.get("score", 0)})
+        current_columns.add(key)
+        current_tables.add(table)
+    plan["tables"] = sorted(current_tables)
+
+
 def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
     text = str(sql or "").strip()
     if not text:
@@ -88,9 +140,10 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     boosts = mapping_boosts(request, rag_memory or [])
     available_tables = {str(r.get("table") or "").upper() for r in records if r.get("table")}
     matched_pattern = match_report_pattern(request, available_tables=available_tables)
-    p_boosts = pattern_column_boosts(matched_pattern) if matched_pattern else None
+    p_boosts = pattern_column_boosts(matched_pattern, request) if matched_pattern else None
     retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts, pattern_boosts=p_boosts)
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
+    _apply_blueprint_recall(plan, retrieved, matched_pattern, request)
     if matched_pattern:
         auto_guards, param_guards = split_standard_filters(matched_pattern)
         plan["matchedPattern"] = {

@@ -168,7 +168,11 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         elif priority == "low" or upper_table.startswith(("TEMP_", "TMP_", "__EF")) or upper_table.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
             bm25 *= 0.45
         p_tboost = float(p_table_boosts.get(upper_table, 0.0))
-        if p_tboost > 0 and (matched_expanded or upper_col in p_metrics):
+        # Contextually promoted blueprint tables may recall rows with no
+        # lexical overlap: HMIS foreign-key dimensions commonly use opaque
+        # identifiers such as DPDPNL or NSNSNL. Unpromoted tables retain the
+        # old token/metric gate, which limits unrelated-table noise.
+        if p_tboost > 0 and (matched_expanded or upper_col in p_metrics or upper_table in p_table_boosts):
             normalized = min(1.0, (bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0) + p_tboost + (0.18 if upper_col in p_metrics else 0.0))
             reasons.append("matched report blueprint")
         else:

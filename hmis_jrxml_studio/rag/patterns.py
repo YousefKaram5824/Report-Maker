@@ -55,15 +55,52 @@ def match_report_pattern(request, patterns=None, available_tables=None, min_matc
     return best
 
 
-def pattern_column_boosts(pattern):
-    """Return ``(table_boosts, key_metric_boosts)`` for a matched pattern."""
+def pattern_column_boosts(pattern, request=""):
+    """Return ``(table_boosts, key_metric_boosts)`` for a matched pattern.
+
+    HMIS dimensions often use opaque identifiers, so lexical retrieval alone
+    can omit the department, doctor, station, or status lookup table. Keep
+    the base-table boost and promote only dimensions implied by the request.
+    """
     if not isinstance(pattern, dict):
         return {}, set()
     base = str(pattern.get("baseTable") or "").upper().strip()
     tables = {str(t).upper().strip() for t in (pattern.get("tables") or []) if str(t).strip()}
     if base:
         tables.add(base)
-    table_boosts = {t: (0.28 if t == base else 0.14) for t in tables}
+    tokens = set(normalize_text(str(request or "")))
+    table_boosts = {base: 0.34} if base else {}
+
+    def add(names, boost=0.22):
+        for name in names:
+            table = str(name).upper().strip()
+            if table in tables:
+                table_boosts[table] = max(table_boosts.get(table, 0.0), boost)
+
+    if tokens & {"department", "dept", "قسم", "القسم"}:
+        add(("TYDEPART",))
+    if tokens & {"doctor", "physician", "طبيب", "اطباء", "أطباء"}:
+        add(("AMDOCMST",))
+    if tokens & {"service", "services", "خدمة", "خدمات"}:
+        add(("AMCHARGE",))
+    if tokens & {"patient", "patients", "مريض", "مرضى", "المرضى"}:
+        add(("AMPATBIO", "PATIENT"), 0.2)
+    if tokens & {"bill", "cost", "tax", "فاتورة", "ضريبة"}:
+        add(("BILL_DATA",), 0.2)
+    if tokens & {"admission", "discharge", "admit", "inpatient", "دخول", "خروج", "تنويم"}:
+        add(("AMCASDTA", "AJDADMIT"), 0.24)
+    if tokens & {"nursing", "station", "ward", "تمريض", "محطة", "جناح"}:
+        add(("AMNRSSTN", "AJDADMIT"), 0.24)
+    if tokens & {"drug", "drugs", "medicine", "pharmacy", "دواء", "ادويه", "أدوية", "صيدلية"}:
+        add(("PMDRGMST",), 0.24)
+    if tokens & {"route", "routes", "administration", "طريق", "طرق", "اعطاء", "إعطاء"}:
+        add(("PYADMROT", "PMDRGMST"), 0.24)
+    if tokens & {"appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "حجز", "عيادة"}:
+        add(("BMAPNBOK",), 0.28)
+    if tokens & {"status", "حالة"}:
+        add(("BYAPNSTS",), 0.22)
+    if tokens & {"clinic", "عيادة"}:
+        add(("TYCLINIC",), 0.2)
     metrics = {str(m).upper().strip() for m in (pattern.get("keyMetrics") or []) if str(m).strip()}
     return table_boosts, metrics
 
