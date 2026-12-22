@@ -561,6 +561,20 @@ class OracleCatalogCacheTests(unittest.TestCase):
         self.assertIn("ragBlueprintFilters", html)
         self.assertIn("toggleBlueprintFilter", html)
 
+    def test_all_report_patterns_have_bilingual_keywords_and_metadata(self):
+        import re
+        from hmis_jrxml_studio.rag.patterns import load_report_patterns
+        patterns = load_report_patterns()
+        self.assertGreaterEqual(len(patterns), 6)
+        for pat in patterns:
+            self.assertTrue(pat.get("id"), pat)
+            self.assertTrue(pat.get("titleEn"), pat)
+            self.assertTrue(re.search(r"[\u0600-\u06FF]", str(pat.get("titleAr", ""))), pat.get("id"))
+            self.assertTrue(pat.get("baseTable"), pat.get("id"))
+            kws = [str(k) for k in pat.get("keywords", []) if str(k).strip()]
+            self.assertTrue(any(re.search(r"[A-Za-z]", k) for k in kws), f"Missing EN keyword in {pat.get('id')}")
+            self.assertTrue(any(re.search(r"[\u0600-\u06FF]", k) for k in kws), f"Missing AR keyword in {pat.get('id')}")
+
 
 if __name__ == "__main__":
     unittest.main()
