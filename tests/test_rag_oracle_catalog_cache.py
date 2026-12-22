@@ -224,6 +224,101 @@ class OracleCatalogCacheTests(unittest.TestCase):
         self.assertTrue(any("bridge join AMCHARGE" in n for n in draft["joinNotes"]))
         self.assertIn('id="schemaRelatedTablesBar"', app.WEB_UI_HTML)
 
+    def test_report_pattern_matching_and_standard_guards(self):
+        from hmis_jrxml_studio.rag.patterns import (
+            match_report_pattern,
+            rewrite_guard_for_aliases,
+            split_standard_filters,
+        )
+        from hmis_jrxml_studio.authoring import _draft_plan_sql
+
+        matched = match_report_pattern(
+            "patient revenue by department summary",
+            available_tables={"AHTRNHST", "AMCHARGE", "TYDEPART"},
+        )
+        self.assertIsNotNone(matched)
+        self.assertEqual(matched["id"], "fin_revenue_by_department")
+        auto_guards, param_guards = split_standard_filters(matched)
+        self.assertIn("AHTRNHST.THCNLD IS NULL", auto_guards)
+        self.assertTrue(any("$P{from_date}" in g for g in param_guards))
+        rewritten = rewrite_guard_for_aliases(
+            "AHTRNHST.THCNLD IS NULL",
+            {"AHTRNHST": "T1"},
+            {"AHTRNHST": {"THCNLD"}},
+        )
+        self.assertEqual(rewritten, "T1.THCNLD IS NULL")
+        # Absent table must not match
+        self.assertIsNone(match_report_pattern("patient revenue by department", available_tables={"OTHER"}))
+
+        rows = [
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTTAM", "DATA_TYPE": "NUMBER"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THCNLD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTYPE", "DATA_TYPE": "VARCHAR2"},
+        ]
+        plan = {
+            "columns": [{"table": "AHTRNHST", "column": "THTTAM", "field": "THTTAM"}],
+            "groups": [],
+            "measures": [],
+            "filters": [],
+            "standardFilters": ["AHTRNHST.THCNLD IS NULL", "AHTRNHST.THTYPE <> 'P'"],
+        }
+        draft = _draft_plan_sql(plan, rows)
+        self.assertIn("T1.THCNLD IS NULL", draft["sql"])
+        self.assertIn("T1.THTYPE <> 'P'", draft["sql"])
+        self.assertEqual(len(draft["appliedGuards"]), 2)
+
+    def test_pinned_non_adjacent_tables_bridge_via_full_catalog_fk(self):
+        full_rows = [
+            {
+                "TABLE_NAME": "AHTRNHST",
+                "COLUMN_NAME": "THTTAM",
+                "DATA_TYPE": "NUMBER",
+                "TABLE_DOMAIN": "patient_accounting",
+            },
+            {
+                "TABLE_NAME": "AHTRNHST",
+                "COLUMN_NAME": "THCHCD",
+                "DATA_TYPE": "VARCHAR2",
+                "REFERENCED_TABLE": "AMCHARGE",
+                "REFERENCED_COLUMN": "CGCHCD",
+            },
+            {
+                "TABLE_NAME": "AMCHARGE",
+                "COLUMN_NAME": "CGCHCD",
+                "DATA_TYPE": "VARCHAR2",
+            },
+            {
+                "TABLE_NAME": "AMCHARGE",
+                "COLUMN_NAME": "CGDPCD",
+                "DATA_TYPE": "VARCHAR2",
+                "REFERENCED_TABLE": "TYDEPART",
+                "REFERENCED_COLUMN": "DPCD",
+            },
+            {
+                "TABLE_NAME": "TYDEPART",
+                "COLUMN_NAME": "DPCD",
+                "DATA_TYPE": "VARCHAR2",
+            },
+            {
+                "TABLE_NAME": "TYDEPART",
+                "COLUMN_NAME": "DPDESC",
+                "DATA_TYPE": "VARCHAR2",
+                "TABLE_PURPOSE": "Department master table",
+                "COLUMN_PURPOSE": "department name description",
+            },
+        ]
+        scoped_rows, _ = app._scope_schema_rows_to_pins(full_rows, pinned_tables=["AHTRNHST", "TYDEPART"])
+        result = app.rag_plan_report(
+            "patient revenue by department summary",
+            {},
+            scoped_rows,
+            join_schema_rows=full_rows,
+        )
+        sql = result["plan"]["sql"]
+        self.assertIn("JOIN AMCHARGE", sql)
+        self.assertIn("JOIN TYDEPART", sql)
+        self.assertTrue(any("bridge join AMCHARGE" in note for note in result["plan"].get("joins", [])))
+
     def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
         with tempfile.TemporaryDirectory() as td:
             save_oracle_catalog(td, _sample_rows(), jdbc_url="jdbc:oracle:thin:@local")

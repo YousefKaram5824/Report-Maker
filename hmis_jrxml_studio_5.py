@@ -1960,7 +1960,7 @@ def _rag_fallback_config():
     return fallback
 
 
-def _prepare_rag_state(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edited_sql=None, edit_request="", llm_settings=None):
+def _prepare_rag_state(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edited_sql=None, edit_request="", llm_settings=None, join_schema_rows=None):
     fallback = _rag_fallback_config()
     lint = lambda sql, groups=None, fields=None, parameters=None: lint_oracle_sql(sql, groups, fields, parameters)
     return prepare_rag_state(
@@ -1969,6 +1969,7 @@ def _prepare_rag_state(request_text, config=None, schema_rows=None, glossary_ter
         _is_doctor_income_by_department_request(request_text), fallback,
         lint, parse_oracle_sql, strip_sql_comments_and_literals, llm_settings,
         load_memory(WORK_DIR_OVERRIDE),
+        join_catalog_rows=join_schema_rows,
     )
 
 
@@ -2034,9 +2035,9 @@ def _scope_schema_rows_to_pins(schema_rows, pinned_tables=None, pinned_columns=N
     return scoped, cols
 
 
-def rag_plan_report(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edit_request="", llm_settings=None):
+def rag_plan_report(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edit_request="", llm_settings=None, join_schema_rows=None):
     """Return an offline report plan and SQL draft without building or saving JRXML."""
-    state = _prepare_rag_state(request_text, config, schema_rows, glossary_terms, edited_plan, None, edit_request, llm_settings)
+    state = _prepare_rag_state(request_text, config, schema_rows, glossary_terms, edited_plan, None, edit_request, llm_settings, join_schema_rows=join_schema_rows)
     return {
         "plan": state["plan"], "retrieved": state["retrieved"],
         "sqlFields": state["sql_draft"].get("fields", []),
@@ -2046,8 +2047,8 @@ def rag_plan_report(request_text, config=None, schema_rows=None, glossary_terms=
     }
 
 
-def _rag_generate_report(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edited_sql=None, edit_request="", llm_settings=None):
-    state = _prepare_rag_state(request_text, config, schema_rows, glossary_terms, edited_plan, edited_sql, edit_request, llm_settings)
+def _rag_generate_report(request_text, config=None, schema_rows=None, glossary_terms=None, edited_plan=None, edited_sql=None, edit_request="", llm_settings=None, join_schema_rows=None):
+    state = _prepare_rag_state(request_text, config, schema_rows, glossary_terms, edited_plan, edited_sql, edit_request, llm_settings, join_schema_rows=join_schema_rows)
     base, records, retrieved, plan, sql_draft = (state[k] for k in ("base", "records", "retrieved", "plan", "sql_draft"))
     if state.get("sql_edit_error"):
         return {"config": base, "retrieved": retrieved, "jrxml": "", "audit": {"passed": True, "checks": [], "errors": 0, "warnings": 1}, "generationNote": state["generation_note"], "plan": plan, **_rag_profile_payload(state)}
@@ -5107,8 +5108,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 schema_rows = raw_schema_rows
             glossary_store = getattr(self.server, "glossary_store", None)
             terms = glossary_store.get().get("terms", []) if glossary_store else []
+            has_pins = bool(pinned_tables or pinned_columns)
+            join_rows = raw_schema_rows if has_pins else None
             if path == "/api/rag-plan":
-                result = rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}))
+                result = rag_plan_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}), join_schema_rows=join_rows)
                 if normalized_pinned_cols and isinstance(result.get("plan"), dict) and not data.get("plan"):
                     existing = {(str(c.get("table", "")).upper(), str(c.get("column", "")).upper()) for c in result["plan"].get("columns", [])}
                     for t, c in normalized_pinned_cols:
@@ -5118,7 +5121,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     result["plan"]["tables"] = sorted({str(x).upper() for x in result["plan"].get("tables", [])} | {t for t, _ in normalized_pinned_cols})
                 self._send_json(result)
             else:
-                result = _rag_generate_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("sql"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}))
+                result = _rag_generate_report(data.get("request", ""), data.get("config", {}), schema_rows, terms, data.get("plan"), data.get("sql"), data.get("editRequest", ""), getattr(self.server, "llm_settings", {}), join_schema_rows=join_rows)
                 if data.get("planEdited") is True and result.get("jrxml"):
                     records = build_catalog_index(schema_rows, data.get("config", {}))
                     result["memoryMappingsSaved"] = learn_mappings(data.get("request", ""), result.get("plan", {}), records, self.server.work_dir)

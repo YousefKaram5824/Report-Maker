@@ -12,6 +12,7 @@ from .text import load_synonyms
 from ..authoring import draft_sql_for_plan
 from .llm import request_report_plan, semantic_scores, validate_plan_identifiers
 from .memory import mapping_boosts
+from .patterns import match_report_pattern, pattern_column_boosts, split_standard_filters
 
 
 def _mapping_get(value: object, key: str, default: Any = "") -> Any:
@@ -70,7 +71,8 @@ def _validate_edited_sql(sql, draft, plan, records, parse_sql, strip_sql, lint):
 def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=None,
                       empty_config=None, edited_plan=None, edited_sql=None,
                       edit_request="", fallback_match=False, fallback_config=None,
-                      lint=None, parse_sql=None, strip_sql=None, llm_settings=None, rag_memory=None):
+                      lint=None, parse_sql=None, strip_sql=None, llm_settings=None, rag_memory=None,
+                      join_catalog_rows=None):
     """Build a catalog-grounded plan without writing files or creating JRXML."""
     request = str(request or "").strip()
     if not request:
@@ -84,8 +86,25 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     terms = glossary_terms or []
     synonyms = load_synonyms(glossary_terms=terms)
     boosts = mapping_boosts(request, rag_memory or [])
-    retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts)
+    available_tables = {str(r.get("table") or "").upper() for r in records if r.get("table")}
+    matched_pattern = match_report_pattern(request, available_tables=available_tables)
+    p_boosts = pattern_column_boosts(matched_pattern) if matched_pattern else None
+    retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts, pattern_boosts=p_boosts)
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
+    if matched_pattern:
+        auto_guards, param_guards = split_standard_filters(matched_pattern)
+        plan["matchedPattern"] = {
+            "id": matched_pattern.get("id", ""),
+            "domain": matched_pattern.get("domain", ""),
+            "titleEn": matched_pattern.get("titleEn", ""),
+            "titleAr": matched_pattern.get("titleAr", ""),
+            "baseTable": matched_pattern.get("baseTable", ""),
+            "tables": list(matched_pattern.get("tables") or []),
+            "keyMetrics": list(matched_pattern.get("keyMetrics") or []),
+            "matchedKeywords": list(matched_pattern.get("matchedKeywords") or []),
+            "suggestedFilters": param_guards,
+        }
+        plan["standardFilters"] = auto_guards
     model_note = ""
     settings = llm_settings or {}
     if settings.get("embed_model"):
@@ -145,10 +164,14 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
         if model_note:
             note += " " + model_note
         return {"base": base, "records": records, "retrieved": retrieved, "plan": plan, "sql_draft": {"sql": "", "tables": [], "aliases": {}, "fields": [], "confidence": note, "joinNotes": [], "findings": []}, "fallback": False, "fallback_config": None, "has_schema": bool(rows or base.get("fields")), "lint_findings": [], "changes": changes, "generation_note": note, "sql_edit_error": sql_edit_error}
-    draft = draft_sql_for_plan(plan, rows, lint, semantic_records=records)
+    draft = draft_sql_for_plan(plan, join_catalog_rows if join_catalog_rows is not None else rows, lint, semantic_records=records)
     plan["sql"] = draft.get("sql", "")
     plan["tables"] = list(draft.get("tables", []))
     plan["joins"] = list(draft.get("joinNotes", []))
+    if matched_pattern and draft.get("appliedGuards"):
+        plan["warnings"].append("Applied standard HMIS filter guard(s): " + "; ".join(draft["appliedGuards"]))
+    if matched_pattern and plan.get("matchedPattern", {}).get("suggestedFilters"):
+        plan["warnings"].append("Recommended parameterized filter(s) from blueprint '%s': %s" % (matched_pattern.get("id", ""), "; ".join(plan["matchedPattern"]["suggestedFilters"])))
     plan["warnings"].extend(x for x in draft.get("joinNotes", []) if x not in plan["warnings"])
     plan["warnings"].extend(x.get("message", "") for x in draft.get("findings", []) if x.get("severity") == "warning")
     if not plan["sql"] or not draft.get("fields"):

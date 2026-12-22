@@ -356,6 +356,17 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
             predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], sql_identifier(col), p1, p2))
         elif item.get("operator") == "=" and p1 != "hscd":
             predicates.append("%s.%s = $P{%s}" % (aliases[table], sql_identifier(col), p1))
+    applied_guards = []
+    if plan.get("standardFilters"):
+        try:
+            from .rag.patterns import rewrite_guard_for_aliases
+            for guard in plan.get("standardFilters") or []:
+                rewritten = rewrite_guard_for_aliases(guard, aliases, columns_by_table)
+                if rewritten and rewritten not in predicates:
+                    predicates.append(rewritten)
+                    applied_guards.append(rewritten)
+        except Exception:
+            pass
     if predicates:
         sql += "\nWHERE " + " AND ".join(predicates)
     if plan.get("groups") and plan.get("measures"):
@@ -388,7 +399,7 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         confidence += " Some requested tables were omitted because no join path was found."
     if any("weak join" in x for x in notes):
         confidence += " A weak tenant-only join may multiply rows."
-    return {"sql": sql, "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": fields, "confidence": confidence, "joinNotes": notes, "findings": findings}
+    return {"sql": sql, "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": fields, "confidence": confidence, "joinNotes": notes, "findings": findings, "appliedGuards": applied_guards}
 
 
 def draft_sql_for_plan(plan, catalog_rows, lint=None, semantic_records=None):

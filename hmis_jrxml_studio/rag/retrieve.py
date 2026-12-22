@@ -28,8 +28,9 @@ def _trigram_similarity_sets(a, b):
     return len(a & b) / float(len(a | b))
 
 
-def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit=24, minimum_score=0.12, memory_boosts=None):
+def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit=24, minimum_score=0.12, memory_boosts=None, pattern_boosts=None):
     """Return ranked records; below-threshold records are suggestions only."""
+    p_table_boosts, p_metrics = pattern_boosts if isinstance(pattern_boosts, tuple) and len(pattern_boosts) == 2 else ({}, set())
     query_tokens = normalize_text(request)
     if not query_tokens or not records:
         return []
@@ -151,12 +152,18 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                     break
         priority = str(record.get("rag_priority", "") or "").strip().lower()
         upper_table = str(table_text or "").upper()
+        upper_col = str(name_text or "").upper()
         if priority == "core" and matched_expanded:
             bm25 += 6.0
             reasons.append("core table priority")
         elif priority == "low" or upper_table.startswith(("TEMP_", "TMP_", "__EF")) or upper_table.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
             bm25 *= 0.45
-        normalized = bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0
+        p_tboost = float(p_table_boosts.get(upper_table, 0.0))
+        if p_tboost > 0 and (matched_expanded or upper_col in p_metrics):
+            normalized = min(1.0, (bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0) + p_tboost + (0.18 if upper_col in p_metrics else 0.0))
+            reasons.append("matched report blueprint")
+        else:
+            normalized = bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0
         if memory_boost > 0:
             normalized = min(1.0, normalized + memory_boost)
             reasons.append("learned request-to-column mapping")
