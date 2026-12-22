@@ -23,20 +23,40 @@ def _contains_any(tokens, words):
     return bool(set(tokens) & set(normalize_text(" ".join(words))))
 
 
-def _best_for_intent(matches, tokens, intent):
+def _best_for_intent(matches, tokens, intent, prefer_arabic=False):
     candidates = []
     terms = set(normalize_text(intent))
     for item in matches:
         col_tokens = set(normalize_text(item.get("column", "")))
-        comment_tokens = set(normalize_text(item.get("column_comment_en", "") + " " + item.get("column_comment_ar", "")))
+        purpose = str(item.get("column_purpose", "") or "")
+        comment_text = " ".join((
+            str(item.get("column_comment_en", "") or ""),
+            str(item.get("column_comment_ar", "") or ""),
+            purpose,
+        ))
+        comment_tokens = set(normalize_text(comment_text))
+        purpose_l = comment_text.lower()
         column = str(item.get("column", "")).upper()
         value = item.get("score", 0.0) + (0.22 if terms & (col_tokens | comment_tokens) else 0)
         role = str(item.get("role", "")).casefold()
         if intent in role or (intent == "doctor" and role.startswith("doctor_")) or (intent == "department" and role.startswith("department_")) or (intent == "patient" and role.startswith("patient_")):
             value += 0.35
         if intent in ("doctor", "department", "patient"):
-            if any(x in col_tokens for x in ("name", "nm", "label")) or column.endswith("_L"):
-                value += 0.3
+            is_ar_name = column.endswith(("NA", "_A", "_AR", "NAME_AR", "NAME_ARABIC", "DESC_AR"))
+            is_en_name = column.endswith(("NL", "_L", "_EN", "NAME_EN", "NAME_LATIN", "DESC_EN"))
+            if "not used" in purpose_l or "function name" in purpose_l or "audit trail" in purpose_l:
+                value -= 0.65
+            if "FLAG" in column or column.endswith(("_URL", "STUS", "STATUS", "IND", "FNNM")):
+                value -= 0.45
+            if any(x in col_tokens for x in ("name", "nm", "label")) or is_en_name or is_ar_name:
+                if "function name" not in purpose_l:
+                    value += 0.3
+            if "name" in purpose_l and "function" not in purpose_l and len(purpose_l) <= 45:
+                value += 0.35
+            if prefer_arabic and is_ar_name:
+                value += 0.25
+            elif not prefer_arabic and is_en_name:
+                value += 0.25
             if re.search(r"(?:CD|CODE|_ID|_NO)$", column):
                 value -= 0.15
         value += 0.05 if column.endswith("_L") else 0
@@ -113,12 +133,23 @@ def build_report_plan(request, matches, glossary_terms=None, all_records=None, s
                     or (_contains_any(tokens, {"by"}) and not explicit_filter))
     filter_scope = normalize_text(request[filter_clause.end():]) if filter_clause else []
     filter_intents = {intent for intent, clues in (("date", {"date", "period", "range", "تاريخ"}), ("department", {"department", "dept", "قسم"}), ("doctor", {"doctor", "physician", "طبيب"}), ("hospital", {"hospital", "مستشفى"}), ("patient", {"patient", "مريض"})) if _contains_any(filter_scope, clues)}
+    prefer_arabic = bool(re.search(r"[\u0600-\u06FF]", request))
+    group_clause = re.search(r"\b(?:by|per|group(?:ed)?\s+by)\b|حسب|لكل", before_filter, re.I)
+    group_scope = normalize_text(before_filter[group_clause.end():]) if group_clause else []
     group_intents = []
     for intent in ("doctor", "department", "patient", "date", "hospital", "visit"):
         label = _INTENT_LABELS[intent]
-        if _contains_any(tokens, {intent, label["en"], label["ar"], "dr" if intent == "doctor" else intent}):
+        intent_clues = {intent, label["en"], label["ar"], "dr" if intent == "doctor" else intent}
+        if _contains_any(tokens, intent_clues):
             implicit_doctor_group = intent == "doctor" and amount_intent and _contains_any(tokens, {"all", "every", "كل", "جميع"})
+            if intent == "patient" and group_clause and not _contains_any(group_scope, intent_clues):
+                continue
             if (group_marker or implicit_doctor_group) and intent not in ("amount",) and intent not in filter_intents:
+                group_intents.append(intent)
+    if not group_intents and group_marker:
+        for intent in ("doctor", "department", "patient", "date", "hospital", "visit"):
+            label = _INTENT_LABELS[intent]
+            if _contains_any(tokens, {intent, label["en"], label["ar"], "dr" if intent == "doctor" else intent}) and intent not in filter_intents:
                 group_intents.append(intent)
     measure = None
     amount_candidates = []
@@ -152,7 +183,7 @@ def build_report_plan(request, matches, glossary_terms=None, all_records=None, s
             plan["warnings"].append("An aggregation was requested, but no relevant non-identifier numeric measure was found.")
     groups = []
     for intent in group_intents:
-        chosen = _best_for_intent(usable, tokens, intent)
+        chosen = _best_for_intent(usable, tokens, intent, prefer_arabic=prefer_arabic)
         if not chosen:
             plan["unresolved_terms"].append(intent)
             continue

@@ -153,8 +153,17 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         priority = str(record.get("rag_priority", "") or "").strip().lower()
         upper_table = str(table_text or "").upper()
         upper_col = str(name_text or "").upper()
+        purpose_l = (str(record.get("column_purpose", "") or "") + " " + str(record.get("column_comment_en", "") or "")).lower()
+        if "not used" in purpose_l or "audit trail" in purpose_l or "workstation" in purpose_l:
+            bm25 *= 0.25
+        elif any(tok in upper_col for tok in ("COSTCNFLAG", "_URL", "BLKBOK", "BLKCLR")):
+            bm25 *= 0.45
+        elif upper_col.endswith(("NL", "NA", "NAME", "NAME_LATIN", "NAME_ARABIC", "DESC_EN", "DESC_AR", "_L", "_A")) and "function" not in purpose_l:
+            if matched_expanded:
+                bm25 += 2.0
+                reasons.append("primary display name column")
         if priority == "core" and matched_expanded:
-            bm25 += 6.0
+            bm25 += 3.5
             reasons.append("core table priority")
         elif priority == "low" or upper_table.startswith(("TEMP_", "TMP_", "__EF")) or upper_table.endswith(("_TMP", "_TEMP", "_BAK", "_OLD", "_LOG")):
             bm25 *= 0.45
@@ -170,8 +179,30 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         if normalized > 0 or not large_catalog:
             ranked.append((normalized, bm25, similarity, record, reasons))
     ranked.sort(key=lambda item: (-item[0], -item[2], item[3].get("table", ""), item[3].get("column", "")))
+    cap = max(1, int(limit))
+    if n > 40:
+        # Keep table diversity so one wide core table does not crowd out lookup/master tables.
+        per_table_max = max(4, cap // 3)
+        selected_ranked = []
+        overflow_ranked = []
+        table_counts = {}
+        for entry in ranked:
+            tname = str(entry[3].get("table", "") or "").upper()
+            cnt = table_counts.get(tname, 0)
+            if cnt < per_table_max and len(selected_ranked) < cap:
+                selected_ranked.append(entry)
+                table_counts[tname] = cnt + 1
+            elif len(overflow_ranked) < cap:
+                overflow_ranked.append(entry)
+            if len(selected_ranked) >= cap:
+                break
+        if len(selected_ranked) < cap:
+            selected_ranked.extend(overflow_ranked[:cap - len(selected_ranked)])
+        top_ranked = selected_ranked
+    else:
+        top_ranked = ranked[:cap]
     matches = []
-    for score, raw_score, similarity, record, reasons in ranked[:max(1, int(limit))]:
+    for score, raw_score, similarity, record, reasons in top_ranked:
         item = dict(record)
         item.update({"name": record.get("column", ""), "class": record.get("java_class") or record.get("type") or "java.lang.String", "score": round(score, 4), "rawScore": round(raw_score, 4), "similarity": round(similarity, 4), "reasons": reasons or ["suggestion based on catalog similarity"], "suggestionOnly": score < minimum_score, "selected": score >= minimum_score})
         matches.append(item)
