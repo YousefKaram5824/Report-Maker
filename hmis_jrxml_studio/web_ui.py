@@ -849,6 +849,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <button type="button" onclick="testOracleConnection()">Test connection</button>
             <button id="browseOracleSchemaBtn" type="button" onclick="browseOracleSchema()">Load full HMIS schema into RAG</button>
             <button type="button" onclick="runOracleSelect()">Run SELECT</button>
+            <button id="previewOracleRowsBtn" type="button" onclick="previewOracleRowsInPdf()" disabled title="Run a SELECT query first">Preview PDF with these rows</button>
             <button type="button" onclick="clearOracleResults()">Clear results</button>
           </div>
           <div class="field"><label for="dbSql">SQL query — only SELECT / WITH SELECT is allowed</label><textarea id="dbSql" rows="7" spellcheck="false" placeholder="Example: SELECT * FROM YOUR_TABLE WHERE ROWNUM &lt;= 50"></textarea></div>
@@ -1460,6 +1461,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       finally { if (button) button.disabled = false; if (progress) progress.hidden = true; }
     }
 
+    let lastOracleRows = [];
+
     async function runOracleSelect() {
       const sql = document.getElementById("dbSql").value.trim();
       const payload = oracleDbPayload({sql});
@@ -1469,8 +1472,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       setOracleDbStatus("Running SELECT…");
       try {
         const result = await postOracleDb("sample-rows", payload);
+        lastOracleRows = Array.isArray(result.rows) ? result.rows : [];
+        const previewBtn = document.getElementById("previewOracleRowsBtn");
+        if (previewBtn) previewBtn.disabled = !lastOracleRows.length;
         renderOracleResults(result, "Query results (limited to the selected maximum)");
-        setOracleDbStatus("SELECT completed. Results remain in this page and are not sent to any model.", "muted");
+        setOracleDbStatus(`SELECT completed (${lastOracleRows.length} row(s)). Click "Preview PDF with these rows" to render the report with real data. Results remain in this page and are never sent to any model.`, "muted");
       } catch (e) { setOracleDbStatus(e.message || "SELECT failed.", "muted"); }
     }
 
@@ -1487,6 +1493,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
 
     function clearOracleResults() {
+      lastOracleRows = [];
+      const previewBtn = document.getElementById("previewOracleRowsBtn");
+      if (previewBtn) previewBtn.disabled = true;
       const result = document.getElementById("dbResult");
       const summary = document.getElementById("dbResultSummary");
       if (result) result.textContent = "";
@@ -1494,24 +1503,43 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       setOracleDbStatus("Results cleared from the page.", "muted");
     }
 
-    async function generatePdfPreview() {
+    async function previewOracleRowsInPdf() {
+      if (!lastOracleRows.length) {
+        setOracleDbStatus("Run a SELECT query that returns rows first.", "muted");
+        return;
+      }
+      if (!latestJrxml) {
+        setOracleDbStatus("Create or generate a JRXML report first, then preview it with these rows.", "muted");
+        showToast("Generate a report first (Create report / Generate & Audit).", "warning");
+        return;
+      }
+      switchUtilityView("pdf");
+      await generatePdfPreview(lastOracleRows);
+    }
+
+    async function generatePdfPreview(overrideRows = null) {
       const requestId = ++pdfPreviewGenerationId;
       const status = document.getElementById("pdfPreviewStatus");
       const warning = document.getElementById("pdfPreviewWarning");
       if (!latestJrxml) { if (status) status.textContent = "Generate the JRXML first."; return; }
-      if (status) status.textContent = "Generating…";
+      const useRealRows = Array.isArray(overrideRows) && overrideRows.length > 0;
+      if (status) status.textContent = useRealRows ? `Rendering PDF with ${overrideRows.length} real Oracle row(s)…` : "Generating…";
       if (warning) warning.textContent = "";
       try {
-        const rows = Number(document.getElementById("pdfPreviewRows").value || 10);
-        const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
-        const sd = await sample.json();
-        if (requestId !== pdfPreviewGenerationId) return;
-        if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
+        let previewRows = overrideRows;
+        if (!useRealRows) {
+          const rows = Number(document.getElementById("pdfPreviewRows").value || 10);
+          const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
+          const sd = await sample.json();
+          if (requestId !== pdfPreviewGenerationId) return;
+          if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
+          previewRows = sd.rows;
+        }
         const previewXml = latestJrxml;
         const pageSize = document.getElementById("pdfPageSize").value;
         const dims = pageSize === "A3" ? (currentConfig.orientation === "Landscape" ? [1191,842] : [842,1191]) : (currentConfig.orientation === "Landscape" ? [842,595] : [595,842]);
         const resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
-        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:resizedXml, sampleData:sd.rows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
+        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:resizedXml, sampleData:previewRows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
         const d = await pr.json();
         if (requestId !== pdfPreviewGenerationId) return;
         if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
@@ -1519,7 +1547,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const arabic = d.outputs && d.outputs.A;
         if (warning) { const messages=(d.warnings||[]).concat(d.targetWarnings||[]).map(x=>typeof x==="string"?x:(x.message||JSON.stringify(x))); if(arabic&&arabic.missingGlyphs===true)messages.push("Arabic preview reports missing glyphs / square characters; verify DejaVu Sans and Identity-H in the runtime."); warning.textContent=[...new Set(messages)].join("\n")||"No preview or target warnings."; }
         else if (warning && arabic && arabic.missingGlyphs === null) warning.textContent = "Arabic glyph status is unknown; inspect extracted text if square characters appear and verify DejaVu Sans / Identity-H.";
-        if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms)`;
+        const sourceLabel = useRealRows ? `${overrideRows.length} real Oracle row(s) — local only` : "synthetic sample data";
+        if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms) · ${sourceLabel}`;
       } catch (e) { if (requestId === pdfPreviewGenerationId && status) status.textContent = e.message || "Preview failed"; }
     }
 

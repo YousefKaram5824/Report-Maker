@@ -8,6 +8,8 @@ studio_data/audit.log*
 studio_data/db_config.local.json
 studio_data/oracle_catalog.csv
 studio_data/oracle_catalog.csv.tmp
+studio_data/oracle_relationships.csv
+studio_data/oracle_relationships.csv.tmp
 studio_data/oracle_catalog.json.gz
 studio_data/oracle_catalog.json.gz.tmp
 studio_data/projects/*.tmp

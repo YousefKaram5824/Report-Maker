@@ -191,6 +191,8 @@ class Phase2PreviewDbTests(unittest.TestCase):
         self.assertIn("maximum 60,000 columns", html)
         self.assertIn("Sample/query rows and credentials are never sent to a model.", html)
         self.assertIn("runOracleSelect()", html)
+        self.assertIn('id="previewOracleRowsBtn"', html)
+        self.assertIn("previewOracleRowsInPdf()", html)
         self.assertIn("SET TRANSACTION READ ONLY", studio.QUERY_HELPER_JAVA)
 
     def test_oracle_metadata_row_shape_is_consumable_by_rag_index(self):

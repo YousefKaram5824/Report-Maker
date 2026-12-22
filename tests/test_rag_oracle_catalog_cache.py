@@ -12,8 +12,10 @@ from hmis_jrxml_studio.rag.catalog_store import (
     catalog_payload_to_rows,
     catalog_status,
     load_oracle_catalog,
+    load_oracle_relationships,
     oracle_data_type_to_java,
     save_oracle_catalog,
+    save_oracle_relationships,
 )
 from hmis_jrxml_studio.rag.identifiers import normalize_catalog_identifier, sql_identifier
 from hmis_jrxml_studio.rag.oracle_catalog import fetch_oracle_catalog
@@ -168,6 +170,31 @@ class OracleCatalogCacheTests(unittest.TestCase):
         unscoped, cols3 = app._scope_schema_rows_to_pins(rows, [], [])
         self.assertEqual(len(unscoped), len(rows))
         self.assertEqual(cols3, [])
+
+    def test_relationships_csv_round_trip_and_key_references_attached(self):
+        with tempfile.TemporaryDirectory() as td:
+            save_oracle_catalog(td, _sample_rows())
+            saved = save_oracle_relationships(td, [{
+                "CONSTRAINT_NAME": "FK_VISITS_DR",
+                "TABLE_NAME": "VISITS",
+                "COLUMN_NAME": "VISIT_DT",
+                "REFERENCED_TABLE": "DOCTORS",
+                "REFERENCED_COLUMN": "DRCD",
+                "POSITION": "1",
+            }])
+            self.assertTrue(saved["cached"])
+            self.assertEqual(saved["relationshipCount"], 1)
+            loaded = load_oracle_relationships(td)
+            self.assertEqual(len(loaded), 1)
+            self.assertEqual(loaded[0]["REFERENCED_TABLE"], "DOCTORS")
+            with patch.object(app, "WORK_DIR_OVERRIDE", td):
+                app.invalidate_builtin_catalog_cache()
+                try:
+                    rows = app.builtin_catalog_rows("", 50)
+                    visit_row = next(r for r in rows if r["TABLE_NAME"] == "VISITS" and r["COLUMN_NAME"] == "VISIT_DT")
+                    self.assertEqual(visit_row["KEY_REFERENCES"], [{"table": "DOCTORS", "column": "DRCD"}])
+                finally:
+                    app.invalidate_builtin_catalog_cache()
 
     def test_load_builtin_catalog_prefers_cached_oracle_catalog(self):
         with tempfile.TemporaryDirectory() as td:

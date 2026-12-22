@@ -197,7 +197,46 @@ public class QueryHelper {
       try (Statement transaction=c.createStatement()) { transaction.execute("SET TRANSACTION READ ONLY"); }
       String sql=query.trim();
       PrintStream utf8Out = new PrintStream(new BufferedOutputStream(System.out, 65536), false, "UTF-8");
-      if (mode.equals("dump-catalog")) {
+      if (mode.equals("dump-relationships")) {
+        int maxRows = Math.max(1, Math.min(limit, 60000));
+        String relSql =
+          "SELECT a.CONSTRAINT_NAME, a.TABLE_NAME, a.COLUMN_NAME, " +
+          "c_pk.TABLE_NAME AS REFERENCED_TABLE, b.COLUMN_NAME AS REFERENCED_COLUMN, " +
+          "a.POSITION " +
+          "FROM USER_CONS_COLUMNS a " +
+          "JOIN USER_CONSTRAINTS c ON a.CONSTRAINT_NAME = c.CONSTRAINT_NAME " +
+          "JOIN USER_CONSTRAINTS c_pk ON c.R_CONSTRAINT_NAME = c_pk.CONSTRAINT_NAME " +
+          "JOIN USER_CONS_COLUMNS b ON b.CONSTRAINT_NAME = c_pk.CONSTRAINT_NAME AND b.POSITION = a.POSITION " +
+          "WHERE c.CONSTRAINT_TYPE = 'R' " +
+          "AND a.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "AND c_pk.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "ORDER BY a.TABLE_NAME, a.CONSTRAINT_NAME, a.POSITION";
+        try (PreparedStatement st=c.prepareStatement(relSql)) {
+          st.setQueryTimeout(120);
+          st.setFetchSize(1000);
+          st.setMaxRows(maxRows);
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            utf8Out.print("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)utf8Out.print(','); utf8Out.print("{\"name\":\""); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\",\"jdbcType\":\""); utf8Out.print(esc(md.getColumnTypeName(i))); utf8Out.print("\",\"javaClass\":\""); utf8Out.print(javaClass(md.getColumnType(i))); utf8Out.print("\"}"); }
+            utf8Out.print("],\"rows\":["); int row=0;
+            while(rs.next() && row<maxRows){
+              if(row>0)utf8Out.print(',');
+              utf8Out.print('{');
+              for(int i=1;i<=n;i++){
+                if(i>1)utf8Out.print(',');
+                Object v=rs.getObject(i);
+                utf8Out.print('"'); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\":");
+                if(v==null)utf8Out.print("null");
+                else { utf8Out.print('"'); utf8Out.print(esc(String.valueOf(v))); utf8Out.print('"'); }
+              }
+              utf8Out.print('}');
+              row++;
+            }
+            utf8Out.print("]}"); utf8Out.flush();
+          }
+        }
+      } else if (mode.equals("dump-catalog")) {
         int maxRows = Math.max(1, Math.min(limit, 60000));
         String catalogSql =
           "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_ID, c.NULLABLE, " +

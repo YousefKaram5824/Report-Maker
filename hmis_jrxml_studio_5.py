@@ -140,7 +140,10 @@ from hmis_jrxml_studio.rag.catalog_store import (
     catalog_payload_to_rows,
     catalog_status,
     load_oracle_catalog,
+    load_oracle_relationships,
+    relationships_cache_path,
     save_oracle_catalog,
+    save_oracle_relationships,
 )
 from hmis_jrxml_studio.rag.engine import prepare_rag_state
 from hmis_jrxml_studio.rag.eval import evaluate_cases, load_cases
@@ -416,16 +419,33 @@ def catalog_table_columns(table_name: str) -> dict:
     }
 
 
+def _relationships_by_column(work_dir=None) -> dict:
+    """Index cached FK rows by (TABLE_NAME, COLUMN_NAME)."""
+    target = work_dir or WORK_DIR_OVERRIDE
+    rel_map = {}
+    for rel in load_oracle_relationships(target):
+        t = str(rel.get("TABLE_NAME") or "").strip().upper()
+        c = str(rel.get("COLUMN_NAME") or "").strip().upper()
+        rt = str(rel.get("REFERENCED_TABLE") or "").strip().upper()
+        rc = str(rel.get("REFERENCED_COLUMN") or "").strip().upper()
+        if t and c and rt and rc:
+            rel_map.setdefault((t, c), []).append({"table": rt, "column": rc})
+    return rel_map
+
+
 def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
     catalog = load_builtin_catalog()
+    rel_map = _relationships_by_column()
     q = (query or "").strip().lower()
     rows = []
     for table_name, table in catalog.get("tables", {}).items():
+        t_upper = str(table_name).upper()
         for col in table.get("columns", []):
+            col_name = col.get("name", "")
             row = {
                 "OWNER": table.get("owner", ""), "OBJECT_TYPE": table.get("objectType", "TABLE"),
                 "TABLE_NAME": table_name, "TABLE_COMMENTS": table.get("comment", ""),
-                "COLUMN_NAME": col.get("name", ""), "COLUMN_COMMENTS": col.get("comment", ""),
+                "COLUMN_NAME": col_name, "COLUMN_COMMENTS": col.get("comment", ""),
                 "DATA_TYPE": col.get("dataType", ""), "JAVA_CLASS": col.get("javaClass", ""),
                 "DATA_LENGTH": col.get("length", ""), "DATA_PRECISION": col.get("precision", ""),
                 "DATA_SCALE": col.get("scale", ""), "NULLABLE": col.get("nullable", ""),
@@ -434,6 +454,9 @@ def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
                 "RAG_PRIORITY": col.get("priority", table.get("priority", "normal")),
                 "RAG_ENABLED": col.get("enabled", table.get("enabled", "Y")),
             }
+            refs = rel_map.get((t_upper, str(col_name).upper()))
+            if refs:
+                row["KEY_REFERENCES"] = refs
             if not q or q in json.dumps(row, ensure_ascii=False).lower(): rows.append(row)
             if len(rows) >= max(1, min(int(limit or 300), 60000)): return rows
     return rows
@@ -1558,7 +1581,64 @@ def _public_db_status(server) -> dict:
     state["driverClass"] = str(cfg.get("driverClass") or "")
     state["hasSessionPassword"] = bool(cfg.get("password"))
     state["catalog"] = catalog_status(work_dir)
+    rel_path = relationships_cache_path(work_dir)
+    state["relationships"] = {
+        "cached": rel_path.is_file(),
+        "path": str(rel_path),
+        "relationshipCount": len(load_oracle_relationships(work_dir)) if rel_path.is_file() else 0,
+    }
     return state
+
+
+def _fetch_oracle_relationships_single_session(jdbc_url: str, user: str, password: str, driver_jar="", driver_class="", jasper_home="", allow_external_driver_jar=True, max_rows=60000) -> dict:
+    """Fetch all USER_CONSTRAINTS foreign-key relationships over one read-only JDBC session."""
+    if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
+        return {"ok": False, "status": 400, "error": "JDBC URL is not allowed."}
+    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
+    if not runtime.get("available"):
+        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
+    jars = _allowed_jdbc_jars(jasper_home)
+    if driver_jar:
+        requested = Path(driver_jar).expanduser()
+        if requested.is_absolute() and allow_external_driver_jar and requested.suffix.lower() == ".jar" and requested.is_file():
+            jars = [str(requested.resolve())]
+        else:
+            exact = [x for x in jars if Path(x).resolve() == requested.resolve()]
+            jars = exact or [x for x in jars if Path(x).name == requested.name]
+    if not jars:
+        return {"ok": False, "error": "runtime unavailable: allowlisted JDBC driver JAR not found.", "runtime": runtime}
+    limit = max(1, min(int(max_rows or 60000), 60000))
+    with tempfile.TemporaryDirectory() as td:
+        compiled = _compile_java_helper(QUERY_HELPER_JAVA, "QueryHelper", runtime, td)
+        if not compiled.get("ok"):
+            return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime}
+        helper_classpath = compiled.get("classpath") or os.pathsep.join(
+            [td, runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))]
+        )
+        cp = os.pathsep.join([helper_classpath] + jars)
+        query_b64 = base64.b64encode(b"SELECT 1 FROM DUAL").decode("ascii")
+        stdin = "\n".join(["dump-relationships", str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), ""]) + "\n"
+        try:
+            run = subprocess.run([runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "Oracle relationships fetch timed out", "runtime": runtime}
+        except OSError as exc:
+            return {"ok": False, "error": "database runtime could not start: %s" % exc, "runtime": runtime}
+        if run.returncode != 0:
+            info = classify_helper_error(run.stderr, password)
+            failure = {"ok": False, "error": "database operation failed" + (": " + info["detail"] if info.get("detail") else ""), "runtime": runtime}
+            for key in ("oraCode", "meaning", "hint"):
+                if info.get(key) is not None:
+                    failure[key] = info[key]
+            return failure
+        try:
+            payload = json.loads(run.stdout or "{}")
+        except json.JSONDecodeError as exc:
+            return {"ok": False, "error": "database helper returned invalid relationship metadata (%s at pos %d)" % (exc.msg, exc.pos), "runtime": runtime}
+    raw_rows = payload.get("rows")
+    if not isinstance(raw_rows, list):
+        return {"ok": False, "status": 502, "error": "Oracle relationships helper returned an invalid row list."}
+    return {"ok": True, "rows": raw_rows, "relationshipCount": len(raw_rows)}
 
 
 def _fetch_oracle_catalog_single_session(jdbc_url: str, user: str, password: str, driver_jar="", driver_class="", jasper_home="", allow_external_driver_jar=True, max_rows=60000) -> dict:
@@ -1759,6 +1839,31 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
         else:
             status["lastError"] = str(fetched.get("error") or "Oracle catalog fetch failed.")
             print("[WARN] Could not cache Oracle catalog: %s" % status["lastError"])
+
+    rel_path = relationships_cache_path(work_dir)
+    if not rel_path.is_file() or refresh:
+        print("[INFO] %s not found (or refresh requested); fetching Oracle foreign-key relationships once..." % rel_path.name)
+        rel_fetched = _fetch_oracle_relationships_single_session(
+            db_config["jdbcUrl"],
+            db_config["username"],
+            db_config["password"],
+            driver_jar,
+            db_config["driverClass"],
+            getattr(server, "jasper_home_override", ""),
+            allow_external_driver_jar=True,
+        )
+        if rel_fetched.get("ok"):
+            rel_saved = save_oracle_relationships(work_dir, rel_fetched["rows"])
+            invalidate_builtin_catalog_cache()
+            print(
+                "[OK] Saved Oracle relationships: %d foreign keys -> %s"
+                % (rel_saved["relationshipCount"], rel_saved["path"])
+            )
+        else:
+            print("[WARN] Could not cache Oracle relationships: %s" % rel_fetched.get("error"))
+    else:
+        rel_count = len(load_oracle_relationships(work_dir))
+        print("[OK] Loaded cached Oracle relationships: %d foreign keys (%s)." % (rel_count, rel_path.name))
     return _public_db_status(server)
 
 
