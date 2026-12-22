@@ -99,7 +99,23 @@ import java.util.*;
 public class QueryHelper {
   private static String esc(String s) {
     if (s == null) return "";
-    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    StringBuilder out = new StringBuilder(s.length() + 8);
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      switch (ch) {
+        case '\\': out.append("\\\\"); break;
+        case '"':  out.append("\\\""); break;
+        case '\b': out.append("\\b"); break;
+        case '\f': out.append("\\f"); break;
+        case '\n': out.append("\\n"); break;
+        case '\r': out.append("\\r"); break;
+        case '\t': out.append("\\t"); break;
+        default:
+          if (ch < 0x20) out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+          else out.append(ch);
+      }
+    }
+    return out.toString();
   }
   private static byte[] decode64(String value) throws IOException {
     final String alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -180,7 +196,44 @@ public class QueryHelper {
       c.setAutoCommit(false);
       try (Statement transaction=c.createStatement()) { transaction.execute("SET TRANSACTION READ ONLY"); }
       String sql=query.trim();
-      if (mode.equals("introspect")) {
+      PrintStream utf8Out = new PrintStream(new BufferedOutputStream(System.out, 65536), false, "UTF-8");
+      if (mode.equals("dump-catalog")) {
+        int maxRows = Math.max(1, Math.min(limit, 60000));
+        String catalogSql =
+          "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_ID, c.NULLABLE, " +
+          "c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, tc.COMMENTS AS TABLE_COMMENTS, " +
+          "cc.COMMENTS AS COLUMN_COMMENTS " +
+          "FROM USER_TAB_COLUMNS c " +
+          "LEFT JOIN USER_TAB_COMMENTS tc ON tc.TABLE_NAME = c.TABLE_NAME " +
+          "LEFT JOIN USER_COL_COMMENTS cc ON cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME " +
+          "WHERE c.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "ORDER BY c.TABLE_NAME, c.COLUMN_ID";
+        try (PreparedStatement st=c.prepareStatement(catalogSql)) {
+          st.setQueryTimeout(120);
+          st.setFetchSize(1000);
+          st.setMaxRows(maxRows + 1);
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            utf8Out.print("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)utf8Out.print(','); utf8Out.print("{\"name\":\""); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\",\"jdbcType\":\""); utf8Out.print(esc(md.getColumnTypeName(i))); utf8Out.print("\",\"javaClass\":\""); utf8Out.print(javaClass(md.getColumnType(i))); utf8Out.print("\"}"); }
+            utf8Out.print("],\"rows\":["); int row=0;
+            while(rs.next() && row<maxRows+1){
+              if(row>0)utf8Out.print(',');
+              utf8Out.print('{');
+              for(int i=1;i<=n;i++){
+                if(i>1)utf8Out.print(',');
+                Object v=rs.getObject(i);
+                utf8Out.print('"'); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\":");
+                if(v==null)utf8Out.print("null");
+                else { utf8Out.print('"'); utf8Out.print(esc(String.valueOf(v))); utf8Out.print('"'); }
+              }
+              utf8Out.print('}');
+              row++;
+            }
+            utf8Out.print("]}"); utf8Out.flush();
+          }
+        }
+      } else if (mode.equals("introspect")) {
         try (PreparedStatement st=c.prepareStatement(sql)) {
           st.setQueryTimeout(30); bind(st, binds);
           st.setMaxRows(Math.max(1, Math.min(limit, 200)));
@@ -188,7 +241,7 @@ public class QueryHelper {
             ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
             StringBuilder out=new StringBuilder("{\"columns\":[");
             for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
-            out.append("]}"); System.out.print(out.toString());
+            out.append("]}"); utf8Out.print(out.toString()); utf8Out.flush();
           }
         }
       } else {
@@ -201,7 +254,7 @@ public class QueryHelper {
             for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
             out.append("],\"rows\":["); int row=0;
             while(rs.next() && row++<limit){ if(row>1)out.append(','); out.append('{'); for(int i=1;i<=n;i++){if(i>1)out.append(','); Object v=rs.getObject(i); out.append("\"").append(esc(md.getColumnLabel(i))).append("\":"); if(v==null)out.append("null"); else out.append("\"").append(esc(String.valueOf(v))).append("\"");} out.append('}'); }
-            out.append("]}"); System.out.print(out.toString());
+            out.append("]}"); utf8Out.print(out.toString()); utf8Out.flush();
           }
         }
       }

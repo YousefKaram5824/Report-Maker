@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import threading
 
+from .identifiers import normalize_catalog_identifier
+
 CATALOG_CACHE_FILENAME = "oracle_catalog.json.gz"
 SCHEMA_VERSION = 1
 MAX_CACHE_BYTES = 32 * 1024 * 1024
@@ -62,8 +64,8 @@ def rows_to_catalog_payload(rows, jdbc_url: str = "", source: str = "oracle-user
     for row in rows or []:
         if not isinstance(row, dict):
             continue
-        table_name = str(row.get("TABLE_NAME") or "").strip().upper()
-        column_name = str(row.get("COLUMN_NAME") or "").strip().upper()
+        table_name = normalize_catalog_identifier(row.get("TABLE_NAME"))
+        column_name = normalize_catalog_identifier(row.get("COLUMN_NAME"))
         if not table_name or not column_name:
             continue
         entry = tables.get(table_name)

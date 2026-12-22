@@ -110,15 +110,35 @@ def _tokens(*values: object) -> set[str]:
     return set(normalize_text(" ".join(str(x or "") for x in values)))
 
 
+def _compile_hints(hints: tuple[str, ...]):
+    compiled = []
+    for hint in hints:
+        is_suffix = hint.startswith("_")
+        suffix = hint[1:] if is_suffix else ""
+        compact = _compact(hint)
+        toks = frozenset(normalize_text(hint))
+        compiled.append((is_suffix, suffix, compact, toks))
+    return tuple(compiled)
+
+
+_COMPILED_ROLE_RULES = tuple((role, _compile_hints(hints)) for role, hints in _ROLE_RULES)
+_COMPILED_MODULE_VOCAB = tuple((module, _compile_hints(hints)) for module, hints in _MODULE_VOCABULARY.items())
+_COMPILED_ENTITY_VOCAB = tuple((entity, _compile_hints(hints)) for entity, hints in _ENTITY_VOCABULARY.items())
+_ROLE_ALIAS_TOKENS = {role: tuple(aliases) for role, aliases in _ROLE_ALIASES.items()}
+_NUMERIC_TYPES = ("number", "numeric", "decimal", "integer", "long", "double", "float", "bigdecimal")
+_DATE_HINTS = ("date", "time", "dt", "timestamp")
+_CODE_SUFFIXES = ("cd", "id", "no", "code")
+_HAS_ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+
+
 def _detect_module(table: str, comments: str) -> str:
     tokens = _tokens(table, comments)
     compact = _compact(table)
-    for module, hints in _MODULE_VOCABULARY.items():
-        for hint in hints:
-            hint_tokens = set(normalize_text(hint))
+    for module, compiled in _COMPILED_MODULE_VOCAB:
+        for _is_suffix, _suffix, hint_compact, hint_tokens in compiled:
             if hint_tokens and hint_tokens <= tokens:
                 return module
-            if _compact(hint) and _compact(hint) in compact:
+            if hint_compact and hint_compact in compact:
                 return module
     return ""
 
@@ -130,9 +150,10 @@ def _detect_entity(role: str, column: str, comments: str) -> str:
             return prefix
     tokens = _tokens(column, comments)
     compact = _compact(column)
-    for entity, hints in _ENTITY_VOCABULARY.items():
-        if any(set(normalize_text(hint)) <= tokens or (_compact(hint) and _compact(hint) in compact) for hint in hints):
-            return entity
+    for entity, compiled in _COMPILED_ENTITY_VOCAB:
+        for _is_suffix, _suffix, hint_compact, hint_tokens in compiled:
+            if (hint_tokens and hint_tokens <= tokens) or (hint_compact and hint_compact in compact):
+                return entity
     return ""
 
 
@@ -170,22 +191,23 @@ def _label_ar(comment: str, role: str) -> str:
     return ""
 
 
-def _detect_role(column: str, table: str, comments: str, java_type: str) -> str:
-    compact = _compact(column)
-    tokens = _tokens(column, comments)
-    for role, hints in _ROLE_RULES:
-        if any(hint.startswith("_") and compact.endswith(hint[1:]) for hint in hints):
-            return role
-        if any(_compact(hint) and (_compact(hint) == compact or _compact(hint) in compact) for hint in hints):
-            return role
-        if any(set(normalize_text(hint)) <= tokens for hint in hints if normalize_text(hint)):
-            return role
+def _detect_role(column: str, table: str, comments: str, java_type: str, col_compact=None, col_tokens=None) -> str:
+    compact = col_compact if col_compact is not None else _compact(column)
+    tokens = col_tokens if col_tokens is not None else _tokens(column, comments)
+    for role, compiled in _COMPILED_ROLE_RULES:
+        for is_suffix, suffix, hint_compact, hint_tokens in compiled:
+            if is_suffix and compact.endswith(suffix):
+                return role
+            if hint_compact and hint_compact in compact:
+                return role
+            if hint_tokens and hint_tokens <= tokens:
+                return role
     numeric = str(java_type).casefold()
-    if any(x in numeric for x in ("number", "numeric", "decimal", "integer", "long", "double", "float", "bigdecimal")):
+    if any(x in numeric for x in _NUMERIC_TYPES):
         return "measure"
-    if any(x in compact for x in ("date", "time", "dt", "timestamp")):
+    if any(x in compact for x in _DATE_HINTS):
         return "date"
-    if compact.endswith(("cd", "id", "no", "code")):
+    if compact.endswith(_CODE_SUFFIXES):
         return "code"
     return ""
 
@@ -193,17 +215,48 @@ def _detect_role(column: str, table: str, comments: str, java_type: str) -> str:
 def enrich_catalog_records(records: Iterable[dict]) -> list[dict]:
     """Return records with deterministic additive semantic metadata."""
     items = [dict(record) for record in records]
+    table_meta_cache = {}
     for item in items:
         raw = item.get("raw") if isinstance(item.get("raw"), dict) else {}
         table = str(item.get("table", "")).upper()
         column = str(item.get("column", "")).upper()
-        comments = " ".join(str(item.get(key, "")) for key in ("table_comment_en", "column_comment_en", "table_comment_ar", "column_comment_ar"))
-        role = _detect_role(column, table, comments, item.get("java_class") or item.get("type"))
+        table_comment = " ".join(x for x in (str(item.get("table_comment_en", "")), str(item.get("table_comment_ar", ""))) if x)
+        col_comment = " ".join(x for x in (str(item.get("column_comment_en", "")), str(item.get("column_comment_ar", ""))) if x)
+        comments = (table_comment + " " + col_comment).strip()
+        col_compact = _compact(column)
+        col_comment_tokens = _tokens(column, col_comment)
+        if not table_comment:
+            cached_t = table_meta_cache.get(table)
+            if cached_t is None:
+                t_tokens = frozenset(_tokens(table))
+                t_compact = _compact(table)
+                t_mod = ""
+                for mod, compiled in _COMPILED_MODULE_VOCAB:
+                    if any((ht and ht <= t_tokens) or (hc and hc in t_compact) for _s, _sf, hc, ht in compiled):
+                        t_mod = mod
+                        break
+                cached_t = (t_tokens, t_mod)
+                table_meta_cache[table] = cached_t
+            t_tokens, t_mod = cached_t
+            all_tokens = col_comment_tokens | t_tokens if t_tokens else col_comment_tokens
+            module = t_mod if not col_comment else _detect_module(table, comments)
+        else:
+            all_tokens = _tokens(table, comments)
+            module = _detect_module(table, comments)
+        role = _detect_role(column, table, comments, item.get("java_class") or item.get("type"), col_compact=col_compact, col_tokens=all_tokens)
         pair = _pair_column(column, raw)
         language = "ar" if column.endswith(("_A", "NA")) else ("en" if column.endswith(("_L", "NL")) else "")
-        module = _detect_module(table, comments)
-        entity = _detect_entity(role, column, comments)
-        aliases = list(dict.fromkeys(_ROLE_ALIASES.get(role, []) + [x for x in (item.get("column_comment_en"), item.get("column_comment_ar")) if x]))
+        entity = ""
+        if role:
+            prefix = role.rsplit("_", 1)[0] if "_" in role else role
+            if prefix in _ENTITY_VOCABULARY:
+                entity = prefix
+        if not entity:
+            for ent, compiled in _COMPILED_ENTITY_VOCAB:
+                if any((ht and ht <= col_comment_tokens) or (hc and hc in col_compact) for _s, _sf, hc, ht in compiled):
+                    entity = ent
+                    break
+        aliases = list(dict.fromkeys(_ROLE_ALIAS_TOKENS.get(role, ()) + tuple(x for x in (item.get("column_comment_en"), item.get("column_comment_ar")) if x)))
         item.update({
             "module": module,
             "entity": entity,

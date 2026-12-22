@@ -175,13 +175,6 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
                     target_column = _safe_ident(ref.get("column") or ref.get("COLUMN_NAME") or ref.get("referenced_column"))
                     if target_table and target_column:
                         hints.append((table, column, target_table, target_column))
-    semantic_hints = []
-    if semantic_records:
-        try:
-            from .rag.profile import semantic_join_hints
-            semantic_hints = semantic_join_hints(semantic_records)
-        except Exception:
-            semantic_hints = []
     wanted = []
     for item in list(plan.get("columns", [])) + list(plan.get("groups", [])) + list(plan.get("measures", [])) + list(plan.get("filters", [])):
         table = _safe_ident(item.get("table"))
@@ -189,6 +182,13 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
         col = "*" if raw_col == "*" else _safe_ident(raw_col)
         if table and (col == "*" or col and (table not in columns_by_table or col in columns_by_table[table])) and table not in wanted:
             wanted.append(table)
+    semantic_hints = []
+    if semantic_records and len(wanted) >= 2:
+        try:
+            from .rag.profile import semantic_join_hints
+            semantic_hints = semantic_join_hints(semantic_records, target_tables=wanted)
+        except Exception:
+            semantic_hints = []
     measure_tables = [_safe_ident(x.get("table")) for x in plan.get("measures", []) if _safe_ident(x.get("table"))]
     root = next((x for x in measure_tables if x in wanted), wanted[0] if wanted else "")
     if not root or root not in columns_by_table:

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 APP_PATH = Path(__file__).resolve().parents[1] / "hmis_jrxml_studio_5.py"
 spec = importlib.util.spec_from_file_location("hmis_jrxml_studio_5", APP_PATH)
@@ -96,11 +97,12 @@ class StudioV5Phase1Tests(unittest.TestCase):
         self.assertIn("ORDER BY a, b, C -- note", updated)
 
     def test_section2_positional_order_by_and_parameter_tokens(self):
-        parsed = APP.parse_oracle_sql("SELECT first_name, amount FROM t ORDER BY 1, 2")
-        self.assertEqual(parsed["orderBy"], ["first_name", "amount"])
-        self.assertEqual(APP.guess_parameter_java_type("candidate_id"), "java.lang.String")
-        self.assertEqual(APP.guess_java_type("from_date"), "java.sql.Timestamp")
-        self.assertEqual(APP.parse_oracle_sql("SELECT a FROM t WHERE x=$P{candidate_id}")["parameters"][-1]["class"], "java.lang.String")
+        with mock.patch.object(APP, "load_builtin_catalog", return_value={"tables": {}}):
+            parsed = APP.parse_oracle_sql("SELECT first_name, amount FROM t ORDER BY 1, 2")
+            self.assertEqual(parsed["orderBy"], ["first_name", "amount"])
+            self.assertEqual(APP.guess_parameter_java_type("candidate_id"), "java.lang.String")
+            self.assertEqual(APP.guess_java_type("from_date"), "java.sql.Timestamp")
+            self.assertEqual(APP.parse_oracle_sql("SELECT a FROM t WHERE x=$P{candidate_id}")["parameters"][-1]["class"], "java.lang.String")
 
     def test_section3_generic_rules_and_severity_policy(self):
         xml = APP.build_jrxml(APP.DEFAULT_CONFIG)

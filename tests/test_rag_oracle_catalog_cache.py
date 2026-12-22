@@ -15,6 +15,8 @@ from hmis_jrxml_studio.rag.catalog_store import (
     oracle_data_type_to_java,
     save_oracle_catalog,
 )
+from hmis_jrxml_studio.rag.identifiers import normalize_catalog_identifier, sql_identifier
+from hmis_jrxml_studio.rag.oracle_catalog import fetch_oracle_catalog
 
 
 def _sample_rows():
@@ -137,30 +139,49 @@ class OracleCatalogCacheTests(unittest.TestCase):
                 read_only=False,
                 jasper_home_override="",
             )
-            calls = []
+            fetch_calls = []
 
-            def fake_query(mode, jdbc_url, user, password, sql, limit, *args, **kwargs):
-                calls.append((mode, sql))
-                if "CONNECTION_TEST" in sql:
-                    return {"ok": True, "columns": ["CONNECTION_TEST"], "rows": [{"CONNECTION_TEST": "1"}]}
-                return {"ok": True, "rows": _sample_rows() if int(kwargs.get("test_bind", {}).get("catalog_start", {}).get("value", 0)) == 0 else []}
+            def fake_fast_fetch(*args, **kwargs):
+                fetch_calls.append(args)
+                return {"ok": True, "rows": _sample_rows(), "rowCount": 3, "pageCount": 1, "complete": True}
 
-            with patch.object(app, "WORK_DIR_OVERRIDE", td), patch.object(app, "query_database", side_effect=fake_query):
+            with patch.object(app, "WORK_DIR_OVERRIDE", td), \
+                 patch.object(app, "query_database", return_value={"ok": True, "columns": ["CONNECTION_TEST"], "rows": [{"CONNECTION_TEST": "1"}]}) as query_mock, \
+                 patch.object(app, "_fetch_oracle_catalog_single_session", side_effect=fake_fast_fetch):
                 status1 = app._startup_db_connect_and_cache_catalog(server)
                 self.assertTrue(status1["connected"])
                 self.assertTrue(status1["catalog"]["cached"])
                 self.assertEqual(status1["catalog"]["tableCount"], 2)
                 self.assertNotIn("secret-value", json.dumps(status1))
-                self.assertTrue(any("USER_TAB_COLUMNS" in sql for _, sql in calls))
+                self.assertEqual(len(fetch_calls), 1)
 
-                calls.clear()
+                fetch_calls.clear()
+                query_mock.reset_mock()
                 status2 = app._startup_db_connect_and_cache_catalog(server)
                 self.assertTrue(status2["connected"])
                 self.assertTrue(status2["catalog"]["cached"])
-                self.assertEqual(len(calls), 1)
-                self.assertIn("CONNECTION_TEST", calls[0][1])
-                self.assertFalse(any("USER_TAB_COLUMNS" in sql for _, sql in calls))
+                self.assertEqual(len(fetch_calls), 0)
+                self.assertEqual(query_mock.call_count, 1)
             app.invalidate_builtin_catalog_cache()
+
+    def test_quoted_mixed_case_and_underscore_identifiers_and_recycle_bin_skip(self):
+        self.assertEqual(normalize_catalog_identifier("__EFMigrationsHistory"), "__EFMigrationsHistory")
+        self.assertEqual(sql_identifier("__EFMigrationsHistory"), '"__EFMigrationsHistory"')
+        self.assertEqual(normalize_catalog_identifier("MigrationId"), "MigrationId")
+        self.assertEqual(sql_identifier("MigrationId"), '"MigrationId"')
+        self.assertEqual(normalize_catalog_identifier("net_amt"), "NET_AMT")
+        self.assertEqual(sql_identifier("net_amt"), "NET_AMT")
+        self.assertEqual(normalize_catalog_identifier("BAD; NAME"), "")
+
+        rows = [
+            {"TABLE_NAME": "BIN$abc123==$0", "COLUMN_NAME": "ID", "DATA_TYPE": "NUMBER"},
+            {"TABLE_NAME": "__EFMigrationsHistory", "COLUMN_NAME": "MigrationId", "DATA_TYPE": "NVARCHAR2"},
+            {"TABLE_NAME": "__EFMigrationsHistory", "COLUMN_NAME": "ProductVersion", "DATA_TYPE": "NVARCHAR2"},
+        ]
+        result = fetch_oracle_catalog(lambda *_: {"ok": True, "rows": rows})
+        self.assertTrue(result["ok"], result.get("error"))
+        self.assertEqual(result["rowCount"], 2)
+        self.assertEqual({r["TABLE_NAME"] for r in result["rows"]}, {"__EFMigrationsHistory"})
 
     def test_startup_handles_unreachable_db_gracefully(self):
         with tempfile.TemporaryDirectory() as td:

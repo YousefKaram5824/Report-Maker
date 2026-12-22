@@ -1,17 +1,28 @@
 """Offline BM25 and character-trigram ranking over catalog records."""
+from collections import Counter
 import math
 import re
 
 from .text import expand_tokens, normalize_text
 
 
+def _trigrams_from_tokens(tokens):
+    text = " " + " ".join(tokens) + " "
+    return {text[i:i + 3] for i in range(max(0, len(text) - 2))}
+
+
 def _trigrams(value):
-    text = " " + " ".join(normalize_text(value)) + " "
-    return set(text[i:i + 3] for i in range(max(0, len(text) - 2)))
+    return _trigrams_from_tokens(normalize_text(value))
 
 
 def _trigram_similarity(left, right):
     a, b = _trigrams(left), _trigrams(right)
+    if not a or not b:
+        return 0.0
+    return len(a & b) / float(len(a | b))
+
+
+def _trigram_similarity_sets(a, b):
     if not a or not b:
         return 0.0
     return len(a & b) / float(len(a | b))
@@ -24,84 +35,116 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         return []
     synonyms = synonyms or {"token_to_canonical": {}, "canonical_to_tokens": {}}
     expanded = expand_tokens(query_tokens, synonyms)
-    docs = []
-    for record in records:
-        semantic_text = " ".join([
-            str(record.get("module", "")), str(record.get("entity", "")),
-            str(record.get("role", "")), str(record.get("language", "")),
-            str(record.get("labelEn", "")), str(record.get("labelAr", "")),
-            " ".join(str(x) for x in record.get("aliases", []) if x),
-        ])
-        text = " ".join((record.get("table", ""), record.get("column", ""), record.get("table_comment_en", ""), record.get("column_comment_en", ""), record.get("table_comment_ar", ""), record.get("column_comment_ar", ""), semantic_text))
-        tokens = normalize_text(text)
-        docs.append((text, tokens, {x: tokens.count(x) for x in set(tokens)}))
-    n = len(docs)
-    avgdl = sum(len(x[1]) for x in docs) / float(max(1, n))
-    df = {}
-    for _text, tokens, _tf in docs:
-        for token in set(tokens):
-            df[token] = df.get(token, 0) + 1
+    expanded_set = set(expanded)
     query_phrase = " ".join(query_tokens)
+    query_trigrams = _trigrams_from_tokens(query_tokens)
+    measure_intent = bool(expanded_set & {"amount", "total", "sum", "revenue", "income", "measure", "quantity", "count"})
+    date_intent = bool(expanded_set & {"date", "period", "range", "visit", "appointment", "admission", "discharge", "تاريخ"})
+    active_glossary = []
+    for term in glossary_terms or []:
+        if not isinstance(term, dict):
+            continue
+        en, ar = str(term.get("en", "")).strip(), str(term.get("ar", "")).strip()
+        if en and ar:
+            en_toks = normalize_text(en)
+            ar_toks = normalize_text(ar)
+            if (en_toks and " ".join(en_toks) in query_phrase) or (ar_toks and " ".join(ar_toks) in query_phrase):
+                active_glossary.append(frozenset(en_toks))
+
+    docs = []
+    df = {}
+    total_len = 0
+    for record in records:
+        role_s = str(record.get("role", ""))
+        entity_s = str(record.get("entity", ""))
+        label_en_s = str(record.get("labelEn", ""))
+        label_ar_s = str(record.get("labelAr", ""))
+        aliases_s = " ".join(str(x) for x in record.get("aliases", []) if x)
+        table_s = record.get("table", "")
+        col_s = record.get("column", "")
+        text = " ".join((
+            table_s, col_s,
+            record.get("table_comment_en", ""), record.get("column_comment_en", ""),
+            record.get("table_comment_ar", ""), record.get("column_comment_ar", ""),
+            str(record.get("module", "")), entity_s, role_s,
+            str(record.get("language", "")), label_en_s, label_ar_s, aliases_s,
+        ))
+        tokens = normalize_text(text)
+        tf = Counter(tokens)
+        total_len += len(tokens)
+        for token in tf:
+            df[token] = df.get(token, 0) + 1
+        sem_text = " ".join((role_s, entity_s, label_en_s, label_ar_s, aliases_s))
+        docs.append((tokens, tf, sem_text, table_s, col_s))
+
+    n = len(docs)
+    avgdl = total_len / float(max(1, n))
+    idf_cache = {tok: math.log(1.0 + (n - df.get(tok, 0) + 0.5) / (df.get(tok, 0) + 0.5)) for tok in expanded_set}
+    large_catalog = n > 2000
     ranked = []
-    for record, (doc_text, tokens, tf) in zip(records, docs):
+    for record, (tokens, tf, sem_text, table_text, name_text) in zip(records, docs):
         length = len(tokens)
+        matched_expanded = [token for token in expanded if token in tf]
         bm25 = 0.0
         reasons = []
-        for token in expanded:
-            freq = tf.get(token, 0)
-            if not freq:
+        if matched_expanded:
+            denom_base = 1.2 * (0.25 + 0.75 * length / max(avgdl, 1.0))
+            for token in matched_expanded:
+                freq = tf[token]
+                bm25 += idf_cache[token] * (freq * 2.2) / (freq + denom_base)
+                reasons.append("matched %s" % token)
+        # Skip expensive secondary scoring when a huge catalog row shares zero tokens and no memory boost.
+        memory_boost = float((memory_boosts or {}).get((table_text, name_text), 0.0))
+        if large_catalog and not matched_expanded and memory_boost <= 0:
+            if not any(ch in query_phrase for ch in name_text.lower()[:3] if len(name_text) >= 3):
                 continue
-            idf = math.log(1.0 + (n - df.get(token, 0) + 0.5) / (df.get(token, 0) + 0.5))
-            bm25 += idf * (freq * 2.2) / (freq + 1.2 * (0.25 + 0.75 * length / max(avgdl, 1.0)))
-            reasons.append("matched %s" % token)
-        semantic_tokens = set(normalize_text(" ".join([
-            str(record.get("role", "")), str(record.get("entity", "")),
-            str(record.get("labelEn", "")), str(record.get("labelAr", "")),
-            " ".join(str(x) for x in record.get("aliases", []) if x),
-        ])))
-        semantic_matches = semantic_tokens & set(expanded)
-        if semantic_matches:
-            bm25 += min(1.4, 0.45 * len(semantic_matches))
-            reasons.append("semantic role match: %s" % ", ".join(sorted(semantic_matches)[:3]))
-        if record.get("isMeasure") and any(token in expanded for token in ("amount", "total", "sum", "revenue", "income", "measure", "quantity", "count")):
-            bm25 += 0.35
-            reasons.append("semantic measure match")
-        if record.get("isDate") and any(token in expanded for token in ("date", "period", "range", "visit", "appointment", "admission", "discharge", "تاريخ")):
-            bm25 += 0.35
-            reasons.append("semantic date match")
-        name_text = record.get("column", "")
-        table_text = record.get("table", "")
+        if matched_expanded or not large_catalog:
+            semantic_tokens = set(normalize_text(sem_text))
+            semantic_matches = semantic_tokens & expanded_set
+            if semantic_matches:
+                bm25 += min(1.4, 0.45 * len(semantic_matches))
+                reasons.append("semantic role match: %s" % ", ".join(sorted(semantic_matches)[:3]))
+        if matched_expanded or not large_catalog:
+            if record.get("isMeasure") and measure_intent:
+                bm25 += 0.35
+                reasons.append("semantic measure match")
+            if record.get("isDate") and date_intent:
+                bm25 += 0.35
+                reasons.append("semantic date match")
         name_tokens = normalize_text(name_text)
         exact = " ".join(name_tokens)
         if exact and exact in query_phrase:
             bm25 += 4.0
             reasons.append("exact column phrase")
-        elif len(name_tokens) == 1 and name_tokens[0] in expanded:
+        elif len(name_tokens) == 1 and name_tokens[0] in expanded_set:
             bm25 += 2.5
             reasons.append("exact column token")
         table_tokens = normalize_text(table_text)
-        if table_tokens and any(token in expanded for token in table_tokens):
+        if table_tokens and any(token in expanded_set for token in table_tokens):
             bm25 += 0.8
             reasons.append("table name match")
-        similarity = max(_trigram_similarity(name_text, request), _trigram_similarity(doc_text, request))
-        if similarity >= 0.12:
-            bm25 += similarity * 2.2
-            reasons.append("character similarity %.2f" % similarity)
-        for term in glossary_terms or []:
-            if not isinstance(term, dict):
-                continue
-            en, ar = str(term.get("en", "")).strip(), str(term.get("ar", "")).strip()
-            if en and ar and any(normalize_text(x) and " ".join(normalize_text(x)) in query_phrase for x in (en, ar)):
-                if set(normalize_text(en)) & set(tokens):
+        if matched_expanded or not large_catalog:
+            similarity = max(
+                _trigram_similarity_sets(_trigrams_from_tokens(name_tokens), query_trigrams),
+                _trigram_similarity_sets(_trigrams_from_tokens(tokens), query_trigrams),
+            )
+            if similarity >= 0.12:
+                bm25 += similarity * 2.2
+                reasons.append("character similarity %.2f" % similarity)
+        else:
+            similarity = 0.0
+        if active_glossary:
+            for en_set in active_glossary:
+                if en_set & tf.keys():
                     bm25 += 1.5
                     reasons.append("glossary match")
                     break
         normalized = bm25 / (bm25 + 8.0) if bm25 > 0 else 0.0
-        memory_boost = float((memory_boosts or {}).get((record.get("table"), record.get("column")), 0.0))
         if memory_boost > 0:
             normalized = min(1.0, normalized + memory_boost)
             reasons.append("learned request-to-column mapping")
-        ranked.append((normalized, bm25, similarity, record, reasons))
+        if normalized > 0 or not large_catalog:
+            ranked.append((normalized, bm25, similarity, record, reasons))
     ranked.sort(key=lambda item: (-item[0], -item[2], item[3].get("table", ""), item[3].get("column", "")))
     matches = []
     for score, raw_score, similarity, record, reasons in ranked[:max(1, int(limit))]:

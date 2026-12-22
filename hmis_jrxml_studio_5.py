@@ -292,7 +292,7 @@ def builtin_catalog_rows(query: str = "", limit: int = 300) -> list:
                 "DATA_SCALE": col.get("scale", ""), "NULLABLE": col.get("nullable", "")
             }
             if not q or q in json.dumps(row, ensure_ascii=False).lower(): rows.append(row)
-            if len(rows) >= max(1, min(int(limit or 300), 20000)): return rows
+            if len(rows) >= max(1, min(int(limit or 300), 60000)): return rows
     return rows
 
 def new_uuid() -> str:
@@ -1330,7 +1330,12 @@ def query_database(mode: str, jdbc_url: str, user: str, password: str, query: st
                 if info.get(key) is not None: failure[key] = info[key]
             return failure
         try: payload = json.loads(run.stdout or "{}")
-        except json.JSONDecodeError: return {"ok": False, "error": "database helper returned invalid metadata", "runtime": runtime}
+        except json.JSONDecodeError as exc:
+            raw_out = run.stdout or ""
+            reason = "%s at pos %d" % (exc.msg, exc.pos)
+            if raw_out and not raw_out.lstrip().startswith("{"):
+                reason += "; stdout did not start with '{' (first byte 0x%02x)" % ord(raw_out[0])
+            return {"ok": False, "error": "database helper returned invalid metadata (%s)" % reason, "runtime": runtime}
         payload.update({"ok": True, "runtime": runtime})
         return payload
 
@@ -1413,6 +1418,82 @@ def _public_db_status(server) -> dict:
     return state
 
 
+def _fetch_oracle_catalog_single_session(jdbc_url: str, user: str, password: str, driver_jar="", driver_class="", jasper_home="", allow_external_driver_jar=True, max_rows=60000) -> dict:
+    """Fetch all USER_TAB_COLUMNS metadata over one read-only JDBC session (fast path)."""
+    if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
+        return {"ok": False, "status": 400, "error": "JDBC URL is not allowed."}
+    runtime = detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE)
+    if not runtime.get("available"):
+        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime}
+    jars = _allowed_jdbc_jars(jasper_home)
+    if driver_jar:
+        requested = Path(driver_jar).expanduser()
+        if requested.is_absolute() and allow_external_driver_jar and requested.suffix.lower() == ".jar" and requested.is_file():
+            jars = [str(requested.resolve())]
+        else:
+            exact = [x for x in jars if Path(x).resolve() == requested.resolve()]
+            jars = exact or [x for x in jars if Path(x).name == requested.name]
+    if not jars:
+        return {"ok": False, "error": "runtime unavailable: allowlisted JDBC driver JAR not found.", "runtime": runtime}
+    limit = max(1, min(int(max_rows or 60000), 60000))
+    with tempfile.TemporaryDirectory() as td:
+        compiled = _compile_java_helper(QUERY_HELPER_JAVA, "QueryHelper", runtime, td)
+        if not compiled.get("ok"):
+            return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime}
+        helper_classpath = compiled.get("classpath") or os.pathsep.join(
+            [td, runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))]
+        )
+        cp = os.pathsep.join([helper_classpath] + jars)
+        query_b64 = base64.b64encode(b"SELECT 1 FROM DUAL").decode("ascii")
+        stdin = "\n".join(["dump-catalog", str(jdbc_url or ""), str(user or ""), str(password or ""), query_b64, str(limit), str(driver_class or ""), ""]) + "\n"
+        try:
+            run = subprocess.run([runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "Oracle catalog fetch timed out", "runtime": runtime}
+        except OSError as exc:
+            return {"ok": False, "error": "database runtime could not start: %s" % exc, "runtime": runtime}
+        if run.returncode != 0:
+            info = classify_helper_error(run.stderr, password)
+            failure = {"ok": False, "error": "database operation failed" + (": " + info["detail"] if info.get("detail") else ""), "runtime": runtime}
+            for key in ("oraCode", "meaning", "hint"):
+                if info.get(key) is not None:
+                    failure[key] = info[key]
+            return failure
+        if len((run.stdout or "").encode("utf-8")) > 32 * 1024 * 1024:
+            return {"ok": False, "status": 413, "error": "Oracle schema metadata exceeds the safe catalog payload size; no partial catalog was imported."}
+        try:
+            payload = json.loads(run.stdout or "{}")
+        except json.JSONDecodeError as exc:
+            raw_out = run.stdout or ""
+            reason = "%s at pos %d" % (exc.msg, exc.pos)
+            if raw_out and not raw_out.lstrip().startswith("{"):
+                reason += "; stdout did not start with '{' (first byte 0x%02x)" % ord(raw_out[0])
+            return {"ok": False, "error": "database helper returned invalid metadata (%s)" % reason, "runtime": runtime}
+    raw_rows = payload.get("rows")
+    if not isinstance(raw_rows, list):
+        return {"ok": False, "status": 502, "error": "Oracle catalog helper returned an invalid row list."}
+    if len(raw_rows) > limit:
+        return {"ok": False, "status": 413, "error": "Oracle schema exceeds the %s-column safety limit; no partial catalog was imported." % format(limit, ",")}
+    from hmis_jrxml_studio.rag.oracle_catalog import _invalid_identifier_examples, _is_recycle_bin_table, _normalize_metadata_row
+    filtered = [row for row in raw_rows if not (isinstance(row, dict) and _is_recycle_bin_table(row.get("TABLE_NAME")))]
+    normalized = [item for item in (_normalize_metadata_row(row) for row in filtered) if item]
+    if len(normalized) != len(filtered):
+        examples = _invalid_identifier_examples(filtered)
+        return {
+            "ok": False,
+            "status": 422,
+            "error": "Oracle metadata included a table or column name outside the RAG SQL identifier rules; no partial catalog was imported. Examples: " + examples,
+        }
+    return {
+        "ok": True,
+        "rows": normalized,
+        "rowCount": len(normalized),
+        "pageCount": 1,
+        "pageSize": len(normalized),
+        "complete": True,
+    }
+
+
 def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
     """Connect to local Oracle once on startup and persist its schema catalog once."""
     work_dir = getattr(server, "work_dir", WORK_DIR_OVERRIDE)
@@ -1483,22 +1564,16 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
 
     refresh = bool(getattr(args, "refresh_db_catalog", False)) if args is not None else False
     if not cached.get("cached") or refresh:
-        print("[INFO] Fetching Oracle tables and columns once for local RAG cache...")
-        def read_page(_offset, page_size, sql, binds):
-            return query_database(
-                "sample-rows",
-                db_config["jdbcUrl"],
-                db_config["username"],
-                db_config["password"],
-                sql,
-                page_size,
-                driver_jar,
-                db_config["driverClass"],
-                getattr(server, "jasper_home_override", ""),
-                binds,
-                allow_external_driver_jar=True,
-            )
-        fetched = fetch_oracle_catalog(read_page)
+        print("[INFO] Fetching Oracle tables and columns once over a single session for local RAG cache...")
+        fetched = _fetch_oracle_catalog_single_session(
+            db_config["jdbcUrl"],
+            db_config["username"],
+            db_config["password"],
+            driver_jar,
+            db_config["driverClass"],
+            getattr(server, "jasper_home_override", ""),
+            allow_external_driver_jar=True,
+        )
         if fetched.get("ok"):
             saved = save_oracle_catalog(work_dir, fetched["rows"], jdbc_url=db_config["jdbcUrl"])
             invalidate_builtin_catalog_cache()
@@ -1574,8 +1649,26 @@ def _prepare_rag_state(request_text, config=None, schema_rows=None, glossary_ter
 
 
 def _rag_profile_payload(state):
-    profiles = resolve_table_profiles(state.get("records", []))
-    hints = semantic_join_hints(state.get("records", []))
+    records = state.get("records", [])
+    # On very large schemas (e.g. 3,000+ Oracle tables), scope profiles and
+    # pairwise join hints to the tables referenced by the plan/retrieved set so
+    # responses stay fast and bounded instead of producing millions of pairs.
+    if len(records) > 1000:
+        plan = state.get("plan") or {}
+        scoped_tables = {str(t).upper() for t in (plan.get("tables") or []) if t}
+        for key in ("columns", "groups", "measures", "filters"):
+            for item in plan.get(key) or []:
+                if isinstance(item, dict) and item.get("table"):
+                    scoped_tables.add(str(item["table"]).upper())
+        for item in state.get("retrieved") or []:
+            if isinstance(item, dict) and item.get("table"):
+                scoped_tables.add(str(item["table"]).upper())
+        scoped_records = [r for r in records if str(r.get("table", "")).upper() in scoped_tables]
+    else:
+        scoped_tables = None
+        scoped_records = records
+    profiles = resolve_table_profiles(scoped_records)
+    hints = semantic_join_hints(scoped_records, target_tables=scoped_tables)
     join_notes = state.get("sql_draft", {}).get("joinNotes", [])
     conflicts = [
         {"table": table, "conflicts": list(profile.get("conflicts", [])), "severity": "warning"}
@@ -4568,7 +4661,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/glossary":
             self._send_json(self.server.glossary_store.save(data.get("terms", [])))
         elif path == "/api/glossary/seed-from-catalog":
-            self._send_json(self.server.glossary_store.seed_from_catalog(builtin_catalog_rows("", 20000)))
+            self._send_json(self.server.glossary_store.seed_from_catalog(builtin_catalog_rows("", 60000)))
         elif path == "/api/glossary/import":
             filename = Path(str(data.get("filename") or "uploaded glossary.csv")).name
             rows, encoding = import_glossary_csv_with_encoding(base64.b64decode(data.get("content", ""), validate=True), filename)
@@ -4599,7 +4692,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 raise ValueError("cases must be a JSON list")
             if len(cases) > 100:
                 raise ValueError("cases may contain at most 100 items")
-            schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
+            schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 60000)
             def offline(request):
                 return rag_plan_report(request, schema_rows=schema_rows, llm_settings={}).get("plan", {})
             self._send_json({"ok": True, "mode": "offline", "evaluation": evaluate_cases(cases, offline)})
@@ -4612,7 +4705,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/rag-eval/quality-gates":
             self._send_json(evaluate_quality_gates(self.server.work_dir, data.get("runId"), data.get("summary"), data.get("thresholds"), data.get("baselineId")))
         elif path == "/api/sql-draft":
-            catalog_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
+            catalog_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 60000)
             draft = draft_sql(data.get("request", ""), catalog_rows, data.get("groups", []), lambda sql: lint_oracle_sql(sql, data.get("groups"), data.get("fields"), data.get("parameters")), terms=self.server.glossary_store.get().get("terms", []))
             self._send_json(draft)
         elif path == "/api/auto-width":
@@ -4628,7 +4721,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 raise ValueError("Fragment directory must stay within --work-dir")
             self._send_json({"overrides": load_fragment_overrides(fragment_dir)})
         elif path in ("/api/rag-plan", "/api/rag-generate"):
-            schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 20000)
+            schema_rows = data.get("schemaRows") or builtin_catalog_rows(data.get("schemaQuery", ""), 60000)
             glossary_store = getattr(self.server, "glossary_store", None)
             terms = glossary_store.get().get("terms", []) if glossary_store else []
             if path == "/api/rag-plan":
@@ -5038,7 +5131,7 @@ def main():
             parser.error("--rag-eval cannot be combined with report generation, audit, batch, or golden modes")
         try:
             cases = load_cases(args.rag_eval)
-            schema_rows = parse_schema_export(args.schema)["rows"] if args.schema else builtin_catalog_rows("", 20000)
+            schema_rows = parse_schema_export(args.schema)["rows"] if args.schema else builtin_catalog_rows("", 60000)
         except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as exc:
             parser.error("could not read RAG evaluation input: %s" % exc)
         if args.rag_quality_verify:
@@ -5094,7 +5187,7 @@ def main():
             except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError) as exc:
                 parser.error("could not read --schema: %s" % exc)
         else:
-            schema_rows = builtin_catalog_rows("", 20000)
+            schema_rows = builtin_catalog_rows("", 60000)
         if args.plan_only:
             result = rag_plan_report(args.describe, schema_rows=schema_rows, llm_settings=llm_settings)
             print(json.dumps(result["plan"], ensure_ascii=False, indent=2))

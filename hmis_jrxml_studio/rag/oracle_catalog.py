@@ -41,8 +41,14 @@ ORDER BY RN"""
     return sql, binds, size
 
 
+def _is_recycle_bin_table(name):
+    return str(name or "").upper().startswith("BIN$")
+
+
 def _normalize_metadata_row(row):
     if not isinstance(row, dict):
+        return None
+    if _is_recycle_bin_table(row.get("TABLE_NAME")):
         return None
     table = normalize_catalog_identifier(row.get("TABLE_NAME"))
     column = normalize_catalog_identifier(row.get("COLUMN_NAME"))
@@ -104,9 +110,10 @@ def fetch_oracle_catalog(read_page, page_size=ORACLE_CATALOG_PAGE_SIZE,
                 "error": "Oracle schema exceeds the %s-column safety limit; no partial catalog was imported." % format(MAX_ORACLE_CATALOG_ROWS, ","),
                 "status": 413,
             }
-        normalized = [item for item in (_normalize_metadata_row(row) for row in page_rows) if item]
-        if len(normalized) != len(page_rows):
-            examples = _invalid_identifier_examples(page_rows)
+        filtered_rows = [row for row in page_rows if not (isinstance(row, dict) and _is_recycle_bin_table(row.get("TABLE_NAME")))]
+        normalized = [item for item in (_normalize_metadata_row(row) for row in filtered_rows) if item]
+        if len(normalized) != len(filtered_rows):
+            examples = _invalid_identifier_examples(filtered_rows)
             return {
                 "ok": False,
                 "error": "Oracle metadata included a table or column name outside the RAG SQL identifier rules; no partial catalog was imported. Examples: " + examples,

@@ -71,13 +71,20 @@ def resolve_table_profiles(records):
     return profiles
 
 
-def semantic_join_hints(records):
+def semantic_join_hints(records, target_tables=None):
     """Return conservative `(table, column, ref_table, ref_column)` hints.
 
     A hint is emitted only when both tables expose the same allowlisted semantic
     identifier role. Tenant keys are intentionally excluded: HSCD-only joins are
     still handled and reported as weak by the existing SQL planner.
+    When ``target_tables`` is provided, only records belonging to those tables
+    are considered to avoid quadratic explosion across very large schemas.
     """
+    if target_tables is not None:
+        allowed = {str(t or "").upper().strip() for t in target_tables if str(t or "").strip()}
+        if len(allowed) < 2:
+            return []
+        records = [r for r in (records or []) if str(r.get("table", "")).upper().strip() in allowed]
     by_role = defaultdict(list)
     profiles = resolve_table_profiles(records)
     for table, profile in profiles.items():

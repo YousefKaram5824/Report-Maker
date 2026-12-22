@@ -52,15 +52,17 @@ class FixRound3Section1Tests(unittest.TestCase):
     }
 
     def test_required_column_type_table(self):
-        for column, expected in self.EXPECTED_COLUMN_TYPES.items():
-            with self.subTest(column=column):
-                self.assertEqual(APP.guess_java_type(column), expected)
+        with mock.patch.object(APP, "load_builtin_catalog", return_value={"tables": {}}):
+            for column, expected in self.EXPECTED_COLUMN_TYPES.items():
+                with self.subTest(column=column):
+                    self.assertEqual(APP.guess_java_type(column), expected)
 
     def test_sql_parser_uses_the_same_column_inference(self):
-        columns = list(self.EXPECTED_COLUMN_TYPES)
-        parsed = APP.parse_oracle_sql("SELECT " + ", ".join(columns) + " FROM REPORTS")
-        actual = {field["name"]: field["class"] for field in parsed["fields"]}
-        self.assertEqual(actual, self.EXPECTED_COLUMN_TYPES)
+        with mock.patch.object(APP, "load_builtin_catalog", return_value={"tables": {}}):
+            columns = list(self.EXPECTED_COLUMN_TYPES)
+            parsed = APP.parse_oracle_sql("SELECT " + ", ".join(columns) + " FROM REPORTS")
+            actual = {field["name"]: field["class"] for field in parsed["fields"]}
+            self.assertEqual(actual, self.EXPECTED_COLUMN_TYPES)
 
     def test_parameter_and_declare_reference_inference_share_categories(self):
         parsed = APP.parse_oracle_sql(
