@@ -433,12 +433,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     </div>
     <button id="mobileHeaderToggle" type="button" aria-label="Open header menu" aria-expanded="false" aria-controls="headerActions" onclick="toggleMobileHeaderMenu()">Menu</button>
     <div id="headerActions" class="toolbar-actions">
-      <button id="auditPill" class="status-pill" onclick="switchTab('audit')" title="Open audit details">No report loaded</button>
+      <span id="auditPill" class="status-pill" title="Report status">No report loaded</span>
       <button id="runtimePill" class="status-pill" type="button" onclick="toggleRuntimePopover()">Checking runtime…</button>
-      <span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.28);margin:0 2px;"></span>
-      <button class="header-btn" onclick="openWorkflowDrawer('project',this)">Project</button>
-      <button class="header-btn" onclick="openWorkflowDrawer('queue',this)">Queue <span id="queueBadge" class="pass" style="display:none;padding:1px 6px;"></span></button>
-      <button class="header-btn" onclick="openWorkflowDrawer('authoring',this)">Authoring</button>
       <span aria-hidden="true" style="width:1px;height:20px;background:rgba(255,255,255,.28);margin:0 2px;"></span>
       <button id="clearBtn" class="header-btn" onclick="resetToEmpty()" style="display:none;">Clear</button>
       <button id="generateBtn" class="header-btn primary-btn" onclick="generateJrxml()" disabled title="Load or create a report first">▶ Generate &amp; Audit</button>
@@ -448,7 +444,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
   </header>
   <div id="runtimePopover" role="status"><strong>Compile and preview status</strong><div id="runtimeExplanation" style="margin-top:5px;"></div></div>
   <div id="recoveryBanner" style="display:none;position:fixed;z-index:42;top:58px;left:14px;max-width:440px;"></div>
-  <div id="drawerBackdrop" onclick="closeWorkflowDrawer()"></div>
   <div id="dropChoiceBanner" role="dialog" aria-label="Choose spreadsheet import type" hidden></div>
 
   <div id="mobileModeSwitch" class="mobile-mode-switch" role="group" aria-label="Mobile workspace view">
@@ -723,9 +718,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <div class="tabs">
         <div class="tab-group">
           <button class="tab active" data-tab="preview" onclick="switchTab('preview')">Live Spec v9 Preview</button>
-          <button class="tab" data-tab="xml" onclick="switchTab('xml')">Generated .jrxml Source</button>
-          <button class="tab" data-tab="audit" onclick="switchTab('audit')">Spec v9 Audit Report</button>
-          <button class="tab" data-tab="diff" onclick="switchTab('diff')">Before / After Diff</button>
+          <button class="tab" data-tab="query" onclick="switchTab('query')">Query &amp; Parameters</button>
           <button class="tab" data-tab="schema" onclick="switchTab('schema')">TOAD Schema Explorer</button>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
@@ -754,17 +747,29 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         <div id="previewCanvas" class="sheet"></div>
       </div>
 
-      <div id="tab-xml" class="tab-content">
-        <pre id="xmlOutput" class="code-box"></pre>
-      </div>
-
-      <div id="tab-audit" class="tab-content">
-        <div id="auditOutput"></div>
-      </div>
-
-      <div id="tab-diff" class="tab-content">
-        <div id="diffSummary"></div>
-        <pre id="diffOutput" class="code-box" style="margin-top:10px;"></pre>
+      <div id="tab-query" class="tab-content desk">
+        <div class="panel" style="max-width:1100px;margin:0 auto 12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div>
+              <strong style="font-size:13px;color:var(--teal-dark);">Current Report SQL Query</strong>
+              <span id="reportQueryMeta" class="muted" style="margin-left:8px;font-size:11px;"></span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" onclick="copyReportQuerySql()">Copy SQL</button>
+              <button type="button" onclick="openCurrentQueryInOracleData()">Run in Oracle Data</button>
+            </div>
+          </div>
+          <pre id="reportQuerySqlOutput" class="code-box" style="max-height:360px;overflow:auto;white-space:pre-wrap;margin:0;">No report loaded.</pre>
+        </div>
+        <div class="panel" style="max-width:1100px;margin:0 auto;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <strong style="font-size:13px;color:var(--teal-dark);">Report Parameters</strong>
+            <span id="reportParamsCount" class="schema-meta-pill">0 parameters</span>
+          </div>
+          <div id="reportParamsTableOutput" class="data-table-wrap">
+            <div class="muted" style="padding:8px;">No report loaded.</div>
+          </div>
+        </div>
       </div>
 
       <div id="tab-schema" class="tab-content desk">
@@ -845,7 +850,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             </select>
             <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="500" value="25" style="width:74px;">
             <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
-            <button id="runPdfPreviewBtn" class="primary" onclick="generatePdfPreview()">Run PDF Preview</button>
             <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <button onclick="downloadPdfPreview()">Download PDF</button>
@@ -905,52 +909,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
   </aside>
 
   <div id="round5Banner" style="display:none;padding:7px 14px;background:#FEF3C7;color:#78350F;font-size:12px;font-weight:700;"></div>
-  <aside id="workflowDrawer" aria-label="Workflow and authoring drawer" aria-hidden="true" inert>
-  <div class="drawer-nav" role="tablist" aria-label="Workflow sections">
-    <button type="button" class="active" data-drawer-tab="project" onclick="openWorkflowDrawer('project',null,true)">Project</button>
-    <button type="button" data-drawer-tab="queue" onclick="openWorkflowDrawer('queue',null,true)">Queue</button>
-    <button type="button" data-drawer-tab="authoring" onclick="openWorkflowDrawer('authoring',null,true)">Authoring</button>
-    <button type="button" data-drawer-tab="glossary" onclick="openWorkflowDrawer('glossary',null,true)">Glossary</button>
-    <button type="button" data-drawer-tab="parameters" onclick="openWorkflowDrawer('parameters',null,true)">Parameters</button>
-    <button type="button" onclick="closeWorkflowDrawer()">Close</button>
-  </div>
-  <section id="round5Panel" class="panel">
-    <h3>Workflow &amp; authoring</h3>
-    <div id="workflowControlRow" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-      <input id="projectName" data-drawer-section="project" placeholder="Project name" style="max-width:180px;" />
-      <button data-drawer-section="project" onclick="saveCurrentProject()">Save project</button><button data-drawer-section="project" data-readonly-safe onclick="loadProjectList()">Load project</button><button data-drawer-section="project" onclick="loadVersionHistory()">Version history</button>
-      <button data-drawer-section="project" onclick="round5Undo()">Undo</button><button data-drawer-section="project" onclick="round5Redo()">Redo</button>
-      <select id="queueDeliveryMode" data-drawer-section="queue" aria-label="Queue delivery mode"><option value="manual">Manual delivery</option><option value="auto">Automatic delivery</option></select><button data-drawer-section="queue" onclick="queueCurrentReports()">Queue reports</button><button data-drawer-section="queue" onclick="refreshQueue()">Refresh queue</button><button id="logoutButton" data-drawer-section="project" onclick="logoutStudio()" style="display:none;">Logout</button>
-      <select id="archetypeSelect" data-drawer-section="authoring" style="max-width:200px;"><option value="">New from archetype…</option></select><button data-drawer-section="authoring" onclick="applySelectedArchetype()">Preview matches</button>
-      <select id="pagePresetSelect" data-drawer-section="authoring" style="max-width:180px;"><option value="">Page preset (unchanged)</option></select>
-      <label class="chk-inline" data-drawer-section="authoring"><input type="checkbox" id="excelFriendlyToggle" /> Excel-friendly copy</label>
-      <button data-drawer-section="authoring" onclick="draftSqlFromDescription()">Draft SQL</button>
-    </div>
-    <div id="archetypeReview" style="display:none;"></div>
-    <div id="projectChooser" style="display:none;"></div>
-    <div class="row" style="margin-top:8px;">
-      <div class="field"><label>Arabic glossary</label><input id="glossarySearch" placeholder="Search English or Arabic" oninput="renderGlossaryTable()"><div id="glossaryTable"></div><div id="glossaryDirty" class="muted">Saved</div><button onclick="addGlossaryRow()">Add row</button><button id="saveGlossaryBtn" onclick="saveGlossary()" disabled>Save glossary</button><button id="discardGlossaryBtn" onclick="discardGlossary()" disabled>Discard</button><button onclick="translateMissingLabels()">Translate missing</button><button onclick="seedGlossary()">Seed from catalog</button><input type="file" accept=".csv,text/csv" onchange="importGlossaryCsv(event)"><button data-readonly-safe onclick="exportGlossary()">Export glossary CSV</button><textarea id="glossaryEditor" rows="3" style="display:none"></textarea></div>
-      <div class="field"><label>Parameter dictionary</label><input id="dictSearch" placeholder="Search parameters" oninput="renderDictionaryTable()"><div id="dictTable"></div><div id="dictDirty" class="muted">Saved</div><button onclick="addDictionaryRow()">Add row</button><button id="saveDictionaryBtn" onclick="saveParamsDictionary()" disabled>Save dictionary</button><button id="discardDictionaryBtn" onclick="discardDictionary()" disabled>Discard</button><button data-readonly-safe onclick="window.open('/api/params-dict/export','_blank','noopener')">Export dictionary CSV</button><div id="paramsUsedBy" class="muted"></div><textarea id="paramsDictEditor" rows="3" style="display:none"></textarea></div>
-    </div>
-    <div class="field"><label>Learned RAG mappings</label><div id="ragMemoryTable" class="data-table-wrap"><div class="muted">No mappings loaded.</div></div><button type="button" onclick="loadRagMemory()">Refresh mappings</button><button type="button" data-readonly-safe onclick="deleteSelectedRagMappings()">Delete selected</button></div>
-    <details data-drawer-section="authoring" style="margin-top:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;">
-      <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--teal-dark);">RAG Evaluation &amp; Quality Gates (diagnostics)</summary>
-      <div class="field" style="margin-top:8px;"><label>Offline RAG evaluation</label><textarea id="ragEvalCases" rows="3" spellcheck="false" placeholder='[{"request":"total income by department","expected_tables":["VISITS"],"expected_columns":["VISITS.NET_AMT"]}]'></textarea><button type="button" onclick="loadRagEvalCorpus()">Load bilingual corpus</button><button type="button" onclick="runRagEval()">Run offline evaluation</button><button type="button" id="ragEvalExportBtn" onclick="exportRagEval()" disabled>Export summary</button><button type="button" data-readonly-safe onclick="saveRagEvalRun()" id="ragEvalSaveBtn" disabled>Save run</button><div id="ragEvalResult" class="muted" style="margin-top:5px;"></div><div style="margin-top:5px;"><button type="button" onclick="loadRagEvalHistory()">Refresh run history</button><button type="button" onclick="loadRagEvalAnalytics()">Show trend analytics</button><label for="ragEvalMetric" style="margin-left:8px;">Trend metric</label><select id="ragEvalMetric" onchange="loadRagEvalAnalytics()"><option value="precision">Precision</option><option value="recall">Recall</option><option value="tableAccuracy">Table accuracy</option><option value="passed">Passed</option><option value="failed">Failed</option><option value="errors">Errors</option><option value="cases">Cases</option></select><button type="button" onclick="compareSelectedRagEvalRuns()">Compare selected</button><div id="ragEvalHistory" class="data-table-wrap" style="margin-top:4px;"><div class="muted">No saved evaluation runs.</div></div><div id="ragEvalAnalytics" class="muted" style="margin-top:4px;"></div><div id="ragEvalCompare" class="muted" style="margin-top:4px;"></div><div style="margin-top:6px;border-top:1px solid #E2E8F0;padding-top:6px;"><strong>Quality gates</strong><label for="ragEvalBaseline" style="margin-left:8px;">Baseline</label><select id="ragEvalBaseline"><option value="">No baseline</option></select><label style="margin-left:8px;">Precision ≥ <input id="ragGatePrecision" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><label style="margin-left:8px;">Recall ≥ <input id="ragGateRecall" type="number" min="0" max="1" step="0.01" value="0.8" style="width:60px;"></label><button type="button" onclick="runRagQualityGates()">Evaluate gates</button><button type="button" id="ragQualityExportBtn" onclick="exportRagQualityGates()" disabled>Export gates</button><div id="ragQualityResult" class="muted" style="margin-top:4px;">Select a saved run and evaluate its aggregate quality.</div></div></div></div>
-    </details>
-    <div id="featureNotice" class="unavailable-option" style="margin:6px 0;" hidden>Some saved options are retained but unavailable: generation ignores fragment overrides and sends useFragments: false.</div>
-    <div class="field" data-drawer-section="authoring" style="margin-top:6px;"><label>SQL draft for review</label><textarea id="sqlDraftOutput" rows="2" readonly placeholder="Draft SQL appears here for review; it is not applied automatically."></textarea><div id="sqlAliases" class="muted"></div></div>
-    <details data-drawer-section="authoring" style="margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;">
-      <summary style="cursor:pointer;font-size:12px;color:var(--muted);">Upcoming / disabled options (KPI layout, digits, fragments, charts)</summary>
-      <div class="row-2" style="margin-top:8px;">
-        <div class="field"><label>KPI layout <span class="unavailable-option">Not available yet</span></label><select id="kpiLayoutSelect" disabled title="Not available yet"><option value="cards">Cards</option><option value="strip">Strip</option><option value="compact">Compact</option></select><label class="chk-inline"><input type="checkbox" id="arabicIndicDigitsToggle" disabled title="Not available yet"> Arabic-Indic digits in Arabic output <span class="unavailable-option">Not available yet</span></label><label class="chk-inline"><input type="checkbox" id="useFragmentsToggle" disabled title="Not available yet"> Apply fragment overrides <span class="unavailable-option">Not available yet</span></label><details><summary>Fragment status</summary><div id="fragmentStatus"></div></details></div>
-        <div class="field"><label>Charts <span class="unavailable-option">Not available yet</span></label><div id="chartsTable"></div><button onclick="addChartRow()" disabled title="Not available yet">Add chart — Not available yet</button><span id="chartNotice" class="muted">Charts are not emitted. Existing saved chart values are retained.</span><textarea id="chartsEditor" rows="2" style="display:none"></textarea></div>
-      </div>
-    </details>
-    <div id="runtimeStatus" class="muted" style="font-size:11px;margin-top:6px;"></div>
-    <div id="queueOutput" style="font-size:11px;margin-top:6px;"></div>
-    <div id="versionHistoryPanel" style="font-size:11px;margin-top:6px;"></div>
-  </section>
-  </aside>
 
   <script>
     const EMPTY_TEMPLATE = __INITIAL_CONFIG__;
@@ -1014,10 +972,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     function openWorkflowDrawer(section, opener, fromNav = false) {
       const drawer = document.getElementById("workflowDrawer");
+      if (!drawer) return;
       if (!fromNav && opener) workflowDrawerOpener = opener;
       workflowDrawerSection = section || "project";
       drawer.inert = false; drawer.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
-      document.getElementById("drawerBackdrop").style.display = "block";
+      const bd = document.getElementById("drawerBackdrop"); if (bd) bd.style.display = "block";
       document.querySelectorAll("[data-drawer-section]").forEach(el => { el.style.display = el.dataset.drawerSection === workflowDrawerSection ? "" : "none"; });
       document.querySelectorAll("[data-drawer-tab]").forEach(el => {const active=el.dataset.drawerTab===workflowDrawerSection;el.classList.toggle("active",active);el.setAttribute("role","tab");el.setAttribute("aria-selected",String(active));el.tabIndex=active?0:-1;});
       const drawerPanel=document.getElementById("round5Panel"),activeDrawerTab=document.querySelector(`[data-drawer-tab="${workflowDrawerSection}"]`);if(drawerPanel&&activeDrawerTab)drawerPanel.setAttribute("aria-labelledby",activeDrawerTab.id);
@@ -1028,9 +987,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
     function closeWorkflowDrawer() {
       const drawer = document.getElementById("workflowDrawer");
-      if (!drawer.classList.contains("open")) return;
+      if (!drawer || !drawer.classList.contains("open")) return;
       drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); drawer.inert = true;
-      document.getElementById("drawerBackdrop").style.display = "none";
+      const bd = document.getElementById("drawerBackdrop"); if (bd) bd.style.display = "none";
       if (workflowDrawerOpener && document.contains(workflowDrawerOpener)) workflowDrawerOpener.focus();
     }
     function toggleRuntimePopover() {
@@ -1102,7 +1061,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const runtime=document.getElementById("runtimeStatus"); if(runtime)runtime.dataset.drawerSection="project";
       const queue=document.getElementById("queueOutput"); if(queue)queue.dataset.drawerSection="queue";
       const history=document.getElementById("versionHistoryPanel"); if(history)history.dataset.drawerSection="project";
-      panel.querySelectorAll("[data-drawer-section]").forEach(el=>el.style.display=el.dataset.drawerSection===workflowDrawerSection?"":"none");
+      if (panel) panel.querySelectorAll("[data-drawer-section]").forEach(el=>el.style.display=el.dataset.drawerSection===workflowDrawerSection?"":"none");
       const notice=document.getElementById("featureNotice");
       if(notice && (currentConfig.useFragments || currentConfig.kpiLayout && currentConfig.kpiLayout!=="cards" || currentConfig.arabicIndicDigits || (currentConfig.charts||[]).length)) notice.hidden=false;
       renderRagExamples();
@@ -1233,11 +1192,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       loadConfigToForm(currentConfig);
       renderChosenReportsList();
       if (latestJrxml) {
-        document.getElementById("xmlOutput").textContent = latestJrxml;
+        const xmlOut = document.getElementById("xmlOutput"); if (xmlOut) xmlOut.textContent = latestJrxml;
         renderAudit(item.audit);
         updateReportStatus(item.audit);
         renderDiff(item.diff);
         renderPreview();
+        renderReportQueryAndParams();
       } else {
         generateJrxml();
       }
@@ -1268,13 +1228,16 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       hasActiveReport = false;
       latestJrxml = "";
       updateReportStatus(null);
-      document.getElementById("xmlOutput").textContent =
+      const xmlOut = document.getElementById("xmlOutput");
+      if (xmlOut) xmlOut.textContent =
         "<!-- Workspace is empty.\n" +
         "     Choose one or more .jrxml report files in Section 1, paste an Oracle SQL query,\n" +
         "     or click 'Load Sample' to populate the Studio. -->";
-      document.getElementById("auditOutput").innerHTML =
+      const auditOut = document.getElementById("auditOutput");
+      if (auditOut) auditOut.innerHTML =
         '<div class="audit-item"><div><strong>No Report Loaded</strong><div style="color:#475569;font-size:11px;margin-top:2px;">Choose one or more .jrxml files or extract an Oracle SQL query to run the Spec v9 compliance audit.</div></div><span class="pass" style="background:#E2E8F0;color:#475569;">EMPTY</span></div>';
       renderDiff(null);
+      renderReportQueryAndParams();
       const sheet = document.getElementById("previewCanvas");
       sheet.className = "sheet";
       sheet.style.transform = "scale(1)";
@@ -1661,7 +1624,9 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const mode = dsEl ? dsEl.value : "auto";
       const paramsMeta = _extractSqlParamsWithMeta(latestJrxml || "");
       if (mode === "sample" || !paramsMeta.length) {
-        bar.style.display = "none";
+        bar.style.display = "block";
+        const note = mode === "sample" ? "Synthetic sample data mode" : "No SQL parameters declared in this report";
+        bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><span class="muted" style="font-size:11px;">${note}</span><button id="runPdfPreviewBtn" type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div>`;
         return;
       }
       const existing = {};
@@ -1672,7 +1637,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const profiles = _loadPdfParamProfiles();
       const profileOpts = `<option value="">Saved profiles (${Object.keys(profiles).length})…</option>` + Object.keys(profiles).sort().map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join("");
       const profileBarHtml = `<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;"><select id="pdfParamProfileSelect" style="width:auto;max-width:170px;padding:1px 5px;font-size:10px;" onchange="applyPdfParamProfile(this.value)">${profileOpts}</select><button type="button" style="padding:1px 6px;font-size:10px;" onclick="savePdfParamProfile()">Save Profile</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="deletePdfParamProfile()">Delete</button></div>`;
-      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${profileBarHtml}<button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div>${datePresetsHtml ? `<div style="margin-top:5px;">${datePresetsHtml}</div>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
+      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${profileBarHtml}<button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button id="runPdfPreviewBtn" type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div>${datePresetsHtml ? `<div style="margin-top:5px;">${datePresetsHtml}</div>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
         const val = existing[name] !== undefined ? existing[name] : "";
         if (_isDateParam(name, cls)) {
           return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input type="date" data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" title="Pick a date or leave blank for All data" style="width:138px;padding:2px 5px;font-size:11px;" /></label>`;
@@ -2796,10 +2761,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       document.getElementById("sortedByEn").value = cfg.sortedByEn || "";
       document.getElementById("sortedByAr").value = cfg.sortedByAr || "";
       document.getElementById("queryString").value = cfg.queryString || "";
-      document.getElementById("kpiLayoutSelect").value = cfg.kpiLayout || "cards";
-      document.getElementById("chartsEditor").value = JSON.stringify(cfg.charts || [], null, 2);
-      document.getElementById("arabicIndicDigitsToggle").checked = Boolean(cfg.arabicIndicDigits);
-      document.getElementById("useFragmentsToggle").checked = Boolean(cfg.useFragments);
+      const kpiSel = document.getElementById("kpiLayoutSelect"); if (kpiSel) kpiSel.value = cfg.kpiLayout || "cards";
+      const chartsEd = document.getElementById("chartsEditor"); if (chartsEd) chartsEd.value = JSON.stringify(cfg.charts || [], null, 2);
+      const arDigits = document.getElementById("arabicIndicDigitsToggle"); if (arDigits) arDigits.checked = Boolean(cfg.arabicIndicDigits);
+      const useFrags = document.getElementById("useFragmentsToggle"); if (useFrags) useFrags.checked = Boolean(cfg.useFragments);
       document.getElementById("pdfPageSize").value = cfg.previewPageSize || "A4";
       renderChartsTable();
       syncJsonFromConfig();
@@ -2825,11 +2790,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       currentConfig.sortedByEn = document.getElementById("sortedByEn").value;
       currentConfig.sortedByAr = document.getElementById("sortedByAr").value;
       currentConfig.queryString = document.getElementById("queryString").value;
-      currentConfig.kpiLayout = document.getElementById("kpiLayoutSelect").value || "cards";
-      currentConfig.arabicIndicDigits = document.getElementById("arabicIndicDigitsToggle").checked;
-      currentConfig.useFragments = document.getElementById("useFragmentsToggle").checked;
+      const kpiSelR = document.getElementById("kpiLayoutSelect"); if (kpiSelR) currentConfig.kpiLayout = kpiSelR.value || "cards";
+      const arDigitsR = document.getElementById("arabicIndicDigitsToggle"); if (arDigitsR) currentConfig.arabicIndicDigits = arDigitsR.checked;
+      const useFragsR = document.getElementById("useFragmentsToggle"); if (useFragsR) currentConfig.useFragments = useFragsR.checked;
       currentConfig.previewPageSize = document.getElementById("pdfPageSize").value || "A4";
-      try { currentConfig.charts = JSON.parse(document.getElementById("chartsEditor").value || "[]"); } catch (e) {}
+      const chartsEdR = document.getElementById("chartsEditor"); if (chartsEdR) { try { currentConfig.charts = JSON.parse(chartsEdR.value || "[]"); } catch (e) {} }
       try { currentConfig.groups = JSON.parse(document.getElementById("groupsJson").value); } catch (e) {}
       try { currentConfig.columns = JSON.parse(document.getElementById("columnsJson").value); } catch (e) {}
       try { currentConfig.parameters = JSON.parse(document.getElementById("parametersJson").value); } catch (e) {}
@@ -3241,7 +3206,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if(data.generationNote)showToast(data.generationNote,"warning");
         currentConfig=data.config;hasActiveReport=true;
         loadedReports.push({fileName:(currentConfig.reportName||"hmis_rag_report_j")+".jrxml",sourceJrxml:"",config:JSON.parse(JSON.stringify(currentConfig)),jrxml:data.jrxml||"",jasperBase64:"",audit:data.audit||null,diff:null,retrieved:data.retrieved||[]});
-        activeReportIndex=loadedReports.length-1;latestJrxml=data.jrxml||"";loadConfigToForm(currentConfig);renderChosenReportsList();document.getElementById("xmlOutput").textContent=latestJrxml;renderAudit(data.audit);renderPreview();updateReportStatus(data.audit);
+        activeReportIndex=loadedReports.length-1;latestJrxml=data.jrxml||"";loadConfigToForm(currentConfig);renderChosenReportsList();{const _xo=document.getElementById("xmlOutput");if(_xo)_xo.textContent=latestJrxml;}renderAudit(data.audit);renderPreview();renderReportQueryAndParams();updateReportStatus(data.audit);
         if(status)status.textContent=`Created report with ${(data.config.fields||[]).length} declared fields.`;showToast(data.memoryMappingsSaved?`Created report; learned ${data.memoryMappingsSaved} catalog mapping(s).`:"Created a report from the reviewed plan","success");
       }catch(e){if(status)status.textContent=e.message;showToast(e.message,"error");}
     }
@@ -3396,11 +3361,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
           loadedReports[activeReportIndex].diff = data.diff || null;
           renderChosenReportsList();
         }
-        document.getElementById("xmlOutput").textContent = latestJrxml;
+        const _xmlOut = document.getElementById("xmlOutput"); if (_xmlOut) _xmlOut.textContent = latestJrxml;
         renderAudit(data.audit);
         updateReportStatus(data.audit);
         renderDiff(data.diff);
         renderPreview();
+        renderReportQueryAndParams();
       } catch(e) { showToast(e.message || "Generation failed", "error"); }
       finally {
         activeGenerateRequests=Math.max(0,activeGenerateRequests-1);
@@ -3411,6 +3377,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function renderDiff(diff) {
       const summary = document.getElementById("diffSummary");
       const out = document.getElementById("diffOutput");
+      if (!summary || !out) return;
       if (!diff) {
         summary.innerHTML = '<div class="audit-item">Choose an existing legacy .jrxml file in Section 1 to view Before/After parameter renames, resolved defects, and unified XML diff.</div>';
         out.textContent = "";
@@ -3432,13 +3399,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (!latestJrxml) return;
       const r=await fetch("/api/fix",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({xml:latestJrxml,fixIds})});
       const d=await r.json(); if(!r.ok){showToast(d.error||"Fix failed","error");return;}
-      round5LastFix={xml:latestJrxml,audit:document.getElementById("auditOutput").innerHTML};
-      latestJrxml=d.xml; document.getElementById("xmlOutput").textContent=latestJrxml; renderAudit(d.audit); renderDiff(d.structuralDiff); showToast("Fixes applied: "+(d.applied||[]).join(", "),"success");
+      const _ao = document.getElementById("auditOutput");
+      round5LastFix={xml:latestJrxml,audit:_ao ? _ao.innerHTML : ""};
+      latestJrxml=d.xml; const _xo=document.getElementById("xmlOutput"); if(_xo)_xo.textContent=latestJrxml; renderAudit(d.audit); renderDiff(d.structuralDiff); renderReportQueryAndParams(); showToast("Fixes applied: "+(d.applied||[]).join(", "),"success");
     }
-    function revertLastFix(){if(!round5LastFix)return;latestJrxml=round5LastFix.xml;document.getElementById("xmlOutput").textContent=latestJrxml;document.getElementById("auditOutput").innerHTML=round5LastFix.audit;round5LastFix=null;showToast("Last fix reverted","info");}
+    function revertLastFix(){if(!round5LastFix)return;latestJrxml=round5LastFix.xml;const _xo=document.getElementById("xmlOutput");if(_xo)_xo.textContent=latestJrxml;const _ao=document.getElementById("auditOutput");if(_ao)_ao.innerHTML=round5LastFix.audit;round5LastFix=null;renderReportQueryAndParams();showToast("Last fix reverted","info");}
     function renderAudit(audit) {
       const box = document.getElementById("auditOutput");
-      if (!audit) return;
+      if (!box || !audit) return;
       box.replaceChildren();
       const failedFixes=(audit.checks||[]).filter(c=>!c.passed&&c.fixAvailable).map(c=>c.fixAvailable===true?c.ruleId:c.fixAvailable).filter(Boolean);
       if(failedFixes.length){const all=document.createElement("button");all.className="primary-btn";all.textContent="Fix all";all.onclick=()=>applyXmlFix();box.appendChild(all);}
@@ -3618,6 +3586,80 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function switchTab(name) {
       document.querySelectorAll(".tab").forEach(t => {const active=t.dataset.tab===name;t.classList.toggle("active",active);t.setAttribute("aria-selected",String(active));t.tabIndex=active?0:-1;});
       document.querySelectorAll(".tab-content").forEach(c => c.classList.toggle("active", c.id === "tab-" + name));
+      if (name === "query") renderReportQueryAndParams();
+    }
+
+    function renderReportQueryAndParams() {
+      const sqlOut = document.getElementById("reportQuerySqlOutput");
+      const metaEl = document.getElementById("reportQueryMeta");
+      const paramsOut = document.getElementById("reportParamsTableOutput");
+      const countEl = document.getElementById("reportParamsCount");
+      if (!sqlOut || !paramsOut) return;
+      if (!hasActiveReport) {
+        sqlOut.textContent = "No report loaded. Choose a .jrxml file or load a sample report to inspect its SQL query and parameters.";
+        if (metaEl) metaEl.textContent = "";
+        if (countEl) countEl.textContent = "0 parameters";
+        paramsOut.innerHTML = '<div class="muted" style="padding:8px;">No report loaded.</div>';
+        return;
+      }
+      let sqlText = String((document.getElementById("queryString") && document.getElementById("queryString").value) || (currentConfig && currentConfig.queryString) || "").trim();
+      if (!sqlText && latestJrxml) {
+        const qm = latestJrxml.match(/<queryString[^>]*>([\s\S]*?)<\/queryString>/i);
+        if (qm) sqlText = qm[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").trim();
+      }
+      sqlOut.textContent = sqlText || "-- This report has no SQL <queryString> defined.";
+      if (metaEl) {
+        const lines = sqlText ? sqlText.split(/\r?\n/).length : 0;
+        metaEl.textContent = sqlText ? `${lines} line(s) · ${sqlText.length} chars` : "No SQL query";
+      }
+      const usedInSql = new Set();
+      const re = /\$P!?\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+      let m;
+      while ((m = re.exec(sqlText)) !== null) usedInSql.add(m[1]);
+      const byName = new Map();
+      (Array.isArray(currentConfig && currentConfig.parameters) ? currentConfig.parameters : []).forEach(p => {
+        if (!p || !p.name) return;
+        byName.set(String(p.name), {
+          name: String(p.name),
+          cls: String(p.class || p.type || "java.lang.String"),
+          label: [p.labelEn, p.labelAr, p.description].filter(Boolean).join(" / "),
+          defaultVal: p.default !== undefined && p.default !== null ? String(p.default) : (p.defaultValue !== undefined && p.defaultValue !== null ? String(p.defaultValue) : ""),
+          usedInSql: usedInSql.has(String(p.name)),
+        });
+      });
+      _extractSqlParamsWithMeta(latestJrxml || "").forEach(({ name, cls }) => {
+        if (!byName.has(name)) {
+          byName.set(name, { name, cls: cls || "java.lang.String", label: "", defaultVal: "", usedInSql: usedInSql.has(name) });
+        }
+      });
+      usedInSql.forEach(name => {
+        if (!byName.has(name)) {
+          byName.set(name, { name, cls: "java.lang.String", label: "", defaultVal: "", usedInSql: true });
+        }
+      });
+      const rows = Array.from(byName.values());
+      if (countEl) countEl.textContent = `${rows.length} parameter${rows.length === 1 ? "" : "s"}`;
+      if (!rows.length) {
+        paramsOut.innerHTML = '<div class="muted" style="padding:8px;">This report declares no parameters.</div>';
+        return;
+      }
+      paramsOut.innerHTML = `<table><thead><tr><th>Parameter</th><th>Java Type</th><th>Label / Description</th><th>Default</th><th>In SQL</th></tr></thead><tbody>${rows.map(r => `<tr><td><code>$P{${escHtml(r.name)}}</code></td><td><code>${escHtml(r.cls)}</code></td><td>${escHtml(r.label || "—")}</td><td><code>${escHtml(r.defaultVal || "All data")}</code></td><td>${r.usedInSql ? '<span class="pass">Yes</span>' : '<span class="muted">No</span>'}</td></tr>`).join("")}</tbody></table>`;
+    }
+
+    function copyReportQuerySql() {
+      const sqlOut = document.getElementById("reportQuerySqlOutput");
+      const text = sqlOut ? sqlOut.textContent.trim() : "";
+      if (!text || !hasActiveReport) { showToast("No SQL query to copy", "info"); return; }
+      navigator.clipboard.writeText(text);
+      showToast("SQL query copied to clipboard", "success");
+    }
+
+    function openCurrentQueryInOracleData() {
+      const sqlOut = document.getElementById("reportQuerySqlOutput");
+      const text = sqlOut ? sqlOut.textContent.trim() : "";
+      const dbSql = document.getElementById("dbSqlQuery");
+      if (dbSql && text && hasActiveReport) dbSql.value = text;
+      openUtilityPanel("db");
     }
 
     function copyXml() {
@@ -3697,7 +3739,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     const round5UndoStacks={}; const round5RedoStacks={}; let round5HistoryLimit=100; let round5ExcelJrxml="";
     async function round5Fetch(url, method="GET", payload=null){const r=await fetch(url,{method,headers:payload?{"Content-Type":"application/json"}:{},body:payload?JSON.stringify(payload):undefined});const d=await r.json();if(!r.ok)throw new Error(d.error||"Request failed");return d;}
     let glossaryRows=[], savedGlossaryRows=[], dictionaryRows=[], savedDictionaryRows={}, dictionaryUsedBy={}, glossarySort="en", dictSort="name";
-    function renderChartsTable(){const rows=currentConfig.charts||[];document.getElementById("chartsTable").innerHTML=rows.map((c,i)=>`<div class="v-card"><div class="row"><select disabled title="Not available yet" onchange="updateChart(${i},'type',this.value)"><option value="bar" ${c.type!=='pie'?'selected':''}>Bar</option><option value="pie" ${c.type==='pie'?'selected':''}>Pie (unsupported)</option></select><input disabled title="Not available yet" placeholder="Category field" value="${escHtml(c.categoryField||'')}" onchange="updateChart(${i},'categoryField',this.value)"><input disabled title="Not available yet" placeholder="Value field" value="${escHtml(c.valueField||'')}" onchange="updateChart(${i},'valueField',this.value)"><input disabled title="Not available yet" placeholder="Title" value="${escHtml(c.title||'')}" onchange="updateChart(${i},'title',this.value)"><input disabled title="Not available yet" type="number" min="1" max="100" value="${Number(c.maxItems)||8}" onchange="updateChart(${i},'maxItems',Number(this.value)||8)"><button disabled title="Not available yet" onclick="removeChartRow(${i})">Delete</button></div></div>`).join("");document.getElementById("chartsEditor").value=JSON.stringify(rows,null,2);document.getElementById("chartNotice").textContent=rows.length?"Saved chart settings are retained but ignored. Not available yet.":"Chart options are not available yet.";}
+    function renderChartsTable(){const ct=document.getElementById("chartsTable");if(!ct)return;const rows=currentConfig.charts||[];ct.innerHTML=rows.map((c,i)=>`<div class="v-card"><div class="row"><select disabled title="Not available yet" onchange="updateChart(${i},'type',this.value)"><option value="bar" ${c.type!=='pie'?'selected':''}>Bar</option><option value="pie" ${c.type==='pie'?'selected':''}>Pie (unsupported)</option></select><input disabled title="Not available yet" placeholder="Category field" value="${escHtml(c.categoryField||'')}" onchange="updateChart(${i},'categoryField',this.value)"><input disabled title="Not available yet" placeholder="Value field" value="${escHtml(c.valueField||'')}" onchange="updateChart(${i},'valueField',this.value)"><input disabled title="Not available yet" placeholder="Title" value="${escHtml(c.title||'')}" onchange="updateChart(${i},'title',this.value)"><input disabled title="Not available yet" type="number" min="1" max="100" value="${Number(c.maxItems)||8}" onchange="updateChart(${i},'maxItems',Number(this.value)||8)"><button disabled title="Not available yet" onclick="removeChartRow(${i})">Delete</button></div></div>`).join("");const ce=document.getElementById("chartsEditor");if(ce)ce.value=JSON.stringify(rows,null,2);const cn=document.getElementById("chartNotice");if(cn)cn.textContent=rows.length?"Saved chart settings are retained but ignored. Not available yet.":"Chart options are not available yet.";}
     function updateChart(i,k,v){currentConfig.charts[i][k]=v;renderChartsTable();markActiveAndSchedule();}
     function addChartRow(){currentConfig.charts=currentConfig.charts||[];currentConfig.charts.push({type:"bar",categoryField:"",valueField:"",title:"",maxItems:8});renderChartsTable();markActiveAndSchedule();}
     function removeChartRow(i){currentConfig.charts.splice(i,1);renderChartsTable();markActiveAndSchedule();}
@@ -3747,7 +3789,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     async function loadQueueItemDetails(id,panel){try{const d=await round5Fetch("/api/queue/item?id="+encodeURIComponent(id));const i=d.item||{};panel.textContent=JSON.stringify({config:i.report&&i.report.config,audit:i.audit,diff:i.diff,jrxml:i.jrxml},null,2);}catch(e){panel.textContent=e.message||"Could not load queue details.";}}
     async function retryQueueItem(id){try{await round5Fetch("/api/queue/retry","POST",{id});await refreshQueue();}catch(e){showToast(e.message,"error");}}
     async function cancelQueueItem(id){try{await round5Fetch("/api/queue/cancel","POST",{id});await refreshQueue();}catch(e){showToast(e.message,"error");}}
-    async function refreshQueue(){try{const d=await round5Fetch("/api/queue/status");const items=d.items||[];const activeCount=items.filter(i=>!["delivered","skipped","cancelled"].includes(i.status)).length;const badge=document.getElementById("queueBadge");badge.textContent=String(activeCount);badge.style.display=activeCount?"inline-block":"none";badge.title=`${activeCount} active queue item${activeCount===1?"":"s"}`;const box=document.getElementById("queueOutput");box.innerHTML=items.length?items.map(i=>{const id=String(i.id);const status=String(i.status||"unknown");const terminal=["delivered","skipped","cancelled"].includes(status);const cls=status==="failed"?"fail":status==="delivered"?"pass":status==="skipped"||status==="cancelled"?"warn":"pass";const actions=[`<button type="button" data-qaction="details" data-qid="${escHtml(id)}">Details</button>`];if(status==="failed")actions.push(`<button type="button" data-qaction="retry" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Retry</button>`);if(!terminal)actions.push(`<button type="button" data-qaction="cancel" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Cancel</button>`);if(["generated","compiled"].includes(status)){actions.push(`<button type="button" data-qaction="delivered" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Mark delivered</button>`);actions.push(`<button type="button" data-qaction="skip" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Skip</button>`);}return `<div class="queue-row" data-queue-id="${escHtml(id)}"><div><strong>${escHtml(i.name||"Unnamed report")}</strong><div class="muted">${escHtml(i.message||"")}</div></div><div class="queue-row-actions"><span class="${cls}">${escHtml(status)}</span>${actions.join("")}</div><pre class="queue-details" ${openQueueDetails.has(id)?"":"hidden"}></pre></div>`;}).join(""):'<div class="muted">Queue is empty.</div>';if(items.some(i=>i.status==="delivered"))box.insertAdjacentHTML("beforeend",'<button data-readonly-safe onclick="downloadQueueZip()">Download delivery ZIP</button>');box.querySelectorAll("[data-qaction]").forEach(button=>button.addEventListener("click",()=>{const id=button.dataset.qid;switch(button.dataset.qaction){case"details":openQueueItem(id);break;case"retry":retryQueueItem(id);break;case"cancel":cancelQueueItem(id);break;case"delivered":markQueueDelivered(id);break;case"skip":skipQueueItem(id);break;}}));for(const id of openQueueDetails){const row=box.querySelector(`[data-queue-id="${CSS.escape(id)}"]`);const panel=row&&row.querySelector(".queue-details");if(panel)loadQueueItemDetails(id,panel);}}catch(e){}}
+    async function refreshQueue(){const badge=document.getElementById("queueBadge"),box=document.getElementById("queueOutput");if(!badge&&!box)return;try{const d=await round5Fetch("/api/queue/status");const items=d.items||[];const activeCount=items.filter(i=>!["delivered","skipped","cancelled"].includes(i.status)).length;if(badge){badge.textContent=String(activeCount);badge.style.display=activeCount?"inline-block":"none";badge.title=`${activeCount} active queue item${activeCount===1?"":"s"}`;}if(!box)return;box.innerHTML=items.length?items.map(i=>{const id=String(i.id);const status=String(i.status||"unknown");const terminal=["delivered","skipped","cancelled"].includes(status);const cls=status==="failed"?"fail":status==="delivered"?"pass":status==="skipped"||status==="cancelled"?"warn":"pass";const actions=[`<button type="button" data-qaction="details" data-qid="${escHtml(id)}">Details</button>`];if(status==="failed")actions.push(`<button type="button" data-qaction="retry" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Retry</button>`);if(!terminal)actions.push(`<button type="button" data-qaction="cancel" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Cancel</button>`);if(["generated","compiled"].includes(status)){actions.push(`<button type="button" data-qaction="delivered" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Mark delivered</button>`);actions.push(`<button type="button" data-qaction="skip" data-qid="${escHtml(id)}" ${round5ReadOnly?'disabled title="Read-only mode"':''}>Skip</button>`);}return `<div class="queue-row" data-queue-id="${escHtml(id)}"><div><strong>${escHtml(i.name||"Unnamed report")}</strong><div class="muted">${escHtml(i.message||"")}</div></div><div class="queue-row-actions"><span class="${cls}">${escHtml(status)}</span>${actions.join("")}</div><pre class="queue-details" ${openQueueDetails.has(id)?"":"hidden"}></pre></div>`;}).join(""):'<div class="muted">Queue is empty.</div>';if(items.some(i=>i.status==="delivered"))box.insertAdjacentHTML("beforeend",'<button data-readonly-safe onclick="downloadQueueZip()">Download delivery ZIP</button>');box.querySelectorAll("[data-qaction]").forEach(button=>button.addEventListener("click",()=>{const id=button.dataset.qid;switch(button.dataset.qaction){case"details":openQueueItem(id);break;case"retry":retryQueueItem(id);break;case"cancel":cancelQueueItem(id);break;case"delivered":markQueueDelivered(id);break;case"skip":skipQueueItem(id);break;}}));for(const id of openQueueDetails){const row=box.querySelector(`[data-queue-id="${CSS.escape(id)}"]`);const panel=row&&row.querySelector(".queue-details");if(panel)loadQueueItemDetails(id,panel);}}catch(e){}}
     async function downloadQueueZip(){try{const d=await round5Fetch("/api/queue/status");const files=[];for(const i of d.items||[]){if(i.status!=="delivered")continue;const detail=await round5Fetch("/api/queue/item?id="+encodeURIComponent(i.id));if(detail.item&&detail.item.jrxml)files.push({filename:(i.name||"report")+".jrxml",content:detail.item.jrxml});}if(!files.length)return;const z=await round5Fetch("/api/bundle-zip","POST",{files});const bytes=Uint8Array.from(atob(z.zipBase64),c=>c.charCodeAt(0));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/zip"}));a.download="delivery.zip";a.click();}catch(e){showToast(e.message,"error");}}
     async function markQueueDelivered(id){try{await round5Fetch("/api/queue/mark-delivered","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
     async function skipQueueItem(id){try{await round5Fetch("/api/queue/skip","POST",{id});refreshQueue();}catch(e){showToast(e.message,"error");}}
@@ -3766,20 +3808,20 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function dismissArchetypeCandidate(){archetypeCandidate=null;document.getElementById("archetypeReview").style.display="none";}
     async function draftSqlFromDescription(){try{const d=await round5Fetch("/api/sql-draft","POST",{request:document.getElementById("ragRequest").value,groups:currentConfig.groups||[],fields:currentConfig.fields||[],parameters:currentConfig.parameters||[],schemaRows});document.getElementById("sqlDraftOutput").value=d.sql||"";document.getElementById("sqlAliases").textContent="Aliases: "+JSON.stringify(d.aliases||{});document.getElementById("sqlStatus").textContent=d.confidence+" "+(d.joinNotes||[]).join("; ")+" "+(d.findings||[]).map(x=>x.message).join(" ");}catch(e){showToast(e.message,"error");}}
     async function openPdfPreviewTab(){const lang=document.getElementById("pdfOpenLang").value;if(!window.__pdfBlobUrls||!window.__pdfBlobUrls[lang]){await generatePdfPreview();}const url=window.__pdfBlobUrls&&window.__pdfBlobUrls[lang];if(url)window.open(url,"_blank","noopener");}
-    async function loadRound5Metadata(){try{const [a,p,g,rt,dict,used,fr,mem]=await Promise.all([round5Fetch("/api/archetypes"),round5Fetch("/api/project/list"),round5Fetch("/api/glossary"),round5Fetch("/api/runtime"),round5Fetch("/api/params-dict"),round5Fetch("/api/params-dict/used-by"),round5Fetch("/api/fragments"),round5Fetch("/api/rag-memory")]);round5HistoryLimit=Number(rt.historyLimit)||100;ragMemoryRows=mem.mappings||[];renderRagMemory();document.getElementById("archetypeSelect").innerHTML='<option value="">New from archetype…</option>'+(a.archetypes||[]).map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");glossaryRows=g.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));dictionaryRows=Object.entries(dict.dictionary||{}).map(([name,v])=>({name,...v}));savedDictionaryRows=JSON.parse(JSON.stringify(dict.dictionary||{}));dictionaryUsedBy=used.usedBy||{};document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows,null,2);document.getElementById("paramsDictEditor").value=JSON.stringify(dict.dictionary||{},null,2);document.getElementById("paramsUsedBy").textContent="Used by: "+JSON.stringify(dictionaryUsedBy);renderGlossaryTable();renderDictionaryTable();updateDictionarySaveState();document.getElementById("fragmentStatus").innerHTML='<div>Folder: '+escHtml(fr.folder||"")+'</div>'+Object.entries(fr.raw||{}).map(([n,raw])=>`<details><summary>${escHtml(n)} — ${(fr.rejected||[]).some(x=>x.name===n)?"rejected":"loaded / inactive unless enabled"}</summary><pre>${escHtml(raw)}</pre></details>`).join("")+(fr.rejected||[]).map(x=>`<div class="audit-item">Rejected ${escHtml(x.name||"")}: ${escHtml(x.ruleId||x.reason||"")}</div>`).join("");const banner=document.getElementById("round5Banner");round5ReadOnly=Boolean(rt.readOnly);applyReadOnlyMode();document.getElementById("logoutButton").style.display=rt.authRequired?"inline-block":"none";document.getElementById("runtimeStatus").textContent=`Queue: ${JSON.stringify(rt.queue||{})} · autosave ${rt.autosaveKey?"available":"not available"}`;if(rt.authRequired||rt.https||rt.readOnly){banner.textContent=rt.readOnly?"READ-ONLY MODE — writes are disabled.":(rt.https?"HTTPS enabled.":"Authenticated session.");banner.style.display="block";}const presets=[];for(const s of ["A4","A3"])for(const o of ["portrait","landscape"])for(const m of ["narrow","normal","wide"])presets.push(`${s}-${o}-${m}`);document.getElementById("pagePresetSelect").innerHTML='<option value="">Page preset (unchanged)</option>'+presets.map(x=>`<option value="${x}">${x}</option>`).join("");}catch(e){}}
-    document.getElementById("pagePresetSelect").addEventListener("change",e=>{if(e.target.value){currentConfig.pagePreset=e.target.value;markActiveAndSchedule();}});
-    document.getElementById("excelFriendlyToggle").addEventListener("change",e=>{currentConfig.excelFriendly=e.target.checked;markActiveAndSchedule();});
-    document.getElementById("kpiLayoutSelect").addEventListener("change",e=>{currentConfig.kpiLayout=e.target.value;markActiveAndSchedule();});
-    document.getElementById("chartsEditor").addEventListener("change",()=>{try{currentConfig.charts=JSON.parse(document.getElementById("chartsEditor").value||"[]");markActiveAndSchedule();}catch(e){showToast("Charts must be valid JSON","error");}});
-    document.getElementById("arabicIndicDigitsToggle").addEventListener("change",e=>{currentConfig.arabicIndicDigits=e.target.checked;markActiveAndSchedule();});
-    document.getElementById("useFragmentsToggle").addEventListener("change",e=>{currentConfig.useFragments=e.target.checked;markActiveAndSchedule();});
+    async function loadRound5Metadata(){try{const rt=await round5Fetch("/api/runtime");round5HistoryLimit=Number(rt.historyLimit)||100;round5ReadOnly=Boolean(rt.readOnly);applyReadOnlyMode();const logoutBtn=document.getElementById("logoutButton");if(logoutBtn)logoutBtn.style.display=rt.authRequired?"inline-block":"none";const rtStatus=document.getElementById("runtimeStatus");if(rtStatus)rtStatus.textContent=`Queue: ${JSON.stringify(rt.queue||{})} · autosave ${rt.autosaveKey?"available":"not available"}`;const banner=document.getElementById("round5Banner");if(banner&&(rt.authRequired||rt.https||rt.readOnly)){banner.textContent=rt.readOnly?"READ-ONLY MODE — writes are disabled.":(rt.https?"HTTPS enabled.":"Authenticated session.");banner.style.display="block";}}catch(e){}}
+    document.getElementById("pagePresetSelect")?.addEventListener("change",e=>{if(e.target.value){currentConfig.pagePreset=e.target.value;markActiveAndSchedule();}});
+    document.getElementById("excelFriendlyToggle")?.addEventListener("change",e=>{currentConfig.excelFriendly=e.target.checked;markActiveAndSchedule();});
+    document.getElementById("kpiLayoutSelect")?.addEventListener("change",e=>{currentConfig.kpiLayout=e.target.value;markActiveAndSchedule();});
+    document.getElementById("chartsEditor")?.addEventListener("change",()=>{try{currentConfig.charts=JSON.parse(document.getElementById("chartsEditor").value||"[]");markActiveAndSchedule();}catch(e){showToast("Charts must be valid JSON","error");}});
+    document.getElementById("arabicIndicDigitsToggle")?.addEventListener("change",e=>{currentConfig.arabicIndicDigits=e.target.checked;markActiveAndSchedule();});
+    document.getElementById("useFragmentsToggle")?.addEventListener("change",e=>{currentConfig.useFragments=e.target.checked;markActiveAndSchedule();});
     document.getElementById("pdfPageSize").addEventListener("change",e=>{currentConfig.previewPageSize=e.target.value;markActiveAndSchedule();});
     setInterval(()=>{if(hasActiveReport&&!round5ReadOnly)round5Fetch("/api/project/autosave","POST",{workspace:{reports:loadedReports.map(r=>({name:r.fileName,config:r.config,sourceJrxml:r.sourceJrxml||"",generatedJrxml:r.jrxml||"",lastAudit:r.audit||null})),activeReportIndex}}).catch(()=>{});},30000);
     loadRound5Metadata();refreshQueue();
     round5Fetch("/api/project/autosave/recover").then(d=>{if(d.autosave){const banner=document.getElementById("recoveryBanner");banner.style.display="block";banner.innerHTML=`Unsaved workspace from ${escHtml(d.autosave.updatedAt||"a previous session")} ${round5ReadOnly?"":"<button type=\"button\" class=\"primary-btn\" onclick=\"recoverAutosave()\">Recover</button>"} <button type="button" onclick="dismissAutosave()">Dismiss</button>`;window.round5Autosave=d.autosave;}}).catch(()=>{});
     function recoverAutosave(){if(round5ReadOnly){showToast("Recovery is disabled in read-only mode","warning");return;}const a=window.round5Autosave;if(!a)return;loadedReports=(a.workspace||{}).reports||[];activeReportIndex=loadedReports.length?0:-1;if(activeReportIndex>=0)selectLoadedReport(0);renderChosenReportsList();dismissAutosave();}
     function dismissAutosave(){document.getElementById("recoveryBanner").style.display="none";window.round5Autosave=null;}
-    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(document.getElementById("utilityPanel").classList.contains("open")){closeUtilityPanel();return;}if(document.getElementById("workflowDrawer").classList.contains("open")){closeWorkflowDrawer();return;}document.getElementById("runtimePopover").style.display="none";}if((e.ctrlKey||e.metaKey)&&!e.altKey){const target=e.target;const editable=target&&(target.isContentEditable||/^(INPUT|TEXTAREA)$/.test(target.tagName));if(editable)return;const key=e.key.toLowerCase();if(key==="z"){e.preventDefault();e.shiftKey?round5Redo():round5Undo();}else if(key==="y"){e.preventDefault();round5Redo();}}});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(document.getElementById("utilityPanel")?.classList.contains("open")){closeUtilityPanel();return;}if(document.getElementById("workflowDrawer")?.classList.contains("open")){closeWorkflowDrawer();return;}document.getElementById("runtimePopover").style.display="none";}if((e.ctrlKey||e.metaKey)&&!e.altKey){const target=e.target;const editable=target&&(target.isContentEditable||/^(INPUT|TEXTAREA)$/.test(target.tagName));if(editable)return;const key=e.key.toLowerCase();if(key==="z"){e.preventDefault();e.shiftKey?round5Redo():round5Undo();}else if(key==="y"){e.preventDefault();round5Redo();}}});
     window.addEventListener("resize",()=>{document.getElementById("mobileHeaderToggle").style.display=window.innerWidth<1024?"inline-flex":"none";if(window.innerWidth>=1024){document.body.classList.remove("mobile-menu-open");document.getElementById("mobileHeaderToggle").setAttribute("aria-expanded","false");}});
     document.addEventListener("keydown", e => {
       if(e.key==="Escape"&&document.body.classList.contains("mobile-menu-open")){toggleMobileHeaderMenu();return;}

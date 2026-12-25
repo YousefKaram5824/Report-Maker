@@ -56,8 +56,6 @@ class RagPhase5HistoryTests(unittest.TestCase):
 
         self.assertIn("loadRagEvalAnalytics", app.WEB_UI_HTML)
         self.assertIn("Language deltas", app.WEB_UI_HTML)
-        self.assertIn('id="ragEvalAnalytics"', app.WEB_UI_HTML)
-        self.assertIn('id="ragEvalMetric"', app.WEB_UI_HTML)
         self.assertIn("<polyline", app.WEB_UI_HTML)
 
     def test_phase8_quality_gates_are_bounded_aggregate_only_and_detect_regression(self):
@@ -77,7 +75,6 @@ class RagPhase5HistoryTests(unittest.TestCase):
         import hmis_jrxml_studio_5 as app
 
         self.assertIn("/api/rag-eval/quality-gates", app.WEB_UI_HTML)
-        self.assertIn('id="ragEvalBaseline"', app.WEB_UI_HTML)
         self.assertIn("exportRagQualityGates", app.WEB_UI_HTML)
 
     def test_phase9_threshold_parser_and_aggregate_projection_are_deterministic(self):

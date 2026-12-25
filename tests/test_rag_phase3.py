@@ -45,8 +45,6 @@ class RagPhase3EvaluationTests(unittest.TestCase):
         import hmis_jrxml_studio_5 as app
 
         html = app.WEB_UI_HTML
-        self.assertIn('id="ragEvalCases"', html)
-        self.assertIn('id="ragEvalResult"', html)
         self.assertIn('"/api/rag-eval"', html)
         self.assertIn("Cases needing review", html)
         self.assertIn("loadRagEvalCorpus", html)

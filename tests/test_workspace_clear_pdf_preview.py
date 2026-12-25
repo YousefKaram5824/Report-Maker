@@ -14,7 +14,7 @@ class WorkspaceClearPdfPreviewTests(unittest.TestCase):
         self.assertIn('id="dbTools"', panel)
         self.assertIn('id="pdfPreviewFrames"', panel)
         preview_tab_start = html.index('<div id="tab-preview"')
-        preview_tab_end = html.index('<div id="tab-xml"', preview_tab_start)
+        preview_tab_end = html.index('<div id="tab-query"', preview_tab_start)
         self.assertNotIn('id="dbTools"', html[preview_tab_start:preview_tab_end])
         self.assertIn('onclick="openUtilityPanel(\'pdf\')"', html)
         self.assertIn('onclick="switchUtilityView(\'db\')"', html)
