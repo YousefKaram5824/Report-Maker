@@ -345,6 +345,134 @@ class ProductionRagUpgradesTests(unittest.TestCase):
         self.assertEqual(studio._parse_db_schemas(["HMIS", "FMIS"]), ["HMIS", "FMIS"])
         self.assertEqual(studio._parse_db_schemas(""), [])
 
+    def test_catalog_tables_page_column_and_all_search_scopes(self):
+        from unittest import mock
+        import hmis_jrxml_studio_5 as studio
+
+        fake_catalog = {
+            "source": "test",
+            "format": "csv",
+            "tables": {
+                "AHTRNHST": {
+                    "objectType": "TABLE",
+                    "owner": "HMIS",
+                    "comment": "Transaction history",
+                    "columns": [
+                        {"COLUMN_NAME": "THTTAM", "COLUMN_COMMENTS": "Total bill amount", "COLUMN_PURPOSE": "Revenue"},
+                        {"COLUMN_NAME": "THHSCD", "COLUMN_COMMENTS": "Hospital code", "COLUMN_PURPOSE": "Tenant"},
+                    ],
+                },
+                "TYCLINIC": {
+                    "objectType": "TABLE",
+                    "owner": "HMIS",
+                    "comment": "Clinics",
+                    "columns": [
+                        {"COLUMN_NAME": "CLCLNL", "COLUMN_COMMENTS": "Clinic English name", "COLUMN_PURPOSE": "Label"},
+                        {"COLUMN_NAME": "CLHSCD", "COLUMN_COMMENTS": "Hospital code", "COLUMN_PURPOSE": "Tenant"},
+                    ],
+                },
+            },
+        }
+        with mock.patch.object(studio, "load_builtin_catalog", return_value=fake_catalog):
+            t_only = studio.catalog_tables_page("THTTAM", scope="tables")
+            self.assertEqual(t_only["matchedTables"], 0)
+
+            c_only = studio.catalog_tables_page("THTTAM", scope="columns")
+            self.assertEqual(c_only["matchedTables"], 1)
+            self.assertEqual(c_only["totalMatchedColumns"], 1)
+            self.assertEqual(c_only["tables"][0]["tableName"], "AHTRNHST")
+            self.assertEqual(c_only["tables"][0]["matchedColumns"], ["THTTAM"])
+
+            suffix_cols = studio.catalog_tables_page("HSCD*", scope="columns")
+            self.assertEqual(suffix_cols["matchedTables"], 2)
+            self.assertEqual(suffix_cols["totalMatchedColumns"], 2)
+
+            comment_match = studio.catalog_tables_page("*REVENUE*", scope="columns")
+            self.assertEqual(comment_match["matchedTables"], 1)
+            self.assertEqual(comment_match["tables"][0]["tableName"], "AHTRNHST")
+
+            combined = studio.catalog_tables_page("TYCLIN", scope="all")
+            self.assertEqual(combined["matchedTables"], 1)
+            self.assertEqual(combined["tables"][0]["tableName"], "TYCLINIC")
+
+    def test_preview_query_extraction_and_bind_builder(self):
+        import hmis_jrxml_studio_5 as studio
+
+        jrxml = """<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="t">
+  <parameter name="hscd" class="java.lang.String"><defaultValueExpression><![CDATA["01"]]></defaultValueExpression></parameter>
+  <parameter name="min_amt" class="java.math.BigDecimal"><defaultValueExpression><![CDATA[new BigDecimal("10.5")]]></defaultValueExpression></parameter>
+  <parameter name="lang" class="java.lang.String"/>
+  <queryString><![CDATA[SELECT CLCLCD FROM TYCLINIC WHERE CLHSCD = $P{hscd} AND AMT >= $P{min_amt} AND $P{lang} = 'L']]></queryString>
+</jasperReport>"""
+        sql, declared = studio._extract_jrxml_query_and_params(jrxml)
+        self.assertIn("FROM TYCLINIC", sql)
+        self.assertEqual(declared["hscd"]["default"], "01")
+        self.assertEqual(declared["min_amt"]["default"], "10.5")
+
+        binds = studio._build_preview_test_binds(sql, declared, user_params={"hscd": "02"}, lang="A")
+        self.assertEqual(binds["hscd"], {"class": "java.lang.String", "value": "02"})
+        self.assertEqual(binds["min_amt"], {"class": "java.math.BigDecimal", "value": "10.5"})
+        self.assertEqual(binds["lang"], {"class": "java.lang.String", "value": "A"})
+
+    def test_api_preview_database_and_auto_fallback_modes(self):
+        import io, json
+        from unittest import mock
+        import hmis_jrxml_studio_5 as studio
+
+        jrxml = """<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="t">
+  <parameter name="hscd" class="java.lang.String"><defaultValueExpression><![CDATA["01"]]></defaultValueExpression></parameter>
+  <queryString><![CDATA[SELECT CLCLCD, CLCLNL FROM TYCLINIC WHERE CLHSCD = $P{hscd}]]></queryString>
+  <field name="CLCLCD" class="java.lang.String"/>
+  <field name="CLCLNL" class="java.lang.String"/>
+</jasperReport>"""
+
+        def _call_preview(payload):
+            sent = {}
+            handler = studio.StudioRequestHandler.__new__(studio.StudioRequestHandler)
+            handler.client_address = ("127.0.0.1", 12345)
+            handler.server = mock.MagicMock()
+            handler.server.jasper_home_override = ""
+            handler.server.work_dir = "."
+            handler.server.db_config = {
+                "jdbcUrl": "jdbc:oracle:thin:@127.0.0.1:1521:xe",
+                "username": "HMIS",
+                "password": "secret",
+                "driverJar": "",
+                "driverClass": "",
+            }
+            handler._send_json = lambda obj, code=200: sent.update({"body": obj, "code": code})
+            handler._post_compute_routes("/api/preview", payload)
+            return sent["code"], sent["body"]
+
+        fake_rows = [{"CLCLCD": "C1", "CLCLNL": "Cardiology"}, {"CLCLCD": "C2", "CLCLNL": "Pediatrics"}]
+        with mock.patch.object(studio, "query_database", return_value={"ok": True, "rows": fake_rows, "columns": ["CLCLCD", "CLCLNL"]}), \
+             mock.patch.object(studio, "preview_report", return_value={"ok": True, "outputs": {"L": {"pdfBase64": "QQ=="}}, "warnings": []}) as m_prev:
+            code, body = _call_preview({"xml": jrxml, "dataSource": "database", "rowLimit": 25, "lang": "L"})
+            self.assertEqual(code, 200)
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["dataSourceUsed"], "database")
+            self.assertEqual(body["rowCount"], 2)
+            self.assertEqual(m_prev.call_args[0][1], fake_rows)
+
+        with mock.patch.object(studio, "query_database", return_value={"ok": False, "status": 503, "error": "ORA-12541: TNS:no listener", "oraCode": 12541}):
+            code, body = _call_preview({"xml": jrxml, "dataSource": "database", "lang": "L"})
+            self.assertEqual(code, 503)
+            self.assertFalse(body["ok"])
+            self.assertEqual(body["dataSourceUsed"], "database")
+            self.assertEqual(body["oraCode"], 12541)
+
+        with mock.patch.object(studio, "query_database", return_value={"ok": False, "error": "host unreachable"}), \
+             mock.patch.object(studio, "generate_sample_data", return_value={"ok": True, "rows": [{"CLCLCD": "S1", "CLCLNL": "Sample"}]}), \
+             mock.patch.object(studio, "preview_report", return_value={"ok": True, "outputs": {"L": {"pdfBase64": "QQ=="}}, "warnings": []}):
+            code, body = _call_preview({"xml": jrxml, "dataSource": "auto", "lang": "L"})
+            self.assertEqual(code, 200)
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["dataSourceUsed"], "sample")
+            self.assertIn("host unreachable", body["dbFallbackError"])
+            self.assertTrue(any("fell back to synthetic sample data" in w for w in body["warnings"]))
+
 
 class GlossaryAndEncodingTests(unittest.TestCase):
     def test_glossary_store_translation_and_csv_roundtrip(self):

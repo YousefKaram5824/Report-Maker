@@ -763,7 +763,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
       <div id="tab-schema" class="tab-content desk">
         <div class="schema-toolbar">
-          <input id="schemaSearch" type="search" autocomplete="off" placeholder="Filter tables: *PAT (starts with), PAT* (ends with), *PAT* (contains)…" oninput="onSchemaFilterInput()" />
+          <input id="schemaSearch" type="search" autocomplete="off" placeholder="Search tables or columns: *PAT (starts with), PAT* (ends with), *PAT* (contains), THTTAM…" oninput="onSchemaFilterInput()" />
+          <select id="schemaSearchScope" style="width:auto;" aria-label="Search scope" onchange="setSchemaSearchScope(this.value)">
+            <option value="all" selected>Tables &amp; Columns</option>
+            <option value="tables">Tables only</option>
+            <option value="columns">Columns only</option>
+          </select>
           <button type="button" onclick="clearSchemaFilter()">Clear</button>
           <select id="schemaPageSize" style="width:auto;" aria-label="Tables per page" onchange="setSchemaPageSize(this.value)">
             <option value="25">25 / page</option>
@@ -826,13 +831,20 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         <div class="panel">
           <div class="panel-title">Real JasperReports PDF preview / معاينة JasperReports</div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="1000" value="10" style="width:80px;">
+            <label for="pdfPreviewDataSource" style="margin:0;">Data</label>
+            <select id="pdfPreviewDataSource" style="width:auto;" aria-label="PDF preview data source" onchange="refreshPdfPreviewParams()">
+              <option value="auto" selected>Live Oracle DB (auto-fallback)</option>
+              <option value="database">Live Oracle DB (strict)</option>
+              <option value="sample">Synthetic sample data</option>
+            </select>
+            <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="500" value="25" style="width:74px;">
             <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
             <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
             <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <span id="pdfPreviewStatus" class="muted"></span>
           </div>
+          <div id="pdfPreviewParamsBar" class="panel" style="display:none;margin-top:8px;padding:6px 8px;font-size:11px;"></div>
           <details id="pdfWarningDetails" style="margin-top:8px;"><summary>Preview and target warnings</summary><div id="pdfPreviewWarning" class="muted"></div></details>
           <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px;">
             <div><strong>English</strong><embed id="pdfPreviewL" type="application/pdf" style="width:100%;height:360px;border:1px solid #d8dee8;display:none;"></div>
@@ -1529,19 +1541,71 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       await generatePdfPreview(lastOracleRows);
     }
 
+    function _extractSqlParamNames(xmlText) {
+      const m = String(xmlText || "").match(/<queryString[^>]*>([\s\S]*?)<\/queryString>/i);
+      if (!m) return [];
+      const sql = m[1].replace(/<!\[CDATA\[|\]\]>/g, "");
+      const found = [];
+      const re = /\$P\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+      let match;
+      while ((match = re.exec(sql)) !== null) {
+        const name = match[1];
+        if (name.toLowerCase() !== "lang" && !found.includes(name)) found.push(name);
+      }
+      return found;
+    }
+
+    function refreshPdfPreviewParams() {
+      const bar = document.getElementById("pdfPreviewParamsBar");
+      const dsEl = document.getElementById("pdfPreviewDataSource");
+      if (!bar) return;
+      const mode = dsEl ? dsEl.value : "auto";
+      const names = _extractSqlParamNames(latestJrxml || "");
+      if (mode === "sample" || !names.length) {
+        bar.style.display = "none";
+        return;
+      }
+      const existing = {};
+      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => { existing[inp.dataset.pdfParam] = inp.value; });
+      const defaults = {};
+      (currentConfig.parameters || []).forEach(p => { if (p && p.name) defaults[p.name] = String(p.defaultValue || "").replace(/^"|"$/g, ""); });
+      bar.style.display = "block";
+      bar.innerHTML = `<strong style="font-size:11px;">Live DB query parameters</strong><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">${names.map(name => {
+        const val = existing[name] !== undefined ? existing[name] : (defaults[name] || (name.toLowerCase() === "hscd" ? "01" : ""));
+        return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" style="width:120px;padding:2px 5px;font-size:11px;" placeholder="value" /></label>`;
+      }).join("")}</div>`;
+    }
+
+    function _collectPdfPreviewParams() {
+      const out = {};
+      const bar = document.getElementById("pdfPreviewParamsBar");
+      if (!bar) return out;
+      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => {
+        if (inp.value !== "") out[inp.dataset.pdfParam] = inp.value;
+      });
+      return out;
+    }
+
     async function generatePdfPreview(overrideRows = null) {
       const requestId = ++pdfPreviewGenerationId;
       const status = document.getElementById("pdfPreviewStatus");
       const warning = document.getElementById("pdfPreviewWarning");
       if (!latestJrxml) { if (status) status.textContent = "Generate the JRXML first."; return; }
+      refreshPdfPreviewParams();
       const useRealRows = Array.isArray(overrideRows) && overrideRows.length > 0;
-      if (status) status.textContent = useRealRows ? `Rendering PDF with ${overrideRows.length} real Oracle row(s)…` : "Generating…";
+      const dsEl = document.getElementById("pdfPreviewDataSource");
+      const requestedSource = useRealRows ? "sample" : (dsEl ? dsEl.value : "auto");
+      const rowLimit = Math.max(1, Math.min(500, Number(document.getElementById("pdfPreviewRows").value || 25)));
+      if (status) {
+        if (useRealRows) status.textContent = `Rendering PDF with ${overrideRows.length} real Oracle row(s)…`;
+        else if (requestedSource !== "sample") status.textContent = `Fetching up to ${rowLimit} live Oracle row(s) and rendering PDF…`;
+        else status.textContent = "Generating…";
+      }
       if (warning) warning.textContent = "";
       try {
-        let previewRows = overrideRows;
-        if (!useRealRows) {
-          const rows = Number(document.getElementById("pdfPreviewRows").value || 10);
-          const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows, reportName:(currentConfig.reportName || "report")})});
+        let previewRows = useRealRows ? overrideRows : [];
+        if (!useRealRows && requestedSource === "sample") {
+          const sample = await fetch("/api/sample-data/generate", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:latestJrxml, rows:rowLimit, reportName:(currentConfig.reportName || "report")})});
           const sd = await sample.json();
           if (requestId !== pdfPreviewGenerationId) return;
           if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
@@ -1551,7 +1615,28 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const pageSize = document.getElementById("pdfPageSize").value;
         const dims = pageSize === "A3" ? (currentConfig.orientation === "Landscape" ? [1191,842] : [842,1191]) : (currentConfig.orientation === "Landscape" ? [842,595] : [595,842]);
         const resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
-        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({xml:resizedXml, sampleData:previewRows, params:{}, lang:document.getElementById("pdfPreviewLang").value})});
+        const payload = {
+          xml: resizedXml,
+          sampleData: previewRows,
+          dataSource: requestedSource,
+          rowLimit,
+          params: _collectPdfPreviewParams(),
+          lang: document.getElementById("pdfPreviewLang").value,
+          reportName: (currentConfig.reportName || "report"),
+        };
+        if (requestedSource !== "sample") {
+          const jdbcEl = document.getElementById("dbJdbcUrl");
+          const userEl = document.getElementById("dbUsername");
+          const passEl = document.getElementById("dbPassword");
+          const jarEl = document.getElementById("dbDriverJar");
+          const clsEl = document.getElementById("dbDriverClass");
+          if (jdbcEl && jdbcEl.value.trim()) payload.jdbcUrl = jdbcEl.value.trim();
+          if (userEl && userEl.value.trim()) payload.username = userEl.value.trim();
+          if (passEl && passEl.value) payload.password = passEl.value;
+          if (jarEl && jarEl.value.trim()) payload.driverJar = jarEl.value.trim();
+          if (clsEl && clsEl.value.trim()) payload.driverClass = clsEl.value.trim();
+        }
+        const pr = await fetch("/api/preview", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
         const d = await pr.json();
         if (requestId !== pdfPreviewGenerationId) return;
         if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
@@ -1559,7 +1644,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const arabic = d.outputs && d.outputs.A;
         if (warning) { const messages=(d.warnings||[]).concat(d.targetWarnings||[]).map(x=>typeof x==="string"?x:(x.message||JSON.stringify(x))); if(arabic&&arabic.missingGlyphs===true)messages.push("Arabic preview reports missing glyphs / square characters; verify DejaVu Sans and Identity-H in the runtime."); warning.textContent=[...new Set(messages)].join("\n")||"No preview or target warnings."; }
         else if (warning && arabic && arabic.missingGlyphs === null) warning.textContent = "Arabic glyph status is unknown; inspect extracted text if square characters appear and verify DejaVu Sans / Identity-H.";
-        const sourceLabel = useRealRows ? `${overrideRows.length} real Oracle row(s) — local only` : "synthetic sample data";
+        const usedDb = useRealRows || d.dataSourceUsed === "database";
+        const countUsed = useRealRows ? overrideRows.length : Number(d.rowCount || 0);
+        const sourceLabel = usedDb
+          ? `${countUsed} real Oracle row(s) — local DB`
+          : (d.dbFallbackError ? "synthetic sample data (DB fallback)" : "synthetic sample data");
         if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms) · ${sourceLabel}`;
       } catch (e) { if (requestId === pdfPreviewGenerationId && status) status.textContent = e.message || "Preview failed"; }
     }
@@ -1829,15 +1918,18 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     const schemaExplorerState = {
       query: "",
+      scope: "all",
       page: 1,
       pageSize: 50,
       totalPages: 1,
       totalTables: 0,
       totalColumns: 0,
       matchedTables: 0,
+      totalMatchedColumns: 0,
       selectedTable: "",
       tables: [],
       columns: [],
+      lastTableMeta: {},
       useLocalRows: false,
       tablesReqSeq: 0,
       colsReqSeq: 0,
@@ -1869,9 +1961,28 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function _formatSchemaMatchLabel(count, rawQuery, mode, term) {
       const n = Number(count || 0).toLocaleString();
       if (!rawQuery || mode === "all" || !term) return `${n} total`;
-      if (mode === "contains") return `${n} contain "${term}"`;
-      if (mode === "suffix") return `${n} end with "${term}"`;
-      return `${n} start with "${term}"`;
+      const colNote = schemaExplorerState.scope !== "tables" && schemaExplorerState.totalMatchedColumns
+        ? ` (${Number(schemaExplorerState.totalMatchedColumns).toLocaleString()} cols)`
+        : "";
+      if (mode === "contains") return `${n} contain "${term}"${colNote}`;
+      if (mode === "suffix") return `${n} end with "${term}"${colNote}`;
+      return `${n} start with "${term}"${colNote}`;
+    }
+
+    function _matchesSchemaWildcard(value, parsedFilter) {
+      const text = String(value || "").toUpperCase();
+      if (!parsedFilter || parsedFilter.mode === "all" || !parsedFilter.term) return true;
+      if (parsedFilter.mode === "contains") return text.includes(parsedFilter.term);
+      if (parsedFilter.mode === "suffix") return text.endsWith(parsedFilter.term);
+      return text.startsWith(parsedFilter.term);
+    }
+
+    function _columnMatchesSchemaFilter(row, parsedFilter) {
+      if (!row || !parsedFilter || parsedFilter.mode === "all" || !parsedFilter.term) return false;
+      const cname = String(row.COLUMN_NAME || "").trim();
+      const comment = String(row.COLUMN_COMMENTS || "").toUpperCase();
+      const purpose = String(row.COLUMN_PURPOSE || "").toUpperCase();
+      return _matchesSchemaWildcard(cname, parsedFilter) || comment.includes(parsedFilter.term) || purpose.includes(parsedFilter.term);
     }
 
     function _localTablesGrouped() {
@@ -1928,18 +2039,25 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (!list) return;
       if (!schemaExplorerState.tables.length) {
         let msg = "No schema loaded yet. Save your Oracle catalog or upload a TOAD CSV/XLSX export.";
-        if (parsedFilter.mode === "contains") msg = `No tables contain "${escHtml(parsedFilter.term)}".`;
-        else if (parsedFilter.mode === "suffix") msg = `No tables end with "${escHtml(parsedFilter.term)}".`;
-        else if (parsedFilter.mode === "prefix") msg = `No tables start with "${escHtml(parsedFilter.term)}".`;
+        const targetLabel = schemaExplorerState.scope === "columns" ? "columns" : (schemaExplorerState.scope === "all" ? "tables or columns" : "tables");
+        if (parsedFilter.mode === "contains") msg = `No ${targetLabel} contain "${escHtml(parsedFilter.term)}".`;
+        else if (parsedFilter.mode === "suffix") msg = `No ${targetLabel} end with "${escHtml(parsedFilter.term)}".`;
+        else if (parsedFilter.mode === "prefix") msg = `No ${targetLabel} start with "${escHtml(parsedFilter.term)}".`;
         list.innerHTML = `<div class="audit-item" style="margin:8px;">${msg}</div>`;
         return;
       }
       list.innerHTML = schemaExplorerState.tables.map((t) => {
         const active = t.tableName === schemaExplorerState.selectedTable ? " active" : "";
         const comment = t.comment ? `<span class="schema-table-comment" title="${escHtml(t.comment)}">${escHtml(t.comment)}</span>` : "";
+        const colHits = Array.isArray(t.matchedColumns) ? t.matchedColumns : [];
+        const colHitCount = Number(t.matchedColumnCount || colHits.length || 0);
+        const colPreview = colHitCount
+          ? `<span class="schema-table-comment" style="color:var(--teal-dark);font-weight:600;" title="Matching columns: ${escHtml(colHits.join(", "))}">${colHitCount} matching col${colHitCount === 1 ? "" : "s"}: ${escHtml(colHits.slice(0, 3).join(", "))}${colHitCount > 3 ? "…" : ""}</span>`
+          : "";
         return `<div class="schema-table-item${active}" draggable="true" data-table="${escHtml(t.tableName)}" ondragstart="onSchemaTableDragStart(event, this.dataset.table)" onclick="selectSchemaTable(this.dataset.table)" role="button" tabindex="0">
           <span style="min-width:0;flex:1 1 auto;overflow:hidden;">
             <span class="schema-table-name" title="${escHtml(t.tableName)}">${escHtml(t.tableName)}</span>
+            ${colPreview}
             ${comment}
           </span>
           <span style="display:flex;align-items:center;gap:4px;flex:0 0 auto;">
@@ -1957,7 +2075,19 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const metaEl = document.getElementById("schemaSelectedTableMeta");
       const relBar = document.getElementById("schemaRelatedTablesBar");
       const box = document.getElementById("schemaColumnsOutput");
-      visibleSchemaRows = schemaExplorerState.columns || [];
+      const rawCols = Array.isArray(schemaExplorerState.columns) ? schemaExplorerState.columns : [];
+      const parsedFilter = _parseSchemaFilter(schemaExplorerState.query);
+      const highlightCols = Boolean(schemaExplorerState.query && parsedFilter.mode !== "all" && parsedFilter.term && schemaExplorerState.scope !== "tables");
+      let matchedCountInTable = 0;
+      const decorated = rawCols.map((r) => {
+        const isMatch = highlightCols && _columnMatchesSchemaFilter(r, parsedFilter);
+        if (isMatch) matchedCountInTable += 1;
+        return { row: r, isMatch };
+      });
+      if (highlightCols && matchedCountInTable > 0) {
+        decorated.sort((a, b) => (a.isMatch === b.isMatch ? 0 : (a.isMatch ? -1 : 1)));
+      }
+      visibleSchemaRows = decorated.map(x => x.row);
       if (!box) return;
       if (!schemaExplorerState.selectedTable) {
         if (titleEl) titleEl.textContent = "Select a table to view its columns";
@@ -1969,7 +2099,11 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         return;
       }
       if (titleEl) titleEl.textContent = schemaExplorerState.selectedTable;
-      if (countEl) countEl.textContent = `${visibleSchemaRows.length} column${visibleSchemaRows.length === 1 ? "" : "s"}`;
+      if (countEl) {
+        countEl.textContent = matchedCountInTable > 0
+          ? `${matchedCountInTable} matching / ${visibleSchemaRows.length} column${visibleSchemaRows.length === 1 ? "" : "s"}`
+          : `${visibleSchemaRows.length} column${visibleSchemaRows.length === 1 ? "" : "s"}`;
+      }
       if (previewBtn) previewBtn.style.display = "inline-flex";
       if (metaEl) {
         const bits = [];
@@ -2011,10 +2145,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         <table class="schema-table">
           <thead><tr><th>#</th><th>Column</th><th>Oracle Type</th><th>Null</th><th>Comments</th><th>Actions</th></tr></thead>
           <tbody>
-            ${visibleSchemaRows.map((r, i) => `
-              <tr draggable="true" data-table="${escHtml(r.TABLE_NAME || '')}" data-column="${escHtml(r.COLUMN_NAME || '')}" ondragstart="onSchemaColumnDragStart(event, this.dataset.table, this.dataset.column)">
+            ${decorated.map(({ row: r, isMatch }, i) => `
+              <tr draggable="true" data-table="${escHtml(r.TABLE_NAME || '')}" data-column="${escHtml(r.COLUMN_NAME || '')}" ondragstart="onSchemaColumnDragStart(event, this.dataset.table, this.dataset.column)"${isMatch ? ' style="background:#FEF3C7;"' : ""}>
                 <td style="color:var(--muted);width:34px;">${i + 1}</td>
-                <td><code>${escHtml(r.COLUMN_NAME || "")}</code></td>
+                <td><code>${escHtml(r.COLUMN_NAME || "")}</code>${isMatch ? ' <span class="schema-col-badge" style="margin-left:4px;background:#0F766E;color:#fff;" title="Matches search">match</span>' : ""}</td>
                 <td style="white-space:nowrap;">${escHtml(_formatOracleColumnType(r))}</td>
                 <td style="width:42px;">${escHtml(r.NULLABLE || "")}</td>
                 <td>${escHtml(r.COLUMN_COMMENTS || "")}</td>
@@ -2052,6 +2186,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const d = await r.json();
         if (seq !== schemaExplorerState.colsReqSeq) return;
         schemaExplorerState.columns = Array.isArray(d.columns) ? d.columns : [];
+        schemaExplorerState.lastTableMeta = d || {};
         _renderSchemaColumnsPane(d);
       } catch (e) {
         if (seq !== schemaExplorerState.colsReqSeq) return;
@@ -2063,23 +2198,43 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     async function renderSchema() {
       const input = document.getElementById("schemaSearch");
       if (input) schemaExplorerState.query = input.value.trim();
+      const scopeEl = document.getElementById("schemaSearchScope");
+      if (scopeEl) schemaExplorerState.scope = scopeEl.value || "all";
       const parsedFilter = _parseSchemaFilter(schemaExplorerState.query);
       if (schemaExplorerState.useLocalRows) {
         const grouped = _localTablesGrouped();
         const allNames = Array.from(grouped.keys()).sort((a, b) => a.toUpperCase().localeCompare(b.toUpperCase()) || a.localeCompare(b));
+        const matchedColsMap = new Map();
+        let totalMatchedCols = 0;
         let matched = allNames;
-        if (parsedFilter.mode === "contains") matched = allNames.filter(n => n.toUpperCase().includes(parsedFilter.term));
-        else if (parsedFilter.mode === "suffix") matched = allNames.filter(n => n.toUpperCase().endsWith(parsedFilter.term));
-        else if (parsedFilter.mode === "prefix") matched = allNames.filter(n => n.toUpperCase().startsWith(parsedFilter.term));
+        if (parsedFilter.mode !== "all" && parsedFilter.term) {
+          if (schemaExplorerState.scope === "tables") {
+            matched = allNames.filter(n => _matchesSchemaWildcard(n, parsedFilter));
+          } else {
+            matched = [];
+            for (const name of allNames) {
+              const entry = grouped.get(name);
+              const tableHit = schemaExplorerState.scope === "all" && _matchesSchemaWildcard(name, parsedFilter);
+              const colHits = (entry ? entry.columns : []).filter(r => _columnMatchesSchemaFilter(r, parsedFilter)).map(r => String(r.COLUMN_NAME || "").trim()).filter(Boolean);
+              if (colHits.length) {
+                matchedColsMap.set(name, colHits);
+                totalMatchedCols += colHits.length;
+              }
+              if (tableHit || colHits.length) matched.push(name);
+            }
+          }
+        }
         schemaExplorerState.totalTables = allNames.length;
         schemaExplorerState.totalColumns = (schemaRows || []).length;
         schemaExplorerState.matchedTables = matched.length;
+        schemaExplorerState.totalMatchedColumns = totalMatchedCols;
         schemaExplorerState.totalPages = Math.max(1, Math.ceil(matched.length / schemaExplorerState.pageSize));
         schemaExplorerState.page = Math.max(1, Math.min(schemaExplorerState.page, schemaExplorerState.totalPages));
         const start = (schemaExplorerState.page - 1) * schemaExplorerState.pageSize;
         schemaExplorerState.tables = matched.slice(start, start + schemaExplorerState.pageSize).map(name => {
           const e = grouped.get(name);
-          return { tableName: name, objectType: e.objectType, owner: e.owner, comment: e.comment, columnCount: e.columns.length };
+          const colHits = matchedColsMap.get(name) || [];
+          return { tableName: name, objectType: e.objectType, owner: e.owner, comment: e.comment, columnCount: e.columns.length, matchedColumns: colHits.slice(0, 50), matchedColumnCount: colHits.length };
         });
         const stillVisible = schemaExplorerState.selectedTable && matched.includes(schemaExplorerState.selectedTable);
         if (!stillVisible) {
@@ -2093,13 +2248,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       }
       const seq = ++schemaExplorerState.tablesReqSeq;
       try {
-        const url = `/api/catalog/tables?q=${encodeURIComponent(schemaExplorerState.query)}&page=${schemaExplorerState.page}&pageSize=${schemaExplorerState.pageSize}`;
+        const url = `/api/catalog/tables?q=${encodeURIComponent(schemaExplorerState.query)}&scope=${encodeURIComponent(schemaExplorerState.scope)}&page=${schemaExplorerState.page}&pageSize=${schemaExplorerState.pageSize}`;
         const r = await fetch(url);
         const d = await r.json();
         if (seq !== schemaExplorerState.tablesReqSeq) return;
         schemaExplorerState.totalTables = Number(d.totalTables || 0);
         schemaExplorerState.totalColumns = Number(d.totalColumns || 0);
         schemaExplorerState.matchedTables = Number(d.matchedTables || 0);
+        schemaExplorerState.totalMatchedColumns = Number(d.totalMatchedColumns || 0);
         schemaExplorerState.page = Number(d.page || 1);
         schemaExplorerState.totalPages = Number(d.totalPages || 1);
         schemaExplorerState.tables = Array.isArray(d.tables) ? d.tables : [];
@@ -2118,6 +2274,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             schemaExplorerState.columns = [];
             _renderSchemaColumnsPane();
           }
+        } else {
+          _renderSchemaColumnsPane(schemaExplorerState.lastTableMeta || {});
         }
       } catch (e) {
         if (seq !== schemaExplorerState.tablesReqSeq) return;
@@ -2127,6 +2285,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
 
     function onSchemaFilterInput() {
+      schemaExplorerState.page = 1;
+      renderSchema();
+    }
+
+    function setSchemaSearchScope(value) {
+      schemaExplorerState.scope = value || "all";
       schemaExplorerState.page = 1;
       renderSchema();
     }

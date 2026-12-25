@@ -304,23 +304,62 @@ def _parse_table_filter(raw_query: str) -> tuple:
     return "prefix", term
 
 
-def catalog_tables_page(prefix: str = "", page: int = 1, page_size: int = 50) -> dict:
-    """Return a paginated, wildcard-filtered list of tables from the active catalog."""
+def _matches_wildcard_filter(value: str, mode: str, term: str) -> bool:
+    text = str(value or "").upper()
+    if mode == "contains":
+        return term in text
+    if mode == "suffix":
+        return text.endswith(term)
+    if mode == "prefix":
+        return text.startswith(term)
+    return True
+
+
+def _matching_columns_for_table(meta: dict, mode: str, term: str) -> list:
+    if mode == "all" or not term or not isinstance(meta, dict):
+        return []
+    hits = []
+    for col in meta.get("columns", []) or []:
+        if not isinstance(col, dict):
+            continue
+        cname = str(col.get("name") or col.get("COLUMN_NAME") or "").strip()
+        if not cname:
+            continue
+        comment = str(col.get("comment") or col.get("COLUMN_COMMENTS") or "").upper()
+        purpose = str(col.get("purpose") or col.get("COLUMN_PURPOSE") or "").upper()
+        if _matches_wildcard_filter(cname, mode, term) or (term in comment) or (term in purpose):
+            hits.append(cname)
+    return hits
+
+
+def catalog_tables_page(prefix: str = "", page: int = 1, page_size: int = 50, scope: str = "tables") -> dict:
+    """Return a paginated, wildcard-filtered list of tables (and optionally column matches) from the active catalog."""
     catalog = load_builtin_catalog()
     tables_map = catalog.get("tables") or {}
     mode, term = _parse_table_filter(prefix)
+    norm_scope = str(scope or "tables").strip().lower()
+    if norm_scope not in ("tables", "columns", "all"):
+        norm_scope = "tables"
     all_names = sorted(tables_map.keys(), key=lambda name: (name.upper(), name))
     total_columns = sum(
         len(t.get("columns", [])) for t in tables_map.values() if isinstance(t, dict)
     )
-    if mode == "contains":
-        matched_names = [name for name in all_names if term in name.upper()]
-    elif mode == "suffix":
-        matched_names = [name for name in all_names if name.upper().endswith(term)]
-    elif mode == "prefix":
-        matched_names = [name for name in all_names if name.upper().startswith(term)]
-    else:
+    matched_cols_by_table = {}
+    total_matched_columns = 0
+    if mode == "all":
         matched_names = all_names
+    elif norm_scope == "tables":
+        matched_names = [name for name in all_names if _matches_wildcard_filter(name, mode, term)]
+    else:
+        matched_names = []
+        for name in all_names:
+            table_hit = norm_scope == "all" and _matches_wildcard_filter(name, mode, term)
+            col_hits = _matching_columns_for_table(tables_map.get(name) or {}, mode, term)
+            if col_hits:
+                matched_cols_by_table[name] = col_hits
+                total_matched_columns += len(col_hits)
+            if table_hit or col_hits:
+                matched_names.append(name)
     try:
         size = max(10, min(int(page_size or 50), 200))
     except (TypeError, ValueError):
@@ -335,22 +374,29 @@ def catalog_tables_page(prefix: str = "", page: int = 1, page_size: int = 50) ->
     items = []
     for name in page_names:
         meta = tables_map.get(name) or {}
-        items.append({
+        col_hits = matched_cols_by_table.get(name, [])
+        entry = {
             "tableName": name,
             "objectType": meta.get("objectType", "TABLE"),
             "owner": meta.get("owner", ""),
             "comment": meta.get("comment", ""),
             "columnCount": len(meta.get("columns", [])),
-        })
+        }
+        if norm_scope in ("columns", "all"):
+            entry["matchedColumns"] = col_hits[:50]
+            entry["matchedColumnCount"] = len(col_hits)
+        items.append(entry)
     return {
         "available": bool(all_names),
         "totalTables": len(all_names),
         "totalColumns": total_columns,
         "matchedTables": len(matched_names),
+        "totalMatchedColumns": total_matched_columns,
         "page": current_page,
         "pageSize": size,
         "totalPages": total_pages,
         "query": str(prefix or "").strip(),
+        "scope": norm_scope,
         "matchMode": mode,
         "matchTerm": term,
         "source": str(catalog.get("source") or ""),
@@ -1416,6 +1462,87 @@ def _preview_sample_file(sample_data):
     raw = text.encode("utf-8")
     if text.lstrip().startswith("[") or text.lstrip().startswith("{"): return raw, "json"
     return raw, "csv"
+
+
+def _unwrap_java_default_literal(expr: str) -> str:
+    """Best-effort extraction of a simple scalar literal from a JRXML defaultValueExpression."""
+    s = str(expr or "").strip()
+    if not s:
+        return ""
+    m = re.fullmatch(r'"((?:[^"\\]|\\.)*)"', s)
+    if m:
+        return m.group(1).replace('\\"', '"').replace("\\\\", "\\")
+    m = re.fullmatch(r"(?:new\s+java\.math\.BigDecimal|new\s+BigDecimal|Integer\.valueOf|Long\.valueOf|Double\.valueOf)\s*\(\s*\"?([+-]?\d+(?:\.\d+)?)\"?\s*\)", s)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"[+-]?\d+(?:\.\d+)?[lLdDfF]?", s):
+        return re.sub(r"[lLdDfF]$", "", s)
+    if s.lower() in ("true", "false"):
+        return s.lower()
+    return ""
+
+
+def _extract_jrxml_query_and_params(xml_text: str) -> tuple:
+    """Extract (<queryString>, {param_name: {'class': ..., 'default': ...}}) from JRXML."""
+    query_text = ""
+    declared = {}
+    if not xml_text:
+        return query_text, declared
+    try:
+        root = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", xml_text, count=1))
+    except Exception:
+        return query_text, declared
+    for elem in root.iter():
+        tag = elem.tag.split("}", 1)[-1] if "}" in elem.tag else elem.tag
+        if tag == "queryString" and not query_text:
+            query_text = (elem.text or "").strip()
+        elif tag == "parameter":
+            pname = str(elem.attrib.get("name") or "").strip()
+            if not pname:
+                continue
+            pcls = str(elem.attrib.get("class") or "java.lang.String").strip() or "java.lang.String"
+            default_val = ""
+            for child in elem:
+                ctag = child.tag.split("}", 1)[-1] if "}" in child.tag else child.tag
+                if ctag == "defaultValueExpression" and child.text:
+                    default_val = _unwrap_java_default_literal(child.text)
+                    break
+            declared[pname] = {"class": pcls, "default": default_val}
+    return query_text, declared
+
+
+def _build_preview_test_binds(query: str, declared_params: dict, user_params=None, explicit_test_bind=None, lang: str = "L") -> dict:
+    """Build typed $P{...} binds for live Oracle preview execution."""
+    user_params = user_params if isinstance(user_params, dict) else {}
+    explicit = explicit_test_bind if isinstance(explicit_test_bind, dict) else {}
+    declared = declared_params if isinstance(declared_params, dict) else {}
+    binds = {}
+    referenced = list(dict.fromkeys(re.findall(r"\$P\{([A-Za-z_][A-Za-z0-9_]*)\}", str(query or ""))))
+    for name in referenced:
+        if name in explicit:
+            entry = explicit[name]
+            if isinstance(entry, dict):
+                binds[name] = {
+                    "class": str(entry.get("class") or declared.get(name, {}).get("class") or "java.lang.String"),
+                    "value": "" if entry.get("value") is None else str(entry.get("value")),
+                }
+            else:
+                binds[name] = {
+                    "class": str(declared.get(name, {}).get("class") or "java.lang.String"),
+                    "value": "" if entry is None else str(entry),
+                }
+            continue
+        cls = str(declared.get(name, {}).get("class") or "java.lang.String")
+        if name in user_params and user_params[name] is not None and str(user_params[name]) != "":
+            val = str(user_params[name])
+        elif name.lower() == "lang":
+            val = "A" if str(lang or "").upper() == "A" else "L"
+        elif declared.get(name, {}).get("default", "") != "":
+            val = str(declared[name]["default"])
+        else:
+            val = ""
+        binds[name] = {"class": cls, "value": val}
+    return binds
 
 
 def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -> dict:
@@ -4992,11 +5119,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         elif path == "/api/catalog/tables":
             qs = parse_qs(urlparse(self.path).query)
             prefix = qs.get("q", [""])[0]
+            scope = qs.get("scope", ["tables"])[0]
             try: page = int(qs.get("page", [1])[0])
             except ValueError: page = 1
             try: page_size = int(qs.get("pageSize", [50])[0])
             except ValueError: page_size = 50
-            self._send_json(catalog_tables_page(prefix, page, page_size))
+            self._send_json(catalog_tables_page(prefix, page, page_size, scope=scope))
         elif path == "/api/catalog/table-columns":
             qs = parse_qs(urlparse(self.path).query)
             table_name = qs.get("table", [""])[0]
@@ -5275,12 +5403,84 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def _post_compute_routes(self, path: str, data: dict) -> bool:
         if path == "/api/preview":
+            xml_text = data.get("xml", "")
+            params = data.get("params", {}) if isinstance(data.get("params"), dict) else {}
+            lang = data.get("lang", "both")
+            jasper_home = getattr(self.server, "jasper_home_override", "")
+            target_ver = data.get("targetJasperVersion", "auto")
+            data_source = str(data.get("dataSource") or "sample").strip().lower()
+            if data_source not in ("sample", "database", "auto"):
+                data_source = "sample"
+            try:
+                row_limit = max(1, min(int(data.get("rowLimit", data.get("limit", 50)) or 50), 500))
+            except (TypeError, ValueError):
+                row_limit = 50
             raw_sample = data.get("sampleData", [])
+            used_source = "sample"
+            db_fallback_error = ""
+            query_columns = []
+            if data_source in ("database", "auto"):
+                client_address = getattr(self, "client_address", None)
+                peer = client_address[0] if client_address else ""
+                local_peer = peer in ("127.0.0.1", "::1")
+                creds = _resolve_db_request_credentials(data, self.server, local_peer)
+                if local_peer and (not creds.get("jdbcUrl") or not creds.get("password")):
+                    local_cfg = load_local_db_config(getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
+                    if isinstance(local_cfg, dict):
+                        for k in ("jdbcUrl", "username", "password", "driverJar", "driverClass"):
+                            if not creds.get(k) and local_cfg.get(k):
+                                creds[k] = str(local_cfg.get(k) or "").strip() if k != "password" else str(local_cfg.get(k) or "")
+                jrxml_sql, declared_params = _extract_jrxml_query_and_params(xml_text)
+                sql_text = str(data.get("sql") or jrxml_sql or "").strip()
+                if not sql_text:
+                    db_res = {"ok": False, "status": 400, "error": "Report JRXML has no <queryString> SQL to execute against Oracle."}
+                elif not creds.get("jdbcUrl") or not creds.get("username"):
+                    db_res = {"ok": False, "status": 400, "error": "Oracle JDBC URL and username are not configured. Set them in Oracle Data or studio_data/db_config.local.json."}
+                else:
+                    preview_binds = _build_preview_test_binds(
+                        sql_text, declared_params, user_params=params,
+                        explicit_test_bind=data.get("testBind"), lang=lang,
+                    )
+                    db_res = query_database(
+                        "sample-rows",
+                        creds["jdbcUrl"], creds["username"], creds["password"],
+                        sql_text, row_limit, creds["driverJar"], creds["driverClass"],
+                        jasper_home, preview_binds, allow_external_driver_jar=local_peer,
+                    )
+                if db_res.get("ok"):
+                    raw_sample = db_res.get("rows", [])
+                    query_columns = db_res.get("columns", [])
+                    used_source = "database"
+                else:
+                    db_err = str(db_res.get("error") or "Live Oracle query failed.")
+                    if data_source == "database":
+                        fail_payload = {
+                            "ok": False,
+                            "error": db_err,
+                            "dataSourceUsed": "database",
+                        }
+                        for k in ("oraCode", "meaning", "hint"):
+                            if db_res.get(k) is not None:
+                                fail_payload[k] = db_res.get(k)
+                        self._send_json(fail_payload, db_res.get("status", 200))
+                        return True
+                    db_fallback_error = db_err
+                    if not raw_sample:
+                        gen = generate_sample_data(xml_text, min(row_limit, 50), data.get("reportName", "report"), None, getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
+                        if gen.get("ok"):
+                            raw_sample = gen.get("rows", [])
             encoded_sample = json.dumps(raw_sample, ensure_ascii=False).encode("utf-8") if not isinstance(raw_sample, str) else raw_sample.encode("utf-8")
             if len(encoded_sample) > PREVIEW_MAX_BYTES:
                 self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
                 return True
-            result = preview_report(data.get("xml", ""), raw_sample, data.get("params", {}), data.get("lang", "both"), getattr(self.server, "jasper_home_override", ""), data.get("targetJasperVersion", "auto"))
+            result = preview_report(xml_text, raw_sample, params, lang, jasper_home, target_ver)
+            result["dataSourceUsed"] = used_source
+            result["rowCount"] = len(raw_sample) if isinstance(raw_sample, list) else 0
+            if query_columns:
+                result["queryColumns"] = query_columns
+            if db_fallback_error:
+                result["dbFallbackError"] = db_fallback_error
+                result.setdefault("warnings", []).append("Live Oracle query failed (%s); fell back to synthetic sample data." % db_fallback_error)
             self._send_json(result, 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
         elif path == "/api/sample-data/generate":
             result = generate_sample_data(data.get("xml", ""), data.get("rows", 10), data.get("reportName", "report"), data.get("glossary"), getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))

@@ -109,6 +109,24 @@ def main() -> int:
                 raise AssertionError(f"Expected #ragExemplars to be visible, got: {exemplars_text!r}")
             print("[OK] RAG Plan rendered Blueprint badge + Closest production reports (#ragExemplars)")
 
+            # 3b. TOAD Schema Explorer column search
+            if (ROOT / "studio_data" / "oracle_catalog.csv").is_file():
+                page.locator("button.tab[data-tab='schema']").click()
+                page.locator("#schemaSearch").wait_for(state="visible", timeout=5000)
+                page.locator("#schemaSearch").fill("THTTAM")
+                page.wait_for_function(
+                    "() => { const el = document.getElementById('schemaTablesList'); return el && el.innerText.includes('AHTRNHST') && el.innerText.includes('matching col'); }",
+                    timeout=10000,
+                )
+                page.wait_for_function(
+                    "() => { const el = document.getElementById('schemaColumnsOutput'); return el && el.innerText.includes('THTTAM') && el.innerText.toLowerCase().includes('match'); }",
+                    timeout=10000,
+                )
+                cols_txt = page.locator("#schemaColumnsOutput").inner_text()
+                if "THTTAM" not in cols_txt or "match" not in cols_txt.lower():
+                    raise AssertionError(f"Expected highlighted THTTAM column match, got: {cols_txt[:200]!r}")
+                print("[OK] Schema Explorer column search matched AHTRNHST and highlighted THTTAM")
+
             # 4. Real JasperReports English + Arabic PDF preview
             if not args.skip_pdf:
                 preview_btn = page.locator("button[onclick='runPreview()']")
