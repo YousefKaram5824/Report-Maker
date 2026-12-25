@@ -1,0 +1,2945 @@
+
+===== hmis_jrxml_studio\__init__.py =====
+
+"""Focused implementation modules for HMIS JRXML Studio."""
+
+
+===== hmis_jrxml_studio\archetypes.py =====
+
+"""Field-safe report archetype loading and slot matching."""
+import json
+from pathlib import Path
+import re
+
+ARCHETYPE_DIR = Path(__file__).with_name("archetypes")
+
+
+def list_archetypes(directory=None):
+    root = Path(directory) if directory else ARCHETYPE_DIR
+    result = []
+    for path in sorted(root.glob("*.json")):
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(value, dict) and value.get("id"):
+                result.append(value)
+        except (OSError, ValueError):
+            continue
+    return result
+
+
+def apply_archetype(archetype_id, fields, current=None, directory=None, matcher=None):
+    archetype = next((x for x in list_archetypes(directory) if x.get("id") == archetype_id), None)
+    if archetype is None:
+        raise ValueError("Archetype not found")
+    declared = [str(x.get("name", "")) for x in fields if isinstance(x, dict) and x.get("name")]
+    available = {x.casefold(): x for x in declared}
+    config = dict(current or {})
+    config["orientation"] = archetype.get("orientation", "Portrait")
+    config["groups"] = []
+    config["filters"] = []
+    config["columns"] = []
+    config.setdefault("parameters", [])
+    matched, unmatched = {}, []
+    for slot in archetype.get("slots", []):
+        name = slot.get("name", "")
+        patterns = slot.get("patterns", [])
+        field = None
+        if matcher:
+            query = " ".join([name, slot.get("labelEn", ""), *patterns])
+            ranked = matcher(query, {"fields": fields}, None)
+            field = next((available[item.get("name", "").casefold()] for item in ranked
+                          if item.get("score", 0) > 0 and item.get("name", "").casefold() in available), None)
+        if not field:
+            field = next((available[key.casefold()] for key in available if any(re.search(pattern, key, re.I) for pattern in patterns)), None)
+        if not field:
+            unmatched.append(name)
+            continue
+        matched[name] = field
+        if slot.get("kind") == "column":
+            config["columns"].append({"field": field, "headerEn": slot.get("labelEn", field), "headerAr": slot.get("labelAr", slot.get("labelEn", field)), "width": 80, "format": slot.get("format", "text"), "isNumeric": slot.get("format") in ("money", "number")})
+        elif slot.get("kind") == "group":
+            config["groups"].append({"name": "GRP_%d" % (len(config["groups"]) + 1), "codeField": field, "nameFieldEn": field, "nameFieldAr": field, "labelEn": slot.get("labelEn", field), "labelAr": slot.get("labelAr", field), "showCode": True})
+        elif slot.get("kind") == "filter":
+            config["filters"].append({"parameter": field, "labelEn": slot.get("labelEn", field), "labelAr": slot.get("labelAr", field), "exprEn": "$P{%s}" % field, "exprAr": "$P{%s}" % field})
+            if not any(str(param.get("name", "")).casefold() == field.casefold() for param in config["parameters"]):
+                config["parameters"].append({"name": field, "class": "java.lang.String", "defaultValueExpression": '"%"'})
+    return {"archetype": archetype_id, "config": config, "matched": matched, "unmatched": unmatched, "confidenceNote": "Only declared fields were matched; unmatched slots remain empty."}
+
+
+===== hmis_jrxml_studio\authoring.py =====
+
+"""Opt-in page layout and catalog-grounded authoring helpers."""
+import copy
+import json
+import math
+from pathlib import Path
+import re
+
+from .rag.identifiers import normalize_catalog_identifier, sql_identifier
+
+_SEED_REL_CACHE = None
+
+
+def _load_seed_relationships():
+    global _SEED_REL_CACHE
+    if _SEED_REL_CACHE is not None:
+        return _SEED_REL_CACHE
+    seed_path = Path(__file__).resolve().parent / "rag" / "hmis_seed_knowledge.json"
+    rels = []
+    try:
+        payload = json.loads(seed_path.read_text(encoding="utf-8"))
+        for item in (payload.get("relationships") or []):
+            if not isinstance(item, dict):
+                continue
+            t = _safe_ident(item.get("TABLE_NAME"))
+            c = _safe_ident(item.get("COLUMN_NAME"))
+            rt = _safe_ident(item.get("REFERENCED_TABLE"))
+            rc = _safe_ident(item.get("REFERENCED_COLUMN"))
+            if t and c and rt and rc:
+                rels.append((t, c, rt, rc, "seed production join"))
+    except (OSError, ValueError, TypeError):
+        rels = []
+    _SEED_REL_CACHE = tuple(rels)
+    return _SEED_REL_CACHE
+
+PAGE_PRESETS = {}
+for size, dims in (("A4", (595, 842)), ("A3", (842, 1191))):
+    for orientation in ("portrait", "landscape"):
+        width, height = dims if orientation == "portrait" else (dims[1], dims[0])
+        for margin_name, margin in (("narrow", 18), ("normal", 36), ("wide", 54)):
+            PAGE_PRESETS["%s-%s-%s" % (size, orientation, margin_name)] = {"pageWidth": width, "pageHeight": height, "orientation": "Portrait" if orientation == "portrait" else "Landscape", "leftMargin": margin, "rightMargin": margin, "topMargin": margin, "bottomMargin": margin}
+
+
+def _allocate(weights, total_width, minima):
+    if not weights:
+        return []
+    width = max(0, int(total_width))
+    mins = list(minima)
+    if sum(mins) > width:
+        mins = [max(0, width // len(weights))] * len(weights)
+        for i in range(width - sum(mins)):
+            mins[i] += 1
+    remaining = width - sum(mins)
+    weight_total = sum(max(0.001, float(w)) for w in weights)
+    quotas = [remaining * max(0.001, float(w)) / weight_total for w in weights]
+    shares = [int(math.floor(q)) for q in quotas]
+    leftovers = remaining - sum(shares)
+    for i in sorted(range(len(weights)), key=lambda j: (-(quotas[j] - shares[j]), j))[:leftovers]:
+        shares[i] += 1
+    return [mins[i] + shares[i] for i in range(len(weights))]
+
+
+def apply_page_preset(config):
+    result = copy.deepcopy(config)
+    preset = PAGE_PRESETS.get(str(config.get("pagePreset", "")))
+    if preset:
+        result.update(preset)
+        if config.get("rescaleColumnsOnPreset", True) and isinstance(result.get("columns"), list) and result["columns"]:
+            available = int(result["pageWidth"]) - int(result.get("leftMargin", 0)) - int(result.get("rightMargin", 0))
+            old = [max(1, int(c.get("width", 1) or 1)) for c in result["columns"]]
+            mins = [18 if c.get("isRowNum") else 24 for c in result["columns"]]
+            result["columns"] = [dict(c, width=w) for c, w in zip(result["columns"], _allocate(old, available, mins))]
+    return result
+
+
+def _column_weights(columns, catalog_rows):
+    lengths = {}
+    for row in catalog_rows or []:
+        name = str(row.get("COLUMN_NAME", "")).upper()
+        try:
+            lengths[name] = max(lengths.get(name, 0), int(row.get("DATA_LENGTH") or 0))
+        except (TypeError, ValueError):
+            pass
+    weights = []
+    for col in columns:
+        name = str(col.get("field", "")).upper()
+        field_weight = min(60, max(1, lengths.get(name, len(name)) / 2.0))
+        header_weight = max(len(str(col.get("headerEn", ""))), len(str(col.get("headerAr", "")))) * 3.4
+        weights.append(max(40.0, field_weight, header_weight))
+    return weights
+
+
+def auto_column_widths(columns, content_width, catalog_rows=None):
+    weights = _column_weights(columns, catalog_rows)
+    if not weights:
+        return []
+    width = max(0, int(content_width))
+    minimum = max(18, width // len(weights)) if len(weights) * 40 > width else 40
+    return _allocate(weights, width, [minimum] * len(weights))
+
+
+def auto_column_widths_report(columns, content_width, catalog_rows=None):
+    reduced = bool(columns and len(columns) * 40 > int(content_width))
+    widths = auto_column_widths(columns, content_width, catalog_rows)
+    warnings = ["Minimum column width was reduced to fit the available page width; consider landscape, A3, or fewer columns."] if reduced else []
+    return {"widths": widths, "minimumReduced": reduced, "warnings": warnings}
+
+
+def excel_friendly_jrxml(xml):
+    result = re.sub(r"(<jasperReport\b)", r"\1 isIgnorePagination=\"true\"", xml, count=1)
+    result = re.sub(r"\s*<(?:pageHeader|pageFooter)>.*?</(?:pageHeader|pageFooter)>\s*", "\n", result, flags=re.S)
+    props = ('  <property name="net.sf.jasperreports.export.xls.one.page.per.sheet" value="false"/>\n'
+             '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.rows" value="true"/>\n'
+             '  <property name="net.sf.jasperreports.export.xls.remove.empty.space.between.columns" value="true"/>\n'
+             '  <property name="net.sf.jasperreports.export.xls.detect.cell.type" value="true"/>\n')
+    return result.replace("  <style name=", props + "  <style name=", 1)
+
+
+def _norm_words(value):
+    return re.findall(r"[a-z0-9]+", str(value or "").lower())
+
+
+def _translate_request(request, terms):
+    text = str(request or "")
+    for term in sorted((terms or []), key=lambda x: len(str(x.get("ar", ""))), reverse=True):
+        ar, en = str(term.get("ar", "")).strip(), str(term.get("en", "")).strip()
+        if ar and en:
+            text = text.replace(ar, " " + en + " ")
+    return text.lower()
+
+
+def _safe_ident(value):
+    return normalize_catalog_identifier(value)
+
+
+def _safe_alias(value):
+    text = str(value or "").strip()
+    if re.fullmatch(r"[A-Z][A-Z0-9_$#]*", text.upper()):
+        return text.upper()
+    cleaned = re.sub(r"[^A-Z0-9_$#]+", "_", text.upper()).strip("_")
+    if not cleaned:
+        return "COLUMN"
+    return "C_" + cleaned if not cleaned[0].isalpha() else cleaned
+
+
+def _join_keys(left_table, right_table, columns_by_table, key_hints, semantic_hints=None):
+    """Choose catalog-declared foreign keys first, then conservative shared keys."""
+    left, right = _safe_ident(left_table), _safe_ident(right_table)
+    hints = []
+    for hint in key_hints:
+        table, column, ref_table, ref_column = hint[:4]
+        if table == left and ref_table == right:
+            hints.append((column, ref_column, hint[4] if len(hint) > 4 else "catalog foreign key"))
+        elif table == right and ref_table == left:
+            hints.append((ref_column, column, hint[4] if len(hint) > 4 else "catalog foreign key"))
+    if hints:
+        return sorted(set(hints))
+    semantic_matches = []
+    for table, column, ref_table, ref_column, reason in semantic_hints or ():
+        if table == left and ref_table == right:
+            semantic_matches.append((column, ref_column, reason))
+        elif table == right and ref_table == left:
+            semantic_matches.append((ref_column, column, reason))
+    if semantic_matches:
+        return sorted(set(semantic_matches))
+    shared = set(columns_by_table.get(left, ())) & set(columns_by_table.get(right, ()))
+    priority = ("PAT_ID", "VISIT_NO", "DRCD", "DPCD", "ICN", "CLCD")
+    preferred = [key for key in priority if key in shared]
+    preferred += sorted(key for key in shared if key not in preferred and key != "HSCD" and key.endswith(("_ID", "_NO", "CD", "CODE")))
+    if preferred:
+        return [(key, key, "shared identifier") for key in preferred]
+    other = sorted(key for key in shared if key != "HSCD")
+    if other:
+        return [(key, key, "shared column") for key in other[:2]]
+    if "HSCD" in shared:
+        return [("HSCD", "HSCD", "weak tenant-only key")]
+    return []
+
+
+def _find_fk_path(sources, target, key_hints, max_hops=3):
+    """Find the shortest multi-hop foreign-key path from any source table to target.
+
+    Returns a list of ``(from_table, to_table, keys)`` hops, or ``[]`` if no FK
+    path exists within ``max_hops``. Uses only explicit catalog/learned FK edges.
+    """
+    from collections import deque
+    target_id = _safe_ident(target)
+    source_set = {_safe_ident(s) for s in sources if _safe_ident(s)}
+    if not target_id or not source_set or target_id in source_set or not key_hints:
+        return []
+    adj = {}
+    for hint in key_hints:
+        t1, c1, t2, c2 = hint[:4]
+        if not (t1 and c1 and t2 and c2) or t1 == t2:
+            continue
+        reason = hint[4] if len(hint) > 4 else "catalog foreign key"
+        adj.setdefault(t1, {}).setdefault(t2, set()).add((c1, c2, reason))
+        adj.setdefault(t2, {}).setdefault(t1, set()).add((c2, c1, reason))
+    queue = deque((src, []) for src in sorted(source_set))
+    visited = set(source_set)
+    while queue:
+        node, path = queue.popleft()
+        if len(path) >= max_hops:
+            continue
+        for nxt, keys in sorted(adj.get(node, {}).items()):
+            hop = (node, nxt, sorted(keys))
+            new_path = path + [hop]
+            if nxt == target_id:
+                return new_path
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append((nxt, new_path))
+    return []
+
+
+def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
+    import re
+    columns_by_table = {}
+    rows_by_key = {}
+    hints = []
+    for row in catalog_rows or []:
+        table = _safe_ident(row.get("TABLE_NAME") or row.get("TABLE") or "")
+        column = _safe_ident(row.get("COLUMN_NAME") or row.get("COLUMN") or "")
+        if not table or not column:
+            continue
+        columns_by_table.setdefault(table, set()).add(column)
+        rows_by_key[(table, column)] = row
+        ref_table = _safe_ident(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or row.get("REFERENCED_TABLE_NAME") or "")
+        ref_column = _safe_ident(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or row.get("REFERENCED_COLUMN_NAME") or "")
+        if ref_table and ref_column:
+            hints.append((table, column, ref_table, ref_column))
+        for key in ("KEY_REFERENCES", "KEYS", "REFERENCES"):
+            refs = row.get(key)
+            if isinstance(refs, list):
+                for ref in refs:
+                    if not isinstance(ref, dict):
+                        continue
+                    target_table = _safe_ident(ref.get("table") or ref.get("TABLE_NAME") or ref.get("referenced_table"))
+                    target_column = _safe_ident(ref.get("column") or ref.get("COLUMN_NAME") or ref.get("referenced_column"))
+                    if target_table and target_column:
+                        hints.append((table, column, target_table, target_column))
+    existing_hint_edges = {
+        (h[0], h[1], h[2], h[3]) for h in hints if len(h) >= 4
+    } | {
+        (h[2], h[3], h[0], h[1]) for h in hints if len(h) >= 4
+    }
+    for t, c, rt, rc, reason in _load_seed_relationships():
+        if (
+            t in columns_by_table
+            and rt in columns_by_table
+            and c in columns_by_table[t]
+            and rc in columns_by_table[rt]
+            and (t, c, rt, rc) not in existing_hint_edges
+        ):
+            hints.append((t, c, rt, rc, reason))
+            existing_hint_edges.add((t, c, rt, rc))
+    wanted = []
+    for item in list(plan.get("columns", [])) + list(plan.get("groups", [])) + list(plan.get("measures", [])) + list(plan.get("filters", [])):
+        table = _safe_ident(item.get("table"))
+        raw_col = str(item.get("column", ""))
+        col = "*" if raw_col == "*" else _safe_ident(raw_col)
+        if table and (col == "*" or col and (table not in columns_by_table or col in columns_by_table[table])) and table not in wanted:
+            wanted.append(table)
+    semantic_hints = []
+    if semantic_records and len(wanted) >= 2:
+        try:
+            from .rag.profile import semantic_join_hints
+            semantic_hints = semantic_join_hints(semantic_records, target_tables=wanted)
+        except Exception:
+            semantic_hints = []
+    measure_tables = [_safe_ident(x.get("table")) for x in plan.get("measures", []) if _safe_ident(x.get("table"))]
+    root = next((x for x in measure_tables if x in wanted), wanted[0] if wanted else "")
+    if not root or root not in columns_by_table:
+        return {"sql": "", "tables": [], "aliases": {}, "fields": [], "confidence": "No selected catalog table is available for SQL drafting.", "joinNotes": [], "findings": []}
+    included = [root]
+    joins, notes = [], []
+    aliases = {root: "T1"}
+    remaining = [x for x in wanted if x != root]
+    while remaining:
+        progress = False
+        for table in list(remaining):
+            connection = None
+            for parent in included:
+                keys = _join_keys(parent, table, columns_by_table, hints, semantic_hints)
+                if keys:
+                    connection = (parent, keys)
+                    break
+            if not connection:
+                continue
+            parent, keys = connection
+            alias = "T%d" % (len(aliases) + 1)
+            aliases[table] = alias
+            predicates = ["%s.%s = %s.%s" % (aliases[parent], sql_identifier(left), alias, sql_identifier(right)) for left, right, _reason in keys]
+            if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(table, set()) and not any("HSCD" in pair[:2] for pair in keys):
+                predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
+            joins.append("JOIN %s %s ON %s" % (sql_identifier(table), alias, " AND ".join(predicates)))
+            notes.append("join %s to %s on %s" % (table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
+            if any(reason == "weak tenant-only key" for _a, _b, reason in keys):
+                notes.append("weak join uses HSCD only for %s" % table)
+            included.append(table)
+            remaining.remove(table)
+            progress = True
+        if not progress:
+            # Try multi-hop (2-3 hop) FK bridge joins through intermediate tables.
+            bridged = False
+            for table in list(remaining):
+                path = _find_fk_path(included, table, hints, max_hops=3)
+                if not path:
+                    continue
+                for parent, hop_table, keys in path:
+                    if hop_table in aliases:
+                        continue
+                    alias = "T%d" % (len(aliases) + 1)
+                    aliases[hop_table] = alias
+                    predicates = ["%s.%s = %s.%s" % (aliases[parent], sql_identifier(left), alias, sql_identifier(right)) for left, right, _reason in keys]
+                    if "HSCD" in columns_by_table.get(parent, set()) and "HSCD" in columns_by_table.get(hop_table, set()) and not any("HSCD" in pair[:2] for pair in keys):
+                        predicates.append("%s.HSCD = %s.HSCD" % (aliases[parent], alias))
+                    joins.append("JOIN %s %s ON %s" % (sql_identifier(hop_table), alias, " AND ".join(predicates)))
+                    hop_tag = "bridge join" if hop_table != table else "join"
+                    notes.append("%s %s to %s on %s" % (hop_tag, hop_table, parent, ", ".join("%s=%s (%s)" % pair for pair in keys)))
+                    included.append(hop_table)
+                if table in aliases:
+                    remaining.remove(table)
+                    bridged = True
+                    progress = True
+            if not bridged:
+                break
+    for table in remaining:
+        notes.append("no catalog join path found for %s" % table)
+    fields, select_parts = [], []
+    occupied = set()
+    for group in plan.get("groups", []):
+        table, col = _safe_ident(group.get("table")), _safe_ident(group.get("column"))
+        if table in aliases and col in columns_by_table.get(table, set()):
+            field = _safe_alias(group.get("field") or col)
+            if not field:
+                continue
+            if field in occupied:
+                field = aliases[table] + "_" + field
+            occupied.add(field)
+            select_parts.append("%s.%s AS %s" % (aliases[table], sql_identifier(col), field))
+            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+    for measure in plan.get("measures", []):
+        table = _safe_ident(measure.get("table"))
+        raw_col = str(measure.get("column", ""))
+        col = "*" if raw_col == "*" else _safe_ident(raw_col)
+        agg = str(measure.get("aggregation", "sum")).lower()
+        alias = _safe_ident(measure.get("alias") or measure.get("field"))
+        if table not in aliases or not alias:
+            continue
+        if agg == "count" and col == "*":
+            expr = "COUNT(*)"
+        elif col in columns_by_table.get(table, set()) and agg in ("sum", "avg", "count"):
+            if agg in ("sum", "avg") and not re.search(r"(?:AMT|AMOUNT|TOTAL|REVENUE|INCOME|COST|FEE|PRICE|CHARGE|VALUE|TAM$|PTAM$|HSAM$|HSLT$)", col):
+                notes.append("aggregation requested on a column without an amount-like name: %s" % col)
+            expr = "%s(%s.%s)" % (agg.upper(), aliases[table], sql_identifier(col))
+        else:
+            continue
+        if alias in occupied:
+            alias = "M_" + alias
+        occupied.add(alias)
+        select_parts.append("%s AS %s" % (expr, alias))
+        fields.append({"table": table, "column": col, "field": alias, "aggregation": agg})
+    # With no aggregate, allow only explicitly selected detail columns.
+    if not plan.get("measures"):
+        already = {(x["table"], x["column"]) for x in fields}
+        for item in plan.get("columns", []):
+            table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
+            if table not in aliases or col not in columns_by_table.get(table, set()) or (table, col) in already:
+                continue
+            field = _safe_alias(item.get("field") or col)
+            if not field:
+                continue
+            if field in occupied:
+                field = aliases[table] + "_" + field
+            occupied.add(field)
+            select_parts.append("%s.%s AS %s" % (aliases[table], sql_identifier(col), field))
+            fields.append({"table": table, "column": col, "field": field, "aggregation": ""})
+    if not select_parts:
+        return {"sql": "", "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": [], "confidence": "No valid SELECT fields were available.", "joinNotes": notes, "findings": []}
+    sql = "SELECT " + ", ".join(select_parts) + "\nFROM %s %s" % (sql_identifier(root), aliases[root])
+    if joins:
+        sql += "\n" + "\n".join(joins)
+    predicates = []
+    for table in included:
+        if "HSCD" in columns_by_table.get(table, set()):
+            predicate = "%s.HSCD = $P{hscd}" % aliases[table]
+            if predicate not in predicates:
+                predicates.append(predicate)
+    for item in plan.get("filters", []):
+        table, col = _safe_ident(item.get("table")), _safe_ident(item.get("column"))
+        if table not in aliases or col not in columns_by_table.get(table, set()):
+            continue
+        p1 = str(item.get("parameter", "")).strip().lower()
+        p2 = str(item.get("parameter_to", "")).strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", p1):
+            continue
+        if item.get("operator") == "BETWEEN" and re.fullmatch(r"[a-z][a-z0-9_]*", p2):
+            predicates.append("%s.%s BETWEEN $P{%s} AND $P{%s}" % (aliases[table], sql_identifier(col), p1, p2))
+        elif item.get("operator") == "LIKE_NVL":
+            predicates.append("%s.%s LIKE NVL($P{%s}, '%%')" % (aliases[table], sql_identifier(col), p1))
+        elif item.get("operator") == "=" and p1 != "hscd":
+            predicates.append("%s.%s = $P{%s}" % (aliases[table], sql_identifier(col), p1))
+    applied_guards = []
+    if plan.get("standardFilters"):
+        try:
+            from .rag.patterns import rewrite_guard_for_aliases
+            for guard in plan.get("standardFilters") or []:
+                rewritten = rewrite_guard_for_aliases(guard, aliases, columns_by_table)
+                if rewritten and rewritten not in predicates:
+                    predicates.append(rewritten)
+                    applied_guards.append(rewritten)
+        except Exception:
+            pass
+    if predicates:
+        sql += "\nWHERE " + " AND ".join(predicates)
+    if plan.get("groups") and plan.get("measures"):
+        group_exprs = []
+        for field in fields:
+            if not field.get("aggregation"):
+                group_exprs.append("%s.%s" % (aliases[field["table"]], sql_identifier(field["column"])))
+        if group_exprs:
+            sql += "\nGROUP BY " + ", ".join(dict.fromkeys(group_exprs))
+    explicit_order = []
+    selected_fields = {x.get("field") for x in fields}
+    for item in plan.get("sort", []):
+        field = _safe_ident(item.get("field"))
+        direction = str(item.get("direction", "ASC")).upper()
+        if field in selected_fields and direction in ("ASC", "DESC"):
+            explicit_order.append("%s %s" % (field, direction))
+    group_order = ["%s.%s" % (aliases[x["table"]], sql_identifier(x.get("column"))) for x in plan.get("groups", []) if x.get("table") in aliases]
+    order_by = explicit_order or group_order
+    if order_by:
+        sql += "\nORDER BY " + ", ".join(dict.fromkeys(order_by))
+    try:
+        limit = int(plan.get("limit")) if plan.get("limit") is not None else 0
+    except (TypeError, ValueError):
+        limit = 0
+    if 1 <= limit <= 1000:
+        sql += "\nFETCH FIRST %d ROWS ONLY" % limit
+    findings = lint(sql) if lint else []
+    confidence = "Catalog-grounded SELECT; review the plan, joins, and parameter bindings before use."
+    if remaining:
+        confidence += " Some requested tables were omitted because no join path was found."
+    if any("weak join" in x for x in notes):
+        confidence += " A weak tenant-only join may multiply rows."
+    return {"sql": sql, "tables": included, "aliases": {v: k for k, v in aliases.items()}, "fields": fields, "confidence": confidence, "joinNotes": notes, "findings": findings, "appliedGuards": applied_guards}
+
+
+def draft_sql_for_plan(plan, catalog_rows, lint=None, semantic_records=None):
+    """Draft SQL from an explicit offline report plan."""
+    return _draft_plan_sql(plan, catalog_rows, lint, semantic_records)
+
+
+def draft_sql(request, catalog_rows, groups=None, lint=None, terms=None):
+    """Draft joined SQL using only catalog identifiers; never auto-applies it."""
+    translated = _translate_request(request, terms)
+    catalog = {}
+    hints = []
+    for row in catalog_rows or []:
+        table = str(row.get("TABLE_NAME", "")).strip().upper()
+        col = str(row.get("COLUMN_NAME", "")).strip().upper()
+        if not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", table) or not re.fullmatch(r"[A-Z][A-Z0-9_$#]*", col):
+            continue
+        catalog.setdefault(table, set()).add(col)
+        ref_table = str(row.get("REFERENCED_TABLE") or row.get("FK_TABLE") or "").strip().upper()
+        ref_col = str(row.get("REFERENCED_COLUMN") or row.get("FK_COLUMN") or "").strip().upper()
+        if ref_table and ref_col:
+            hints.append((table, col, ref_table, ref_col))
+    empty = {"sql": "", "tables": [], "aliases": {}, "confidence": "No matching fields were found; use an English table or column word, or add a matching glossary term.", "joinNotes": [], "findings": []}
+    if not catalog:
+        empty["confidence"] = "No catalog fields are loaded; no SQL draft was produced."
+        return empty
+    words = set(_norm_words(translated))
+    scores = []
+    for table, cols in catalog.items():
+        score = len(set(_norm_words(table)) & words)
+        score += sum(1 for col in cols if set(_norm_words(col)) & words)
+        scores.append((score, table))
+    scores.sort(key=lambda x: (-x[0], x[1]))
+    selected = [table for score, table in scores if score > 0][:5]
+    if not selected:
+        return empty
+    driving = selected[0]
+    included = [driving]
+    alias = {driving: "T1"}
+    joins, join_notes = [], []
+    remaining = selected[1:]
+    priority = ("PAT_ID", "VISIT_NO", "DRCD", "DPCD", "ICN", "CLCD")
+    while remaining:
+        progress = False
+        for table in list(remaining):
+            chosen = None
+            for parent in included:
+                matching_hints = [(a, b) for a, ca, btab, b in hints if a == table and btab == parent]
+                matching_hints += [(a, b) for a, ca, btab, b in hints if a == parent and btab == table for a, b in [(btab, b)]]
+                if matching_hints:
+                    chosen = (parent, sorted(set(matching_hints)))
+                    break
+                shared = catalog[parent] & catalog[table]
+                specific = [key for key in priority if key in shared]
+                specific += sorted(key for key in shared if key not in specific and key != "HSCD" and (key.endswith(("_ID", "_NO", "CD", "CODE"))))
+                if specific:
+                    chosen = (parent, [(key, key) for key in specific])
+                    break
+                other = [key for key in shared if key != "HSCD"]
+                if other:
+                    chosen = (parent, [(key, key) for key in sorted(other)])
+                    break
+                if "HSCD" in shared:
+                    chosen = (parent, [("HSCD", "HSCD")])
+                    join_notes.append("weak join uses HSCD as the only shared key for %s" % table)
+                    break
+            if not chosen:
+                continue
+            parent, keys = chosen
+            alias[table] = "T%d" % (len(alias) + 1)
+            predicates = ["%s.%s = %s.%s" % (alias[parent], left, alias[table], right) for left, right in keys]
+            if "HSCD" in catalog[parent] and "HSCD" in catalog[table] and all(a != "HSCD" for a, _b in keys):
+                predicates.append("%s.HSCD = %s.HSCD" % (alias[parent], alias[table]))
+            joins.append("JOIN %s %s ON %s" % (table, alias[table], " AND ".join(predicates)))
+            join_notes.append("join %s to %s on %s" % (table, parent, ", ".join(a for a, _b in keys)))
+            included.append(table)
+            remaining.remove(table)
+            progress = True
+        if not progress:
+            break
+    for table in remaining:
+        join_notes.append("no join path found for %s" % table)
+    aliases = {alias[t]: t for t in included}
+    selected_cols = []
+    used_names = set()
+    for table in included:
+        cols = sorted(catalog[table])
+        matched = [c for c in cols if set(_norm_words(c)) & words]
+        keep = matched or [c for c in cols if c in {"HSCD", "DPCD", "DRCD", "ICN", "PAT_ID", "VISIT_NO"}]
+        if not keep and table == driving:
+            keep = cols[:8]
+        for col in keep:
+            label = col
+            if label in used_names:
+                label = alias[table] + "_" + col
+            used_names.add(label)
+            selected_cols.append("%s.%s%s" % (alias[table], col, " AS " + label if label != col else ""))
+    if not selected_cols:
+        return empty
+    clauses = ["%s.HSCD = $P{hscd}" % alias[t] for t in included if "HSCD" in catalog[t]]
+    sql = "SELECT " + ", ".join(selected_cols) + "\nFROM %s %s" % (driving, alias[driving])
+    if joins:
+        sql += "\n" + "\n".join(joins)
+    if clauses:
+        sql += "\nWHERE " + " AND ".join(clauses)
+    order = []
+    for group in groups or []:
+        col = str(group.get("codeField", "")).upper()
+        owner = next((t for t in included if col in catalog[t]), None)
+        if owner:
+            order.append(alias[owner] + "." + col)
+    if order:
+        sql += "\nORDER BY " + ", ".join(dict.fromkeys(order))
+    findings = lint(sql) if lint else []
+    confidence = "Catalog-grounded draft; review the selected tables, joins, and predicates before use."
+    if any(note.startswith("weak join") for note in join_notes):
+        confidence += " One or more joins use HSCD alone and may multiply rows."
+    if remaining:
+        confidence += " Unjoinable tables were omitted."
+    if not clauses:
+        confidence += " No selected table exposes HSCD, so no tenant filter was added."
+    return {"sql": sql, "tables": included, "aliases": aliases, "confidence": confidence, "joinNotes": join_notes, "findings": findings}
+
+
+def apply_kpi_layout(xml_text, config):
+    layout = str(config.get("kpiLayout", "cards") or "cards")
+    if layout not in ("strip", "compact"):
+        return xml_text
+    import xml.etree.ElementTree as ET
+    ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
+    root = ET.fromstring(xml_text)
+    title = root.find("title")
+    band = title.find("band") if title is not None else None
+    if band is None:
+        return xml_text
+    columns = config.get("columns", [])
+    card_count = len(config.get("groups", [])) + 1 + sum(1 for c in columns if c.get("isNumeric") or c.get("format") in ("money", "number"))
+    if card_count <= 0:
+        return xml_text
+    card_rects = []
+    for rect in band.findall("rectangle"):
+        rep = next((x for x in list(rect) if x.tag.endswith("reportElement")), None)
+        if rep is not None and int(rep.attrib.get("y", 0)) > 100:
+            card_rects.append(rep)
+    if not card_rects:
+        return xml_text
+    first_y = min(int(r.attrib.get("y", 0)) for r in card_rects)
+    max_width = int(root.attrib.get("columnWidth", 523))
+    card_rects.sort(key=lambda r: (int(r.attrib.get("y", 0)), int(r.attrib.get("x", 0))))
+    if layout == "strip":
+        each = max(1, max_width // card_count)
+        for index, rep in enumerate(card_rects):
+            rep.set("x", str(index * each)); rep.set("y", str(first_y)); rep.set("width", str(max_width - index * each if index == card_count - 1 else each)); rep.set("height", "20")
+        for node in list(band):
+            rep = next((x for x in list(node) if x.tag.endswith("reportElement")), None)
+            if rep is None or int(rep.attrib.get("y", 0)) < first_y:
+                continue
+            y = int(rep.attrib.get("y", 0))
+            index = min(card_count - 1, max(0, (y - first_y) // 48))
+            rep.set("x", str(index * each + 4)); rep.set("y", str(first_y + (0 if y - first_y < 20 else 10))); rep.set("width", str(max(1, each - 8))); rep.set("height", "10")
+        band.set("height", str(first_y + 22))
+    else:
+        for rep in card_rects:
+            rep.set("height", "28")
+        for node in list(band):
+            rep = next((x for x in list(node) if x.tag.endswith("reportElement")), None)
+            if rep is None or int(rep.attrib.get("y", 0)) < first_y:
+                continue
+            y = int(rep.attrib.get("y", 0))
+            row = max(0, (y - first_y) // 48)
+            offset = 2 if (y - first_y) % 48 < 20 else 16
+            rep.set("y", str(first_y + row * 34 + offset)); rep.set("height", "10")
+            for font in node.findall(".//font"):
+                if float(font.attrib.get("size", "8")) > 9:
+                    font.set("size", "9")
+        band.set("height", str(first_y + max(1, len(card_rects)) * 34 + 8))
+    return ET.tostring(root, encoding="unicode")
+
+
+def apply_arabic_indic_digits(xml_text, config):
+    """Format opted-in numeric/date expressions with Arabic-Indic characters in AR branches only."""
+    import xml.etree.ElementTree as ET
+    global_enabled = bool(config.get("arabicIndicDigits"))
+    opted = {str(c.get("field", "")).upper() for c in config.get("columns", [])
+             if c.get("arabicIndicDigits") and (c.get("isNumeric") or c.get("format") in ("money", "number", "date") or c.get("numberFormat") in ("integer", "decimal2", "arabic-indic"))}
+    if not (global_enabled or opted):
+        return xml_text
+    ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
+    root = ET.fromstring(xml_text)
+    fields = {str(f.get("name", "")).upper(): str(f.get("class", "")) for f in config.get("fields", [])}
+    def convert(expr, pattern, date_value=False):
+        expr = ("new java.text.SimpleDateFormat(\"dd/MM/yyyy\").format(" + expr + ")" if date_value
+                else "new java.text.DecimalFormat(\"" + (pattern or "#,##0.##") + "\").format(" + expr + ")")
+        result = "String.valueOf(" + expr + ")"
+        for old, new in ((",", "\u066c"), (".", "\u066b")):
+            result += '.replace("%s", "\\u%04x")' % (old, ord(new))
+        for digit in "0123456789":
+            result += '.replace("%s", "\\u%04x")' % (digit, 0x0660 + int(digit))
+        return result
+    for node in root.iter():
+        if not node.tag.endswith("textField"):
+            continue
+        rep = next((el for el in list(node) if el.tag.endswith("reportElement")), None)
+        pwe = next((el for el in list(rep) if el.tag.endswith("printWhenExpression")), None) if rep is not None else None
+        if pwe is None or '"L".equalsIgnoreCase($P{lang})' not in (pwe.text or ""):
+            continue
+        expression = next((el for el in list(node) if el.tag.endswith("textFieldExpression")), None)
+        if expression is None or not (expression.text or "").strip():
+            continue
+        source = expression.text.strip()
+        ref = re.search(r"\$F\{([^}]+)\}", source)
+        var = re.search(r"\$V\{([^}]+)\}", source)
+        if ref:
+            name = ref.group(1)
+            if not global_enabled and name.upper() not in opted:
+                continue
+            date_value = "date" in fields.get(name.upper(), "").lower() or any(c.get("field", "").upper() == name.upper() and c.get("format") == "date" for c in config.get("columns", []))
+        elif var and global_enabled and (var.group(1).startswith(("V_KPI_", "V_GRP_ROW_NUM")) or var.group(1).endswith("_COUNT")):
+            date_value = False
+        else:
+            continue
+        pattern = node.get("pattern", "")
+        expression.text = "[CDATA[%s]]" % convert(source, pattern, date_value)
+        # ElementTree escapes the sentinel brackets, so replace this text node with true CDATA below.
+    output = ET.tostring(root, encoding="unicode")
+    output = re.sub(r"&lt;\[CDATA\[(.*?)\]\]&gt;", lambda m: "<![CDATA[" + m.group(1) + "]]>", output, flags=re.S)
+    return output
+
+
+===== hmis_jrxml_studio\config_defaults.py =====
+
+"""Default and empty JRXML Studio configurations."""
+
+EMPTY_CONFIG = {
+    "isEmpty": True,
+    "reportName": "",
+    "orientation": "Portrait",
+    "rowRenderMode": "detail",
+    "targetJasperVersion": "auto",
+    "rescaleColumnsOnPreset": True,
+    "arabicIndicDigits": False,
+    "useFragments": False,
+    "kpiLayout": "cards",
+    "charts": [],
+    "titleEn": "",
+    "titleAr": "",
+    "logoPath": r"C:\HMIS_ORA\IMAGE\QRLOGO.png",
+    "showLogo": True,
+    "showPrintedBy": True,
+    "printedByExpr": '$P{make_as} != null ? $P{make_as} : "System User"',
+    "hospitalEnField": "HSHSNL",
+    "hospitalArField": "HSHSNA",
+    "sortedByEn": "",
+    "sortedByAr": "",
+    "queryString": "",
+    "parameters": [],
+    "fields": [],
+    "filters": [],
+    "groups": [],
+    "columns": [],
+}
+
+DEFAULT_CONFIG = {
+    "reportName": "hmis_dept_doctor_revenue_j",
+    "orientation": "Portrait",
+    "rowRenderMode": "detail",
+    "targetJasperVersion": "auto",
+    "rescaleColumnsOnPreset": True,
+    "arabicIndicDigits": False,
+    "useFragments": False,
+    "kpiLayout": "cards",
+    "charts": [],
+    "titleEn": "Outpatient Clinic Revenue by Department & Doctor",
+    "titleAr": "إيرادات العيادات الخارجية حسب القسم والطبيب",
+    "logoPath": r"C:\HMIS_ORA\IMAGE\QRLOGO.png",
+    "showLogo": True,
+    "showPrintedBy": True,
+    "printedByExpr": '$P{make_as} != null ? $P{make_as} : "System User"',
+    "hospitalEnField": "HSHSNL",
+    "hospitalArField": "HSHSNA",
+    "sortedByEn": "Department > Doctor > Visit Date",
+    "sortedByAr": "القسم > الطبيب > تاريخ الزيارة",
+    "queryString": (
+        "SELECT H.HSHSNL, H.HSHSNA,\n"
+        "       D.DPCD, D.DPNM_L, D.DPNM_A,\n"
+        "       DOC.DRCD, DOC.DRNM_L, DOC.DRNM_A,\n"
+        "       V.VISIT_NO, V.VISIT_DT, P.PAT_NAME_L, P.PAT_NAME_A,\n"
+        "       INS.ICN_NAME_L, INS.ICN_NAME_A,\n"
+        "       V.GROSS_AMT, V.PAT_SHARE, V.NET_AMT\n"
+        "  FROM HMIS_VISITS V\n"
+        "  JOIN HMIS_HOSP H ON H.HSCD = V.HSCD\n"
+        "  JOIN HMIS_DEPT D ON D.DPCD = V.DPCD\n"
+        "  JOIN HMIS_DOCTORS DOC ON DOC.DRCD = V.DRCD\n"
+        "  JOIN HMIS_PATIENTS P ON P.PAT_ID = V.PAT_ID\n"
+        "  LEFT JOIN HMIS_INSURANCE INS ON INS.ICN = V.ICN\n"
+        " WHERE V.HSCD = $P{hscd}\n"
+        "   AND V.VISIT_DT BETWEEN $P{from_date} AND $P{to_date}\n"
+        "   AND ($P{dpcd} = '%' OR V.DPCD = $P{dpcd})\n"
+        " ORDER BY D.DPCD, DOC.DRCD, V.VISIT_DT"
+    ),
+    "parameters": [
+        {"name": "hscd", "class": "java.lang.String", "defaultValueExpression": '"01"'},
+        {"name": "make_as", "class": "java.lang.String", "isForPrompting": "false", "defaultValueExpression": '"System User"'},
+        {
+            "name": "from_date",
+            "class": "java.util.Date",
+            "defaultValueExpression": 'java.sql.Date.valueOf("2026-01-01")',
+        },
+        {
+            "name": "to_date",
+            "class": "java.util.Date",
+            "defaultValueExpression": 'java.sql.Date.valueOf("2026-12-31")',
+        },
+        {"name": "dpcd", "class": "java.lang.String", "defaultValueExpression": '"%"'},
+    ],
+    "fields": [
+        {"name": "HSHSNL", "class": "java.lang.String"},
+        {"name": "HSHSNA", "class": "java.lang.String"},
+        {"name": "DPCD", "class": "java.lang.String"},
+        {"name": "DPNM_L", "class": "java.lang.String"},
+        {"name": "DPNM_A", "class": "java.lang.String"},
+        {"name": "DRCD", "class": "java.lang.String"},
+        {"name": "DRNM_L", "class": "java.lang.String"},
+        {"name": "DRNM_A", "class": "java.lang.String"},
+        {"name": "VISIT_NO", "class": "java.lang.String"},
+        {"name": "VISIT_DT", "class": "java.sql.Timestamp"},
+        {"name": "PAT_NAME_L", "class": "java.lang.String"},
+        {"name": "PAT_NAME_A", "class": "java.lang.String"},
+        {"name": "ICN_NAME_L", "class": "java.lang.String"},
+        {"name": "ICN_NAME_A", "class": "java.lang.String"},
+        {"name": "GROSS_AMT", "class": "java.math.BigDecimal"},
+        {"name": "PAT_SHARE", "class": "java.math.BigDecimal"},
+        {"name": "NET_AMT", "class": "java.math.BigDecimal"},
+    ],
+    "filters": [
+        {
+            "parameter": "from_date",
+            "labelEn": "From",
+            "labelAr": "من تاريخ",
+            "exprEn": 'new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date})',
+            "exprAr": 'new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{from_date})',
+        },
+        {
+            "parameter": "to_date",
+            "labelEn": "To",
+            "labelAr": "إلى تاريخ",
+            "exprEn": 'new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date})',
+            "exprAr": 'new java.text.SimpleDateFormat("dd/MM/yyyy").format($P{to_date})',
+        },
+        {
+            "parameter": "hscd",
+            "labelEn": "Hospital",
+            "labelAr": "المستشفى",
+            "exprEn": "$F{HSHSNL} != null ? $F{HSHSNL} : $P{hscd}",
+            "exprAr": "$F{HSHSNA} != null ? $F{HSHSNA} : $P{hscd}",
+        },
+        {
+            "parameter": "dpcd",
+            "labelEn": "Department",
+            "labelAr": "القسم",
+            "exprEn": '"%".equals($P{dpcd}) ? "All" : $F{DPNM_L}',
+            "exprAr": '"%".equals($P{dpcd}) ? "الكل" : $F{DPNM_A}',
+        },
+    ],
+    "groups": [
+        {
+            "name": "GRP_DEPT",
+            "codeField": "DPCD",
+            "nameFieldEn": "DPNM_L",
+            "nameFieldAr": "DPNM_A",
+            "parameter": "dpcd",
+            "labelEn": "Department",
+            "labelAr": "القسم",
+            "kpiLabelEn": "Departments",
+            "kpiLabelAr": "الأقسام",
+            "countNounEn": "visits",
+            "countNounAr": "زيارة",
+        },
+        {
+            "name": "GRP_DOCTOR",
+            "codeField": "DRCD",
+            "nameFieldEn": "DRNM_L",
+            "nameFieldAr": "DRNM_A",
+            "labelEn": "Doctor",
+            "labelAr": "الطبيب",
+            "kpiLabelEn": "Doctors",
+            "kpiLabelAr": "الأطباء",
+            "countNounEn": "visits",
+            "countNounAr": "زيارة",
+        },
+    ],
+    "columns": [
+        {
+            "field": "ROW_NUM",
+            "headerEn": "#",
+            "headerAr": "#",
+            "width": 28,
+            "isRowNum": True,
+            "format": "number",
+        },
+        {
+            "field": "VISIT_NO",
+            "headerEn": "Visit No",
+            "headerAr": "رقم الزيارة",
+            "width": 62,
+            "format": "text",
+        },
+        {
+            "field": "VISIT_DT",
+            "headerEn": "Date",
+            "headerAr": "التاريخ",
+            "width": 64,
+            "format": "date",
+        },
+        {
+            "field": "PAT_NAME_L",
+            "fieldAr": "PAT_NAME_A",
+            "headerEn": "Patient Name",
+            "headerAr": "اسم المريض",
+            "width": 122,
+            "format": "text",
+        },
+        {
+            "field": "ICN_NAME_L",
+            "fieldAr": "ICN_NAME_A",
+            "headerEn": "Insurance",
+            "headerAr": "شركة التأمين",
+            "width": 94,
+            "format": "text",
+        },
+        {
+            "field": "GROSS_AMT",
+            "headerEn": "Gross",
+            "headerAr": "الإجمالي",
+            "width": 66,
+            "isNumeric": True,
+            "format": "money",
+        },
+        {
+            "field": "NET_AMT",
+            "headerEn": "Net Amount",
+            "headerAr": "الصافي",
+            "width": 70,
+            "isNumeric": True,
+            "format": "money",
+        },
+    ],
+}
+
+
+===== hmis_jrxml_studio\constants.py =====
+
+"""Shared report-generation constants."""
+
+PALETTE = {
+    "TEAL": "#0F6E7A",
+    "TEAL_LIGHT": "#CFE8EB",
+    "INK": "#111827",
+    "MUTED": "#6B7280",
+    "GREY": "#E5E7EB",
+    "ZEBRA": "#F1F5F9",
+    "BORDER": "#CBD5E1",
+    "WHITE": "#FFFFFF",
+}
+
+FONT_ATTRS = (
+    'fontName="DejaVu Sans" pdfFontName="DejaVu Sans" '
+    'pdfEncoding="Identity-H" isPdfEmbedded="true"'
+)
+
+STYLE_FONT_ATTRS = (
+    "fontName='DejaVu Sans' pdfFontName='DejaVu Sans' "
+    "pdfEncoding='Identity-H' isPdfEmbedded='true'"
+)
+
+EN_EXPR = '"L".equalsIgnoreCase($P{lang})'
+
+AR_EXPR = '!"L".equalsIgnoreCase($P{lang})'
+
+# Two em-spaces (U+2003) + one en-space (U+2002) ≈ 20 pt at 8.5 pt
+PAIR_GAP = "\u2003\u2003\u2002"
+
+DATE_SUFFIX_TOKENS = frozenset({"DT", "DATE", "TIME", "TIMESTAMP", "DOB", "DATETIME"})
+DATE_TYPE_TOKENS = DATE_SUFFIX_TOKENS | frozenset({"FROM", "TO"})
+CODE_SUFFIX_TOKENS = frozenset({"NO", "CD", "CODE", "CODES", "ICN", "MRN"})
+AMOUNT_SUFFIX_TOKENS = frozenset({"AMT", "AMOUNT", "PRICE", "COST", "FEE", "BAL", "PCT", "PERCENT", "SHARE", "RATE"})
+AMOUNT_TOKENS = AMOUNT_SUFFIX_TOKENS | frozenset({"NET", "GROSS", "DISC", "TAX", "PAID", "REVENUE", "CHARGE"})
+INTEGER_SUFFIX_TOKENS = frozenset({"ID", "QTY", "COUNT", "CNT", "AGE", "DAYS", "SEQ", "NUMBER"})
+INTEGER_TOKENS = INTEGER_SUFFIX_TOKENS | frozenset({"NUM", "TOTAL"})
+
+MAX_REQUEST_BYTES = 16 * 1024 * 1024
+
+
+===== hmis_jrxml_studio\db_diagnostics.py =====
+
+"""Oracle/JDBC connection diagnostics (standard library only).
+
+Used by the Studio's database panel (error classification, TCP pre-flight) and by the
+``--db-check`` CLI, which can run on any Windows/Linux machine that has Java and an Oracle
+JDBC jar, without needing a JasperReports runtime.
+"""
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+from pathlib import Path
+
+from .java_helpers import QUERY_HELPER_JAVA
+
+_THIN_HOST_PORT = re.compile(
+    r"^jdbc:oracle:thin:@(?://)?(?P<host>\[[^\]]+\]|[^:/\s]+)(?::(?P<port>\d+))?(?P<rest>[:/].*)?$", re.I)
+_DESCRIPTION_HOST = re.compile(r"HOST\s*=\s*([^)\s]+)", re.I)
+_DESCRIPTION_PORT = re.compile(r"PORT\s*=\s*(\d+)", re.I)
+
+# ORA code -> (short meaning, what to try)
+ORA_HINTS = {
+    1017: ("Invalid username or password.", "Check user/password and whether the account is locked (ORA-28000)."),
+    28000: ("The account is locked.", "Ask the DBA to unlock the account."),
+    28001: ("The password has expired.", "Reset the password with the DBA, then retry."),
+    12505: ("The listener does not know this SID.", "The URL uses a SID (host:port:SID) but the database registers a service name. Try the service-name form jdbc:oracle:thin:@//HOST:PORT/SERVICE (run 'lsnrctl services' on the DB server to see names)."),
+    12514: ("The listener does not know this service name.", "Check the service name in the URL, or try the SID form jdbc:oracle:thin:@HOST:PORT:SID."),
+    12541: ("No listener at that host/port.", "Check host and port (default 1521) and that the Oracle listener is running."),
+    12170: ("Connection timed out.", "A firewall or routing issue is blocking host:port. Run this check from a machine on the same network as the database."),
+    12537: ("The listener closed the connection.", "Listener/firewall rejected the client; check listener.log and any valid-node checking (TNS)."),
+    12154: ("The connect identifier could not be resolved.", "The URL's service/alias is not valid; use an explicit host:port and SID or service name."),
+    17002: ("Network I/O error.", "Host unreachable or connection reset; verify the network path and port."),
+    17008: ("Connection closed.", "The server dropped the session; retry and check the DB alert log."),
+    12519: ("The listener has no available handler.", "The database may be at its process limit or still starting."),
+    12528: ("The database instance is starting or blocked.", "Wait for the instance to finish starting, or ask the DBA."),
+    12500: ("The listener failed to start a server process.", "Check server resources / processes limit."),
+    1034: ("The Oracle instance is not available.", "The database is down or not open; ask the DBA."),
+    1031: ("Insufficient privileges.", "The account lacks the needed privilege."),
+}
+
+
+def parse_thin_url(jdbc_url: str) -> dict:
+    """Return {host, port, style} for a jdbc:oracle:thin URL, or {} if it cannot be parsed."""
+    url = str(jdbc_url or "").strip()
+    m = None if url.lower().startswith("jdbc:oracle:thin:@(") else _THIN_HOST_PORT.match(url)
+    if m:
+        rest = m.group("rest") or ""
+        style = "service-name" if (url.lower().startswith("jdbc:oracle:thin:@//") or rest.startswith("/")) else "sid"
+        return {"host": m.group("host").strip("[]"), "port": int(m.group("port") or 1521), "style": style}
+    if url.lower().startswith("jdbc:oracle:thin:@(") or "(DESCRIPTION" in url.upper():
+        host = _DESCRIPTION_HOST.search(url)
+        port = _DESCRIPTION_PORT.search(url)
+        if host:
+            return {"host": host.group(1), "port": int(port.group(1)) if port else 1521, "style": "tns-descriptor"}
+    return {}
+
+
+def tcp_preflight(jdbc_url: str, timeout: float = 5.0) -> dict:
+    """Check that host:port from the JDBC URL accepts TCP connections."""
+    target = parse_thin_url(jdbc_url)
+    if not target:
+        return {"ok": None, "skipped": True, "detail": "Could not read host/port from the JDBC URL; skipping the network check."}
+    host, port = target["host"], target["port"]
+    try:
+        addr = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4]
+    except socket.gaierror as exc:
+        return {"ok": False, "host": host, "port": port, "code": "DNS", "detail": "Cannot resolve host %r (%s). Use the server's IP address or fix DNS." % (host, exc)}
+    try:
+        with socket.create_connection(addr[:2], timeout=timeout):
+            pass
+    except socket.timeout:
+        return {"ok": False, "host": host, "port": port, "code": "TIMEOUT", "detail": "Timed out connecting to %s:%d. This machine is probably not on the database's network, or a firewall drops the traffic." % (host, port)}
+    except OSError as exc:
+        return {"ok": False, "host": host, "port": port, "code": "REFUSED", "detail": "Connection to %s:%d failed (%s). Wrong port, or the Oracle listener is not running." % (host, port, exc.strerror or exc)}
+    return {"ok": True, "host": host, "port": port, "style": target["style"], "detail": "TCP connection to %s:%d succeeded (%s URL)." % (host, port, target["style"])}
+
+
+def classify_helper_error(stderr: str, password: str = "") -> dict:
+    """Turn QueryHelper stderr into {detail, oraCode, meaning, hint}. Never echoes the password."""
+    text = str(stderr or "").strip()
+    if password:
+        text = text.replace(password, "***")
+    line = ""
+    for candidate in text.splitlines():
+        if candidate.startswith("QueryHelper failed"):
+            line = candidate
+            break
+    out = {"detail": line or text[:500]}
+    ora = re.search(r"ORA-(\d{4,5})", text)
+    code = int(ora.group(1)) if ora else None
+    if code is None:
+        m = re.search(r"sqlcode=(\d+)", text)
+        code = int(m.group(1)) if m and int(m.group(1)) else None
+    if code is None and re.search(r"IO Error|Network Adapter|Connection refused|timed out|UnknownHost", text, re.I):
+        code = 17002
+    if code is not None:
+        out["oraCode"] = code
+        if code in ORA_HINTS:
+            out["meaning"], out["hint"] = ORA_HINTS[code]
+    if "ClassNotFoundException" in text:
+        out["meaning"] = "The JDBC driver class was not found."
+        out["hint"] = "Use oracle.jdbc.OracleDriver (or oracle.jdbc.driver.OracleDriver for ojdbc6/7) and make sure the ojdbc jar is on the classpath."
+    if "UnsupportedClassVersionError" in text or "major.minor" in text:
+        out["meaning"] = "The ojdbc jar needs a newer Java than the one running."
+        out["hint"] = "Use ojdbc8 with Java 8+, or a newer Java for ojdbc11, or an older ojdbc for old Java."
+    return out
+
+
+def find_java(java_home: str = "") -> dict:
+    """Locate java and javac from --java-home, JAVA_HOME, or PATH."""
+    exe = ".exe" if os.name == "nt" else ""
+    for base in (java_home, os.environ.get("JAVA_HOME", "")):
+        if base and (Path(base) / "bin" / ("java" + exe)).is_file():
+            javac = Path(base) / "bin" / ("javac" + exe)
+            return {"java": str(Path(base) / "bin" / ("java" + exe)), "javac": str(javac) if javac.is_file() else ""}
+    return {"java": shutil.which("java") or "", "javac": shutil.which("javac") or ""}
+
+
+def find_driver_jars(extra_dirs=()) -> list:
+    """Find ojdbc*.jar in the given dirs and a few common install locations."""
+    dirs = [Path(d) for d in extra_dirs if d]
+    for var in ("JASPER_HOME", "IREPORT_HOME", "ORACLE_HOME"):
+        if os.environ.get(var):
+            dirs.append(Path(os.environ[var]))
+    dirs += [Path.cwd(), Path.home() / "Downloads"]
+    if os.name == "nt":
+        for pf in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), r"C:\HMIS_ORA", r"C:\oracle", r"C:\app"):
+            dirs.append(Path(pf))
+    found = []
+    for d in dirs:
+        if not d.is_dir():
+            continue
+        try:
+            for i, jar in enumerate(d.rglob("ojdbc*.jar")):
+                if i > 200:
+                    break
+                found.append(str(jar))
+        except OSError:
+            continue
+    return sorted(set(found))
+
+
+def _query_helper_classpath(helper_dir: str, driver_jar: str) -> str:
+    """Build the Java classpath without shell parsing (including paths with spaces)."""
+    return os.pathsep.join((str(helper_dir), str(driver_jar)))
+
+
+def run_connection_check(jdbc_url: str, user: str, password: str, driver_jar: str, driver_class: str = "", java_home: str = "", tcp_timeout: float = 5.0, java_timeout: int = 60) -> dict:
+    """Run staged checks and return {ok, stages:[{name, ok, detail, hint?}]}."""
+    stages = []
+
+    def add(name, ok, detail, hint=""):
+        stage = {"name": name, "ok": ok, "detail": detail}
+        if hint:
+            stage["hint"] = hint
+        stages.append(stage)
+        return ok
+
+    java = find_java(java_home)
+    if not add("Java", bool(java["java"]), java["java"] or "java not found", "" if java["java"] else "Install a JDK/JRE or pass --java-home."):
+        return {"ok": False, "stages": stages}
+    prebuilt = Path(__file__).with_name("prebuilt")
+    have_prebuilt = (prebuilt / "QueryHelper.class").is_file()
+    if java["javac"]:
+        add("Java compiler", True, java["javac"])
+    elif have_prebuilt:
+        add("Java compiler", True, "javac not found; using the precompiled helper (Java 8+).")
+    else:
+        add("Java compiler", False, "javac not found", "Install a JDK or restore hmis_jrxml_studio/prebuilt/QueryHelper.class.")
+        return {"ok": False, "stages": stages}
+    if user.strip().upper() in ("", "YOUR_USER"):
+        add("Username", False, "No real database user given (got %r)." % user, "Pass --db-user with your actual Oracle username.")
+        return {"ok": False, "stages": stages}
+    jar_ok = bool(driver_jar) and Path(driver_jar).is_file()
+    if not add("JDBC driver jar", jar_ok, driver_jar or "no --driver-jar given", "" if jar_ok else "Pass --driver-jar PATH\\ojdbc8.jar (candidates are listed by --db-check without it)."):
+        return {"ok": False, "stages": stages}
+    net = tcp_preflight(jdbc_url, tcp_timeout)
+    add("Network (TCP)", net.get("ok") if net.get("ok") is not None else True, net.get("detail", ""), "" if net.get("ok") is not False else "Run this check on a computer that can reach the database.")
+    if net.get("ok") is False:
+        return {"ok": False, "stages": stages}
+    with tempfile.TemporaryDirectory() as td:
+        if java["javac"]:
+            src = Path(td) / "QueryHelper.java"
+            src.write_text(QUERY_HELPER_JAVA, encoding="utf-8")
+            comp = subprocess.run([java["javac"], "-encoding", "UTF-8", "-cp", driver_jar, str(src)], capture_output=True, text=True, errors="replace", timeout=java_timeout)
+            if not add("Compile helper", comp.returncode == 0, "ok" if comp.returncode == 0 else (comp.stderr or "javac failed")[:400]):
+                return {"ok": False, "stages": stages}
+            helper_dir = td
+        else:
+            helper_dir = str(prebuilt)
+        sql = "SELECT 1 AS CONNECTION_TEST FROM DUAL"
+        import base64
+        stdin = "\n".join(["sample-rows", jdbc_url, user, password, base64.b64encode(sql.encode()).decode(), "1", driver_class, ""]) + "\n"
+        try:
+            run = subprocess.run([java["java"], "-Dfile.encoding=UTF-8", "-cp", _query_helper_classpath(helper_dir, driver_jar), "QueryHelper"], input=stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=java_timeout)
+        except subprocess.TimeoutExpired:
+            add("Oracle login", False, "Timed out after %ds." % java_timeout, "Network accepted the TCP connection but Oracle did not answer; check the listener.")
+            return {"ok": False, "stages": stages}
+    if run.returncode == 0:
+        add("Oracle login", True, "Connected and ran SELECT 1 FROM DUAL: %s" % (run.stdout or "").strip()[:200])
+        return {"ok": True, "stages": stages}
+    info = classify_helper_error(run.stderr, password)
+    detail = info.get("detail", "login failed")
+    if info.get("meaning"):
+        detail += " — " + info["meaning"]
+    add("Oracle login", False, detail, info.get("hint", ""))
+    return {"ok": False, "stages": stages}
+
+
+def format_report(result: dict) -> str:
+    lines = []
+    for st in result.get("stages", []):
+        lines.append("[%s] %-16s %s" % ("PASS" if st["ok"] else "FAIL", st["name"], st["detail"]))
+        if st.get("hint") and not st["ok"]:
+            lines.append("       -> " + st["hint"])
+    lines.append("")
+    lines.append("RESULT: " + ("connected to Oracle." if result.get("ok") else "not connected."))
+    return "\n".join(lines)
+
+
+===== hmis_jrxml_studio\encoding.py =====
+
+"""Strict text decoding helpers for imported CSV data."""
+import codecs
+from pathlib import Path
+import re
+
+
+def decode_csv_bytes(raw: bytes, filename: str = "uploaded file") -> tuple:
+    """Decode CSV bytes without data loss, preferring BOM, UTF-8, then Windows Arabic."""
+    safe_name = re.sub(r"[\x00-\x1f\x7f]", "", Path(str(filename)).name)[:160] or "uploaded file"
+    for bom, codec, label in (
+        (codecs.BOM_UTF8, "utf-8-sig", "UTF-8 BOM"),
+        (codecs.BOM_UTF16_LE, "utf-16", "UTF-16 LE BOM"),
+        (codecs.BOM_UTF16_BE, "utf-16", "UTF-16 BE BOM"),
+    ):
+        if raw.startswith(bom):
+            try:
+                return raw.decode(codec, errors="strict"), label
+            except UnicodeDecodeError as exc:
+                raise ValueError("Could not decode %r using %s (byte %d)." % (safe_name, label, exc.start)) from exc
+    try:
+        return raw.decode("utf-8", errors="strict"), "UTF-8"
+    except UnicodeDecodeError:
+        try:
+            return raw.decode("cp1256", errors="strict"), "cp1256"
+        except UnicodeDecodeError as exc:
+            raise ValueError("Could not decode %r as UTF-8 or cp1256 (byte %d)." % (safe_name, exc.start)) from exc
+
+
+===== hmis_jrxml_studio\fragments.py =====
+
+"""Load and validate optional declarative JRXML fragments."""
+import json
+from pathlib import Path
+import re
+
+ALLOWED_FRAGMENTS = {"header", "footer", "continuation", "noData"}
+ELEMENT_KEYS = {
+    "header": {"logo", "hospitalEn", "hospitalAr", "titleEn", "titleAr", "printedAtEn", "printedAtAr", "printedByEn", "printedByAr", "summaryEn", "summaryAr", "filterBox"},
+    "footer": {"rule", "brand", "pageEn", "pageEnTotal", "pageAr", "pageArTotal"},
+    "continuation": {"titleEn", "titleAr", "hospitalEn", "hospitalAr", "rule"},
+    "noData": {"box", "messageEn", "messageAr"},
+}
+ELEMENT_FIELDS = {"x", "y", "width", "height", "textEn", "textAr", "fontSize"}
+
+
+def _validated(name, value, config):
+    accepted, rejected = {}, []
+    if not isinstance(value, dict) or value.get("schemaVersion") != 1 or not isinstance(value.get("enabled"), bool) or not isinstance(value.get("elements", {}), dict):
+        return accepted, [{"ruleId": "FRAGMENT_SCHEMA", "elementKey": "*", "message": "Expected schemaVersion 1, enabled, and elements object."}]
+    content_width = int(config.get("pageWidth", 595)) - int(config.get("leftMargin", 36)) - int(config.get("rightMargin", 36))
+    page_height = int(config.get("pageHeight", 842))
+    for key, spec in value.get("elements", {}).items():
+        if key not in ELEMENT_KEYS[name]:
+            rejected.append({"ruleId": "FRAGMENT_UNKNOWN_ELEMENT", "elementKey": str(key), "message": "Unknown element key."})
+            continue
+        if not isinstance(spec, dict) or set(spec) - ELEMENT_FIELDS:
+            rejected.append({"ruleId": "FRAGMENT_SCHEMA", "elementKey": key, "message": "Element contains invalid fields."})
+            continue
+        invalid = None
+        for dim in ("x", "y", "width", "height", "fontSize"):
+            if dim in spec and (not isinstance(spec[dim], int) or spec[dim] < 0 or spec[dim] > 10000):
+                invalid = ("FRAGMENT_BOUNDS", "Coordinates and sizes must be non-negative integers.")
+        if "fontSize" in spec and spec["fontSize"] < 7:
+            invalid = ("FONT_MIN_SIZE", "Font size must be at least 7 pt.")
+        if "width" in spec and spec.get("x", 0) + spec["width"] > content_width:
+            invalid = ("FRAGMENT_CONTENT_WIDTH", "Element extends past page content width.")
+        if "height" in spec and spec.get("y", 0) + spec["height"] > page_height:
+            invalid = ("FRAGMENT_PAGE_HEIGHT", "Element extends past page height.")
+        for field in ("textEn", "textAr"):
+            if field in spec and not isinstance(spec[field], str):
+                invalid = ("FRAGMENT_TEXT_TYPE", "Text fields must be strings.")
+        if "textAr" in spec and re.search(r"<[^>]*italic", spec["textAr"], re.I):
+            invalid = ("ARABIC_NOT_ITALIC", "Arabic text cannot be italic.")
+        if invalid:
+            rejected.append({"ruleId": invalid[0], "elementKey": key, "message": invalid[1]})
+        else:
+            accepted[key] = dict(spec)
+    if name == "header" and "logo" in accepted and ("titleEn" in accepted or "titleAr" in accepted):
+        logo, title = accepted["logo"], accepted.get("titleEn", accepted.get("titleAr", {}))
+        lx, ly, lw, lh = (logo.get(k, 0) for k in ("x", "y", "width", "height"))
+        tx, ty, tw, th = (title.get(k, 0) for k in ("x", "y", "width", "height"))
+        if max(lx, tx) < min(lx + lw, tx + tw) and max(ly, ty) < min(ly + lh, ty + th):
+            rejected.append({"ruleId": "FRAGMENT_LOGO_TITLE_OVERLAP", "elementKey": "titleEn/titleAr", "message": "Logo and title regions overlap."})
+            accepted.pop("titleEn", None)
+            accepted.pop("titleAr", None)
+    return accepted, rejected
+
+
+def load_fragment_overrides(directory=None, enabled=True, config=None, precedence=None):
+    if not enabled:
+        return {"overrides": {}, "rejected": []}
+    roots = [Path(directory)] if directory else [Path(__file__).with_name("fragments")]
+    if precedence:
+        roots = [Path(precedence)] + roots
+    result, rejected = {}, []
+    for name in ALLOWED_FRAGMENTS:
+        path = next((root / (name + ".json") for root in roots if (root / (name + ".json")).is_file()), None)
+        if path is None:
+            continue
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            rejected.append({"fragment": name, "ruleId": "FRAGMENT_SCHEMA", "elementKey": "*", "message": "Invalid fragment JSON."})
+            continue
+        if not value.get("enabled", False) if isinstance(value, dict) else True:
+            continue
+        accepted, errors = _validated(name, value, config or {})
+        result[name] = accepted
+        rejected.extend(dict(error, fragment=name) for error in errors)
+    return {"overrides": result, "rejected": rejected}
+
+
+def _fragment(config, overrides, name):
+    return (overrides or {}).get(name, {}) if isinstance(overrides, dict) else {}
+
+
+def fragment_header(config, overrides):
+    return _fragment(config, overrides, "header")
+
+
+def fragment_footer(config, overrides):
+    return _fragment(config, overrides, "footer")
+
+
+def fragment_continuation(config, overrides):
+    return _fragment(config, overrides, "continuation")
+
+
+def fragment_nodata(config, overrides):
+    return _fragment(config, overrides, "noData")
+
+
+def apply_fragment_xml(xml_text, config, overrides):
+    """Apply supported declarative override elements to an opt-in XML copy."""
+    import xml.etree.ElementTree as ET
+    if not overrides:
+        return xml_text
+    ET.register_namespace("", "http://jasperreports.sourceforge.net/jasperreports")
+    root = ET.fromstring(xml_text)
+    title = root.find("title")
+    page_header = root.find("pageHeader")
+    page_footer = root.find("pageFooter")
+    no_data = root.find("noData")
+    targets = {}
+    for key, container, txt in (
+        ("titleEn", title, config.get("titleEn", "")),
+        ("titleAr", title, config.get("titleAr", "")),
+        ("titleEn", page_header, config.get("titleEn", "")),
+        ("titleAr", page_header, config.get("titleAr", "")),
+        ("messageEn", no_data, "No data found matching your search criteria."),
+        ("messageAr", no_data, "عفواً، لا توجد بيانات مطابقة لشروط البحث."),
+        ("brand", page_footer, "DMS - HMIS"),
+    ):
+        if container is None:
+            continue
+        node = next((el for el in container.iter() if el.tag.endswith("staticText") and (el.find("text") is not None) and (el.find("text").text or "") == txt), None)
+        if node is not None:
+            targets.setdefault((id(container), key), node)
+    def modify(node, spec):
+        rep = next((el for el in list(node) if el.tag.endswith("reportElement")), None)
+        if rep is not None:
+            for name in ("x", "y", "width", "height"):
+                if name in spec:
+                    rep.set(name, str(spec[name]))
+        text_node = node.find("text")
+        if text_node is not None:
+            if "textEn" in spec:
+                text_node.text = spec["textEn"]
+            if "textAr" in spec:
+                text_node.text = spec["textAr"]
+        text_element = next((el for el in list(node) if el.tag.endswith("textElement")), None)
+        if text_element is not None and "fontSize" in spec:
+            font = next((el for el in list(text_element) if el.tag.endswith("font")), None)
+            if font is not None:
+                font.set("size", str(spec["fontSize"]))
+    for fragment, keymap in (("header", ("titleEn", "titleAr")), ("continuation", ("titleEn", "titleAr")), ("noData", ("messageEn", "messageAr")), ("footer", ("brand",))):
+        for key in keymap:
+            spec = (overrides.get(fragment) or {}).get(key)
+            if not spec:
+                continue
+            container = title if fragment == "header" else page_header if fragment == "continuation" else no_data if fragment == "noData" else page_footer
+            node = targets.get((id(container), key)) if container is not None else None
+            if node is not None:
+                modify(node, spec)
+    return ET.tostring(root, encoding="unicode")
+
+
+===== hmis_jrxml_studio\glossary.py =====
+
+"""Arabic glossary persistence and conservative label translation."""
+import csv
+import io
+import json
+from pathlib import Path
+import re
+import threading
+from .encoding import decode_csv_bytes
+
+ARABIC_RE = re.compile(r"[\u0600-\u06ff]")
+
+
+class GlossaryStore:
+    def __init__(self, work_dir):
+        self.root = Path(work_dir).resolve()
+        self.path = (self.root / "glossary.json").resolve()
+        if self.path.parent != self.root:
+            raise ValueError("Invalid glossary path")
+        self._lock = threading.Lock()
+
+    def get(self):
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            terms = data.get("terms", [])
+            if isinstance(terms, list):
+                return {"terms": terms}
+        except (OSError, ValueError):
+            pass
+        return {"terms": []}
+
+    def save(self, terms):
+        if not isinstance(terms, list):
+            raise ValueError("Glossary terms must be a list")
+        clean = []
+        seen = set()
+        for term in terms:
+            if not isinstance(term, dict):
+                continue
+            en, ar = str(term.get("en", "")).strip(), str(term.get("ar", "")).strip()
+            key = en.casefold()
+            if not en or not ar or key in seen:
+                continue
+            seen.add(key)
+            clean.append({"en": en[:200], "ar": ar[:200], "source": "catalog" if term.get("source") == "catalog" else "user"})
+        self.root.mkdir(parents=True, exist_ok=True)
+        payload = {"terms": clean}
+        with self._lock:
+            temp = self.path.with_name(self.path.name + ".tmp")
+            try:
+                temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+                temp.replace(self.path)
+            finally:
+                if temp.exists():
+                    temp.unlink()
+        return payload
+
+    def seed_from_catalog(self, rows):
+        current = self.get()["terms"]
+        index = {x["en"].casefold(): x for x in current}
+        for row in rows:
+            en = str(row.get("COLUMN_COMMENTS") or row.get("TABLE_COMMENTS") or "").strip()
+            ar = str(row.get("ARABIC_COMMENT") or row.get("COLUMN_COMMENTS_AR") or "").strip()
+            if en and ar:
+                index.setdefault(en.casefold(), {"en": en, "ar": ar, "source": "catalog"})
+        return self.save(list(index.values()))
+
+
+def resolve_term(text, terms):
+    """Resolve exact phrase first, then all-token matches; preserve user Arabic."""
+    value = str(text or "")
+    if not value or ARABIC_RE.search(value):
+        return value
+    index = {str(t.get("en", "")).casefold(): str(t.get("ar", "")) for t in terms if t.get("en") and t.get("ar")}
+    exact = index.get(value.casefold())
+    if exact:
+        return exact
+    words = re.findall(r"[\w]+", value.casefold())
+    if not words:
+        return value
+    tokens = []
+    for word in words:
+        match = index.get(word)
+        if match and match not in tokens:
+            tokens.append(match)
+    return " ".join(tokens) if len(tokens) == len(set(words)) and tokens else value
+
+
+def translate_config(config, terms):
+    result = json.loads(json.dumps(config, ensure_ascii=False))
+    for item in result.get("columns", []):
+        en, ar = item.get("headerEn", ""), item.get("headerAr", "")
+        if not ar or ar == en:
+            item["headerAr"] = resolve_term(en, terms)
+    for item in result.get("groups", []):
+        for en_key, ar_key in (("labelEn", "labelAr"), ("countNounEn", "countNounAr")):
+            en, ar = item.get(en_key, ""), item.get(ar_key, "")
+            if en and (not ar or ar == en):
+                item[ar_key] = resolve_term(en, terms)
+    for item in result.get("kpis", []):
+        en, ar = item.get("kpiLabelEn", item.get("labelEn", "")), item.get("kpiLabelAr", "")
+        if en and (not ar or ar == en):
+            item["kpiLabelAr"] = resolve_term(en, terms)
+    for item in result.get("filters", []):
+        en, ar = item.get("labelEn", ""), item.get("labelAr", "")
+        if en and (not ar or ar == en):
+            item["labelAr"] = resolve_term(en, terms)
+    return result
+
+
+def untranslated_labels(config):
+    labels = []
+    for section, keys in (("columns", ("headerAr",)), ("groups", ("labelAr", "countNounAr")), ("filters", ("labelAr",)), ("kpis", ("kpiLabelAr",))):
+        for item in config.get(section, []):
+            for key in keys:
+                value = str(item.get(key, ""))
+                if value and re.search(r"[A-Za-z]", value) and not ARABIC_RE.search(value):
+                    labels.append({"section": section, "label": value, "code": "AR_LABEL_NOT_TRANSLATED", "severity": "warning"})
+    return labels
+
+
+def import_csv(raw):
+    return import_csv_with_encoding(raw)[0]
+
+
+def import_csv_with_encoding(raw, filename="uploaded file"):
+    if isinstance(raw, bytes):
+        text, encoding = decode_csv_bytes(raw, filename)
+    else:
+        text, encoding = str(raw), "Unicode text"
+    return list(csv.DictReader(io.StringIO(text))), encoding
+
+
+def export_csv(terms):
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=("en", "ar", "source"))
+    writer.writeheader()
+    writer.writerows(terms)
+    return "\ufeff" + stream.getvalue()
+
+
+===== hmis_jrxml_studio\jasper_compat.py =====
+
+"""JasperReports target profiles and compatibility helpers."""
+
+import copy
+
+# Version-target facts are deliberately conservative.  The 7.0.0 release notes
+# verify the 6.x/7.x JRXML format break; no JasperReports JAR is installed in
+# this sandbox, so exact minor-version element/attribute differences remain
+# explicitly marked as unverified rather than guessed.
+
+JASPER_TARGETS = {
+    "auto": {
+        "family": "auto", "label": "Current detected runtime", "verified": True,
+        "parser": "runtime-selected", "accepts_legacy_jrxml": "runtime-selected",
+        "adjustments": [], "compatibility": [],
+    },
+    "6.x": {
+        "family": "6.x", "label": "JasperReports 6.x", "verified": True,
+        "parser": "Apache Commons Digester", "accepts_legacy_jrxml": True,
+        "adjustments": ["retain_legacy_jrxml_format"],
+        "compatibility": [],
+        "minor_version_differences": "unverified",
+    },
+    "6.20.6": {
+        "family": "6.x", "label": "JasperReports 6.20.6", "verified": True,
+        "parser": "Apache Commons Digester", "accepts_legacy_jrxml": True,
+        "adjustments": ["retain_legacy_jrxml_format"],
+        "compatibility": [], "minor_version_differences": "unverified",
+    },
+    "7.x": {
+        "family": "7.x", "label": "JasperReports 7.x", "verified": True,
+        "parser": "Jackson XML", "accepts_legacy_jrxml": False,
+        "adjustments": [],
+        "compatibility": [{
+            "construct": "legacy_jrxml_format", "status": "verified",
+            "severity": "warning",
+            "message": "JasperReports 7.x cannot load 6.x-or-earlier JRXML with the library alone; convert it with Jaspersoft Studio 7+ before compiling.",
+        }],
+        "minor_version_differences": "unverified",
+    },
+    "7.0.x": {
+        "family": "7.x", "label": "JasperReports 7.0.x", "verified": True,
+        "parser": "Jackson XML", "accepts_legacy_jrxml": False,
+        "adjustments": [],
+        "compatibility": [{
+            "construct": "legacy_jrxml_format", "status": "verified",
+            "severity": "warning",
+            "message": "JasperReports 7.0.x requires conversion of 6.x-or-earlier JRXML before library-only loading.",
+        }],
+        "minor_version_differences": "unverified",
+    },
+}
+
+def normalize_target_jasper_version(value="auto") -> str:
+    target = str(value or "auto").strip().lower()
+    aliases = {"6": "6.x", "6.20": "6.20.6", "7": "7.x", "7.0": "7.0.x"}
+    target = aliases.get(target, target)
+    if target not in JASPER_TARGETS:
+        raise ValueError("Unsupported JasperReports target version")
+    return target
+
+def jasper_target_profile(value="auto") -> dict:
+    target = normalize_target_jasper_version(value)
+    profile = copy.deepcopy(JASPER_TARGETS[target])
+    profile["target"] = target
+    return profile
+
+def target_jasper_adjustments(config: dict) -> dict:
+    """Return verified adjustments/warnings without silently rewriting JRXML."""
+    profile = jasper_target_profile(config.get("targetJasperVersion", "auto"))
+    return {
+        "target": profile["target"],
+        "adjustments": list(profile.get("adjustments", [])),
+        "warnings": [x["message"] for x in profile.get("compatibility", [])],
+        "unverified": profile.get("minor_version_differences") == "unverified",
+    }
+
+
+===== hmis_jrxml_studio\java_helpers.py =====
+
+"""Embedded Java source used by preview and database helpers."""
+
+PREVIEW_HELPER_JAVA = r'''
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import net.sf.jasperreports.engine.*;
+import net.sf.jasperreports.engine.data.*;
+import net.sf.jasperreports.engine.DefaultJasperReportsContext;
+import net.sf.jasperreports.engine.export.HtmlExporter;
+import net.sf.jasperreports.engine.export.JRCsvExporter;
+import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
+import net.sf.jasperreports.export.*;
+
+public class PreviewHelper {
+  // The net.sf.jasperreports.default.* entries in params are inert and retained for compatibility; context properties set before compile are effective.
+  // Metadata uses "missingGlyphs":null when no real glyph check is available.
+  private static Object coerce(String value, String className) throws Exception {
+    if (className.equals("java.lang.String")) return value;
+    if (className.equals("java.lang.Long")) return Long.valueOf(value);
+    if (className.equals("java.lang.Integer")) return Integer.valueOf(value);
+    if (className.equals("java.math.BigDecimal")) return new BigDecimal(value);
+    if (className.equals("java.lang.Boolean")) return Boolean.valueOf(value);
+    if (className.equals("java.util.Date") || className.equals("java.sql.Date") || className.equals("java.sql.Timestamp")) {
+      String pattern = value.length() > 10 ? "yyyy-MM-dd'T'HH:mm:ss" : "yyyy-MM-dd";
+      SimpleDateFormat f=new SimpleDateFormat(pattern, Locale.ROOT); f.setLenient(false);
+      java.util.Date d=f.parse(value);
+      if (className.equals("java.sql.Date")) return new java.sql.Date(d.getTime());
+      if (className.equals("java.sql.Timestamp")) return new java.sql.Timestamp(d.getTime());
+      return d;
+    }
+    return value;
+  }
+  private static String warningJson(List<String> warnings) {
+    StringBuilder b=new StringBuilder("[");
+    for (int i=0;i<warnings.size();i++) { if(i>0)b.append(','); b.append("\"").append(jsonEscape(warnings.get(i))).append("\""); }
+    return b.append(']').toString();
+  }
+  private static String jsonEscape(String s) {
+    if (s == null) return "";
+    return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+  }
+  public static void main(String[] a) throws Exception {
+    if (a.length < 6) throw new IllegalArgumentException("preview arguments missing");
+    String jrxml=a[0], dataFile=a[1], dataType=a[2], lang=a[3], paramsFile=a[4], pdfFile=a[5];
+    DefaultJasperReportsContext ctx=DefaultJasperReportsContext.getInstance();
+    ctx.setProperty("net.sf.jasperreports.default.font.name", "DejaVu Sans");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.font.name", "DejaVu Sans");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.encoding", "Identity-H");
+    ctx.setProperty("net.sf.jasperreports.default.pdf.embedded", "true");
+    ctx.setProperty("net.sf.jasperreports.export.pdf.force.linebreak.policy", "true");
+    ctx.setProperty("net.sf.jasperreports.awt.ignore.missing.font", "true");
+    JasperReport report=JasperCompileManager.compileReport(jrxml);
+    List<String> warnings=new ArrayList<String>();
+    Map<String,Object> params=new HashMap<String,Object>();
+    params.put("lang", lang);
+    params.put("net.sf.jasperreports.default.font.name", "DejaVu Sans");
+    params.put("net.sf.jasperreports.default.pdf.font.name", "DejaVu Sans");
+    params.put("net.sf.jasperreports.default.pdf.encoding", "Identity-H");
+    params.put("net.sf.jasperreports.default.pdf.embedded", "true");
+    if (!paramsFile.isEmpty()) {
+      Properties p=new Properties(); p.load(new InputStreamReader(new FileInputStream(paramsFile), StandardCharsets.UTF_8));
+      for (String k : p.stringPropertyNames()) params.put(k, p.getProperty(k));
+    }
+    String autoSubreportDir = params.containsKey("__studio_subreport_dir") ? String.valueOf(params.remove("__studio_subreport_dir")) : "";
+    for (JRParameter parameter : report.getParameters()) {
+      String name=parameter.getName(); Object raw=params.get(name);
+      if (name.equalsIgnoreCase("SUBREPORT_DIR") && (raw == null || String.valueOf(raw).isEmpty()) && !autoSubreportDir.isEmpty()) {
+        String dirVal = autoSubreportDir.endsWith(File.separator) ? autoSubreportDir : (autoSubreportDir + File.separator);
+        params.put(name, dirVal);
+        File dirObj = new File(dirVal);
+        if (dirObj.isDirectory()) {
+          File[] kids = dirObj.listFiles();
+          if (kids != null) {
+            for (File f : kids) {
+              if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jrxml")) {
+                String jasperName = f.getName().substring(0, f.getName().length() - 6) + ".jasper";
+                File jasperOut = new File(dirObj, jasperName);
+                if (!jasperOut.exists()) {
+                  try { JasperCompileManager.compileReportToFile(f.getAbsolutePath(), jasperOut.getAbsolutePath()); } catch (Exception ignored) { }
+                }
+              }
+            }
+          }
+        }
+        continue;
+      }
+      if (raw instanceof String && !((String)raw).isEmpty()) {
+        try {
+          String cls=parameter.getValueClassName(); params.put(name, coerce((String)raw, cls));
+          if (!(cls.equals("java.lang.String") || cls.equals("java.lang.Long") || cls.equals("java.lang.Integer") || cls.equals("java.math.BigDecimal") || cls.equals("java.lang.Boolean") || cls.equals("java.util.Date") || cls.equals("java.sql.Date") || cls.equals("java.sql.Timestamp"))) warnings.add("Unknown parameter class left as String: " + cls);
+        } catch (Exception ex) { warnings.add("Could not coerce parameter " + name + " to " + parameter.getValueClassName()); }
+      }
+    }
+    JasperPrint print;
+    if (dataType.equalsIgnoreCase("jdbc")) {
+      BufferedReader r=new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+      String jdbcUrl=r.readLine(), jdbcUser=r.readLine(), jdbcPass=r.readLine(), jdbcDriver=r.readLine(), limitLine=r.readLine();
+      int maxRows=Integer.parseInt(limitLine == null || limitLine.trim().isEmpty() ? "50" : limitLine.trim());
+      params.put(JRParameter.REPORT_MAX_COUNT, Integer.valueOf(maxRows));
+      if (jdbcDriver != null && !jdbcDriver.trim().isEmpty()) Class.forName(jdbcDriver.trim());
+      try (Connection conn=DriverManager.getConnection(jdbcUrl, jdbcUser, jdbcPass)) {
+        conn.setReadOnly(true);
+        conn.setAutoCommit(false);
+        try (Statement tx=conn.createStatement()) { tx.execute("SET TRANSACTION READ ONLY"); }
+        print=JasperFillManager.fillReport(report, params, conn);
+        try { conn.rollback(); } catch (SQLException ignored) { }
+      }
+    } else if (dataType.equalsIgnoreCase("csv")) {
+      JRCsvDataSource csv=new JRCsvDataSource(new File(dataFile));
+      csv.setUseFirstRowAsHeader(true); csv.setFieldDelimiter(',');
+      print=JasperFillManager.fillReport(report, params, csv);
+    } else {
+      JsonDataSource json=new JsonDataSource(new FileInputStream(dataFile));
+      json.setDatePattern("yyyy-MM-dd'T'HH:mm:ss"); json.setNumberPattern("0.############"); json.setLocale(Locale.ROOT);
+      print=JasperFillManager.fillReport(report, params, json);
+    }
+    JasperExportManager.exportReportToPdfFile(print, pdfFile);
+    for (int extraIdx = 6; extraIdx < a.length; extraIdx++) {
+      String extraPath = a[extraIdx];
+      if (extraPath == null || extraPath.isEmpty()) continue;
+      if (extraPath.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+        JRXlsxExporter xlsx = new JRXlsxExporter();
+        xlsx.setExporterInput(new SimpleExporterInput(print));
+        xlsx.setExporterOutput(new SimpleOutputStreamExporterOutput(extraPath));
+        SimpleXlsxReportConfiguration xcfg = new SimpleXlsxReportConfiguration();
+        xcfg.setOnePagePerSheet(false);
+        xcfg.setDetectCellType(true);
+        xcfg.setRemoveEmptySpaceBetweenRows(true);
+        xcfg.setWhitePageBackground(false);
+        xlsx.setConfiguration(xcfg);
+        xlsx.exportReport();
+      } else if (extraPath.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+        JRCsvExporter csv = new JRCsvExporter();
+        csv.setExporterInput(new SimpleExporterInput(print));
+        csv.setExporterOutput(new SimpleWriterExporterOutput(extraPath, "UTF-8"));
+        csv.exportReport();
+      } else {
+        HtmlExporter html=new HtmlExporter();
+        html.setExporterInput(new SimpleExporterInput(print));
+        html.setExporterOutput(new SimpleHtmlExporterOutput(extraPath));
+        html.exportReport();
+      }
+    }
+    System.out.print("{\"pages\":" + print.getPages().size() + ",\"missingGlyphs\":null,\"warnings\":" + warningJson(warnings) + "}");
+  }
+}
+'''
+
+QUERY_HELPER_JAVA = r'''
+import java.io.*;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+
+public class QueryHelper {
+  private static String esc(String s) {
+    if (s == null) return "";
+    StringBuilder out = new StringBuilder(s.length() + 8);
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      switch (ch) {
+        case '\\': out.append("\\\\"); break;
+        case '"':  out.append("\\\""); break;
+        case '\b': out.append("\\b"); break;
+        case '\f': out.append("\\f"); break;
+        case '\n': out.append("\\n"); break;
+        case '\r': out.append("\\r"); break;
+        case '\t': out.append("\\t"); break;
+        default:
+          if (ch < 0x20) out.append(String.format(Locale.ROOT, "\\u%04x", (int) ch));
+          else out.append(ch);
+      }
+    }
+    return out.toString();
+  }
+  private static byte[] decode64(String value) throws IOException {
+    final String alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    ByteArrayOutputStream out=new ByteArrayOutputStream(); int acc=0, bits=0;
+    for (int i=0;i<value.length();i++) {
+      char ch=value.charAt(i); if(ch=='=') break;
+      int digit=alphabet.indexOf(ch); if(digit<0) throw new IOException("Invalid base64 input");
+      acc=(acc<<6)|digit; bits+=6;
+      if(bits>=8){ bits-=8; out.write((acc>>bits)&255); acc &= (1<<bits)-1; }
+    }
+    return out.toByteArray();
+  }
+  private static String javaClass(int t) {
+    switch (t) {
+      case Types.INTEGER: case Types.BIGINT: case Types.SMALLINT: case Types.TINYINT: return "java.lang.Long";
+      case Types.NUMERIC: case Types.DECIMAL: case Types.FLOAT: case Types.DOUBLE: case Types.REAL: return "java.math.BigDecimal";
+      case Types.DATE: case Types.TIME: case Types.TIMESTAMP: return "java.sql.Timestamp";
+      case Types.BOOLEAN: case Types.BIT: return "java.lang.Boolean";
+      default: return "java.lang.String";
+    }
+  }
+  private static String formatCell(ResultSet rs, ResultSetMetaData md, int col, SimpleDateFormat isoFmt) throws SQLException {
+    int t = md.getColumnType(col);
+    if (t == Types.DATE || t == Types.TIMESTAMP || t == Types.TIME) {
+      Timestamp ts = rs.getTimestamp(col);
+      return ts == null ? null : isoFmt.format(ts);
+    }
+    if (t == Types.CLOB || t == Types.NCLOB) {
+      return rs.getString(col);
+    }
+    Object v = rs.getObject(col);
+    if (v == null) return null;
+    if (v instanceof java.util.Date) return isoFmt.format((java.util.Date) v);
+    return String.valueOf(v);
+  }
+  private static List<String[]> parseBinds(String line) throws IOException {
+    List<String[]> out=new ArrayList<String[]>();
+    if (line == null || line.isEmpty()) return out;
+    for (String pair : line.split(",", -1)) {
+      String[] parts=pair.split(":", 2);
+      if (parts.length != 2) throw new IllegalArgumentException("Malformed bind pair");
+      String type=new String(decode64(parts[0]), StandardCharsets.UTF_8);
+      String value=new String(decode64(parts[1]), StandardCharsets.UTF_8);
+      out.add(new String[]{type, value});
+    }
+    return out;
+  }
+  private static int sqlTypeFor(String type) {
+    if (type.equals("java.lang.Long")) return Types.BIGINT;
+    if (type.equals("java.lang.Integer")) return Types.INTEGER;
+    if (type.equals("java.math.BigDecimal")) return Types.NUMERIC;
+    if (type.equals("java.sql.Date") || type.equals("java.util.Date")) return Types.DATE;
+    if (type.equals("java.sql.Timestamp")) return Types.TIMESTAMP;
+    if (type.equals("java.lang.Boolean")) return Types.BOOLEAN;
+    return Types.VARCHAR;
+  }
+  private static Object bindValue(String type, String value) throws Exception {
+    if (type.equals("java.lang.Long")) return Long.valueOf(value);
+    if (type.equals("java.lang.Integer")) return Integer.valueOf(value);
+    if (type.equals("java.math.BigDecimal")) return new BigDecimal(value);
+    if (type.equals("java.lang.Boolean")) return Boolean.valueOf(value);
+    if (type.equals("java.sql.Date") || type.equals("java.util.Date")) {
+      String trimmed = value.length() >= 10 ? value.substring(0, 10) : value;
+      return java.sql.Date.valueOf(trimmed);
+    }
+    if (type.equals("java.sql.Timestamp")) {
+      String pattern=value.length()==10 ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss";
+      return new Timestamp(new SimpleDateFormat(pattern, Locale.ROOT).parse(value).getTime());
+    }
+    return value;
+  }
+  private static void bind(PreparedStatement st, List<String[]> binds) throws SQLException {
+    for (int i=0;i<binds.size();i++) {
+      String type=binds.get(i)[0];
+      String val=binds.get(i)[1];
+      try {
+        if (val == null || val.isEmpty()) {
+          st.setNull(i+1, sqlTypeFor(type));
+        } else {
+          st.setObject(i+1, bindValue(type, val));
+        }
+      }
+      catch (Exception ex) {
+        System.err.println("Parameter " + (i+1) + " of class " + type + " could not be converted (" + ex.getClass().getName() + ")");
+        throw new SQLException("Database parameter conversion failed");
+      }
+    }
+  }
+  public static void main(String[] args) {
+    try { run(); }
+    catch (SQLException ex) {
+      // Report the driver's error code/message (never credentials) so connection problems are diagnosable.
+      String msg = ex.getMessage() == null ? "" : ex.getMessage().replace("\r", " ").replace("\n", " ").trim();
+      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ") sqlcode=" + ex.getErrorCode() + " sqlstate=" + ex.getSQLState() + " message=" + msg);
+      System.exit(2);
+    }
+    catch (Exception ex) {
+      System.err.println("QueryHelper failed (" + ex.getClass().getName() + ") message=" + (ex instanceof ClassNotFoundException ? String.valueOf(ex.getMessage()) : ""));
+      System.exit(2);
+    }
+  }
+  private static void run() throws Exception {
+    BufferedReader r=new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
+    String mode=r.readLine(), url=r.readLine(), user=r.readLine(), password=r.readLine();
+    String query64=r.readLine(), limitLine=r.readLine(), driver=r.readLine(), bindLine=r.readLine();
+    String query=new String(decode64(query64), StandardCharsets.UTF_8);
+    List<String[]> binds=parseBinds(bindLine);
+    int limit=Integer.parseInt(limitLine == null || limitLine.isEmpty() ? "50" : limitLine);
+    if (driver != null && !driver.isEmpty()) Class.forName(driver);
+    try (Connection c=DriverManager.getConnection(url, user, password)) {
+      c.setReadOnly(true);
+      c.setAutoCommit(false);
+      try (Statement transaction=c.createStatement()) { transaction.execute("SET TRANSACTION READ ONLY"); }
+      String sql=query.trim();
+      PrintStream utf8Out = new PrintStream(new BufferedOutputStream(System.out, 65536), false, "UTF-8");
+      if (mode.equals("dump-relationships")) {
+        int maxRows = Math.max(1, Math.min(limit, 60000));
+        String relSql =
+          "SELECT a.CONSTRAINT_NAME, a.TABLE_NAME, a.COLUMN_NAME, " +
+          "c_pk.TABLE_NAME AS REFERENCED_TABLE, b.COLUMN_NAME AS REFERENCED_COLUMN, " +
+          "a.POSITION " +
+          "FROM USER_CONS_COLUMNS a " +
+          "JOIN USER_CONSTRAINTS c ON a.CONSTRAINT_NAME = c.CONSTRAINT_NAME " +
+          "JOIN USER_CONSTRAINTS c_pk ON c.R_CONSTRAINT_NAME = c_pk.CONSTRAINT_NAME " +
+          "JOIN USER_CONS_COLUMNS b ON b.CONSTRAINT_NAME = c_pk.CONSTRAINT_NAME AND b.POSITION = a.POSITION " +
+          "WHERE c.CONSTRAINT_TYPE = 'R' " +
+          "AND a.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "AND c_pk.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "ORDER BY a.TABLE_NAME, a.CONSTRAINT_NAME, a.POSITION";
+        try (PreparedStatement st=c.prepareStatement(relSql)) {
+          st.setQueryTimeout(120);
+          st.setFetchSize(1000);
+          st.setMaxRows(maxRows);
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            utf8Out.print("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)utf8Out.print(','); utf8Out.print("{\"name\":\""); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\",\"jdbcType\":\""); utf8Out.print(esc(md.getColumnTypeName(i))); utf8Out.print("\",\"javaClass\":\""); utf8Out.print(javaClass(md.getColumnType(i))); utf8Out.print("\"}"); }
+            utf8Out.print("],\"rows\":["); int row=0;
+            while(rs.next() && row<maxRows){
+              if(row>0)utf8Out.print(',');
+              utf8Out.print('{');
+              for(int i=1;i<=n;i++){
+                if(i>1)utf8Out.print(',');
+                Object v=rs.getObject(i);
+                utf8Out.print('"'); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\":");
+                if(v==null)utf8Out.print("null");
+                else { utf8Out.print('"'); utf8Out.print(esc(String.valueOf(v))); utf8Out.print('"'); }
+              }
+              utf8Out.print('}');
+              row++;
+            }
+            utf8Out.print("]}"); utf8Out.flush();
+          }
+        }
+      } else if (mode.equals("dump-catalog")) {
+        int maxRows = Math.max(1, Math.min(limit, 60000));
+        String catalogSql =
+          "SELECT c.TABLE_NAME, c.COLUMN_NAME, c.DATA_TYPE, c.COLUMN_ID, c.NULLABLE, " +
+          "c.DATA_LENGTH, c.DATA_PRECISION, c.DATA_SCALE, tc.COMMENTS AS TABLE_COMMENTS, " +
+          "cc.COMMENTS AS COLUMN_COMMENTS " +
+          "FROM USER_TAB_COLUMNS c " +
+          "LEFT JOIN USER_TAB_COMMENTS tc ON tc.TABLE_NAME = c.TABLE_NAME " +
+          "LEFT JOIN USER_COL_COMMENTS cc ON cc.TABLE_NAME = c.TABLE_NAME AND cc.COLUMN_NAME = c.COLUMN_NAME " +
+          "WHERE c.TABLE_NAME NOT LIKE 'BIN$%' " +
+          "ORDER BY c.TABLE_NAME, c.COLUMN_ID";
+        try (PreparedStatement st=c.prepareStatement(catalogSql)) {
+          st.setQueryTimeout(120);
+          st.setFetchSize(1000);
+          st.setMaxRows(maxRows + 1);
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            utf8Out.print("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)utf8Out.print(','); utf8Out.print("{\"name\":\""); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\",\"jdbcType\":\""); utf8Out.print(esc(md.getColumnTypeName(i))); utf8Out.print("\",\"javaClass\":\""); utf8Out.print(javaClass(md.getColumnType(i))); utf8Out.print("\"}"); }
+            utf8Out.print("],\"rows\":["); int row=0;
+            while(rs.next() && row<maxRows+1){
+              if(row>0)utf8Out.print(',');
+              utf8Out.print('{');
+              for(int i=1;i<=n;i++){
+                if(i>1)utf8Out.print(',');
+                Object v=rs.getObject(i);
+                utf8Out.print('"'); utf8Out.print(esc(md.getColumnLabel(i))); utf8Out.print("\":");
+                if(v==null)utf8Out.print("null");
+                else { utf8Out.print('"'); utf8Out.print(esc(String.valueOf(v))); utf8Out.print('"'); }
+              }
+              utf8Out.print('}');
+              row++;
+            }
+            utf8Out.print("]}"); utf8Out.flush();
+          }
+        }
+      } else if (mode.equals("introspect")) {
+        try (PreparedStatement st=c.prepareStatement(sql)) {
+          st.setQueryTimeout(30); bind(st, binds);
+          st.setMaxRows(Math.max(1, Math.min(limit, 200)));
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            StringBuilder out=new StringBuilder("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
+            out.append("]}"); utf8Out.print(out.toString()); utf8Out.flush();
+          }
+        }
+      } else {
+        try (PreparedStatement st=c.prepareStatement(sql)) {
+          st.setQueryTimeout(30); bind(st, binds);
+          st.setMaxRows(Math.max(1, Math.min(limit, 200)));
+          try (ResultSet rs=st.executeQuery()) {
+            ResultSetMetaData md=rs.getMetaData(); int n=md.getColumnCount();
+            StringBuilder out=new StringBuilder("{\"columns\":[");
+            for(int i=1;i<=n;i++){ if(i>1)out.append(','); out.append("{\"name\":\"").append(esc(md.getColumnLabel(i))).append("\",\"jdbcType\":\"").append(esc(md.getColumnTypeName(i))).append("\",\"javaClass\":\"").append(javaClass(md.getColumnType(i))).append("\"}"); }
+            out.append("],\"rows\":["); int row=0;
+            SimpleDateFormat isoFmt = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
+            while(rs.next() && row++<limit){ if(row>1)out.append(','); out.append('{'); for(int i=1;i<=n;i++){if(i>1)out.append(','); String cell=formatCell(rs, md, i, isoFmt); out.append("\"").append(esc(md.getColumnLabel(i))).append("\":"); if(cell==null)out.append("null"); else out.append("\"").append(esc(cell)).append("\"");} out.append('}'); }
+            out.append("]}"); utf8Out.print(out.toString()); utf8Out.flush();
+          }
+        }
+      }
+      try { c.rollback(); } catch (SQLException ignored) { }
+    }
+  }
+}
+'''
+
+
+===== hmis_jrxml_studio\params_dict.py =====
+
+"""Parameter dictionary helpers; persistence belongs to the active project."""
+
+
+def normalize_dictionary(value):
+    if not isinstance(value, dict):
+        raise ValueError("Parameter dictionary must be an object")
+    result = {}
+    for name, item in value.items():
+        key = str(name or "").strip().lower()
+        if not key or not isinstance(item, dict):
+            continue
+        result[key] = {
+            "name": key,
+            "labelEn": str(item.get("labelEn", item.get("label_en", key))),
+            "labelAr": str(item.get("labelAr", item.get("label_ar", ""))),
+            "class": str(item.get("class", item.get("objectClass", "java.lang.String"))),
+            "default": str(item.get("default", "%")),
+            "description": str(item.get("description", "")),
+        }
+    return result
+
+
+def used_by(dictionary, reports):
+    result = {key: [] for key in dictionary}
+    for report in reports or []:
+        name = str(report.get("name") or report.get("config", {}).get("reportName") or "report")
+        config = report.get("config", {})
+        for param in config.get("parameters", []) if isinstance(config, dict) else []:
+            key = str(param.get("name", "")).strip().lower()
+            if key in result and name not in result[key]:
+                result[key].append(name)
+    return result
+
+
+===== hmis_jrxml_studio\projects.py =====
+
+"""Project files, autosave, per-report undo/redo, and generated-version history."""
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import threading
+from typing import Any, Dict, cast
+
+
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def safe_name(value):
+    original = str(value or "")
+    replaced = re.sub(r"[^\w .-]", "_", original, flags=re.UNICODE)
+    replaced = re.sub(r"\.{2,}", "_", replaced)
+    replaced = re.sub(r"_+", "_", replaced)
+    replaced = re.sub(r" +", " ", replaced).strip(" .")
+    reserved = bool(re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", replaced))
+    changed = replaced != original or not replaced or reserved
+    base = replaced or "report"
+    suffix = "-" + hashlib.sha256(original.encode("utf-8")).hexdigest()[:6] if changed else ""
+    return (base[:100 - len(suffix)] + suffix)[:100]
+
+
+def _without_secrets(value):
+    if isinstance(value, dict):
+        return {key: _without_secrets(item) for key, item in value.items() if not re.search(r"password|passwd|token|secret|credential|access.?key|jdbc.?url", str(key), re.I)}
+    if isinstance(value, list):
+        return [_without_secrets(item) for item in value]
+    return value
+
+
+class ProjectStore:
+    def __init__(self, work_dir, max_history=100, max_versions=50, autosave_token=""):
+        self.root = Path(work_dir).resolve()
+        self.directory = (self.root / "projects").resolve()
+        self.autosave_dir = (self.root / "autosave").resolve()
+        if self.root not in self.directory.parents or self.root not in self.autosave_dir.parents:
+            raise ValueError("Invalid project storage path")
+        self.max_history = max(1, int(max_history))
+        self.max_versions = min(20, max(1, int(max_versions)))
+        self.autosave_key = "workspace-" + hashlib.sha256(str(autosave_token).encode("utf-8")).hexdigest()[:12] + ".json" if autosave_token else "workspace.json"
+        self._lock = threading.RLock()
+        self._undo = {}
+        self._redo = {}
+        self._versions = {}
+
+    def _project_path(self, name):
+        filename = safe_name(name)
+        path = (self.directory / (filename + ".hmisproj")).resolve()
+        if path.parent != self.directory:
+            raise ValueError("Invalid project name")
+        return path
+
+    def _atomic_json(self, path, data):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(path.name + ".tmp")
+        try:
+            with temp.open("w", encoding="utf-8", newline="\n") as stream:
+                json.dump(data, stream, ensure_ascii=False, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(str(temp), str(path))
+        finally:
+            try:
+                if temp.exists():
+                    temp.unlink()
+            except OSError:
+                pass
+
+    def list_projects(self):
+        if not self.directory.is_dir():
+            return []
+        rows = []
+        for path in sorted(self.directory.glob("*.hmisproj")):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                rows.append({"name": data.get("name", path.stem), "updatedAt": data.get("updatedAt", ""), "reportCount": len(data.get("reports", []))})
+            except (OSError, ValueError):
+                continue
+        return rows
+
+    def save(self, project: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(project, dict):
+            raise ValueError("Project must be an object")
+        data = cast(Dict[str, Any], _without_secrets(project))
+        data.update({"schemaVersion": 1, "name": safe_name(data.get("name", "project")), "updatedAt": _utc_now()})
+        data.setdefault("reports", [])
+        data.setdefault("glossary", "glossary.json")
+        data.setdefault("parameterDictionary", {})
+        data.setdefault("settings", {})
+        with self._lock:
+            self._atomic_json(self._project_path(data["name"]), data)
+        return data
+
+    def load(self, name: str) -> Dict[str, Any]:
+        path = self._project_path(name)
+        try:
+            data = cast(Dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            raise ValueError("Project could not be loaded") from exc
+        if data.get("schemaVersion") != 1 or not isinstance(data.get("reports"), list):
+            raise ValueError("Unsupported project schema")
+        with self._lock:
+            for report in data.get("reports", []):
+                key = str(report.get("id") or report.get("name") or "active")
+                versions = report.get("versions")
+                if isinstance(versions, list):
+                    self._versions[key] = versions[-self.max_versions:]
+                history = report.get("undoSnapshots")
+                if isinstance(history, list):
+                    self._undo[key] = history[-self.max_history:]
+        return data
+
+    def delete(self, name):
+        path = self._project_path(name)
+        if not path.is_file():
+            raise ValueError("Project not found")
+        path.unlink()
+        return True
+
+    def autosave(self, workspace):
+        path = (self.autosave_dir / self.autosave_key).resolve()
+        if path.parent != self.autosave_dir:
+            raise ValueError("Invalid autosave path")
+        with self._lock:
+            self._atomic_json(path, {"schemaVersion": 1, "updatedAt": _utc_now(), "workspace": _without_secrets(workspace)})
+        return str(path)
+
+    def recover_autosave(self):
+        path = (self.autosave_dir / self.autosave_key).resolve()
+        if path.parent != self.autosave_dir or not path.is_file():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def push_config(self, report_id, config, project=None):
+        key = str(report_id)
+        snapshot = json.loads(json.dumps(config, ensure_ascii=False))
+        with self._lock:
+            stack = self._undo.setdefault(key, [])
+            stack.append(snapshot)
+            del stack[:-self.max_history]
+            self._redo.setdefault(key, []).clear()
+            if isinstance(project, dict):
+                self._persist_report_state(project, key)
+
+    def undo(self, report_id, current):
+        key = str(report_id)
+        with self._lock:
+            stack = self._undo.setdefault(key, [])
+            if not stack:
+                return None
+            self._redo.setdefault(key, []).append(json.loads(json.dumps(current, ensure_ascii=False)))
+            return stack.pop()
+
+    def redo(self, report_id, current):
+        key = str(report_id)
+        with self._lock:
+            stack = self._redo.setdefault(key, [])
+            if not stack:
+                return None
+            self._undo.setdefault(key, []).append(json.loads(json.dumps(current, ensure_ascii=False)))
+            return stack.pop()
+
+    def _persist_report_state(self, project, key):
+        report = next((r for r in project.get("reports", []) if str(r.get("id") or r.get("name") or "active") == key), None)
+        if report is None:
+            report = {"id": key, "name": key, "config": {}}
+            project.setdefault("reports", []).append(report)
+        report["versions"] = self._versions.get(key, [])[-20:]
+        report["undoSnapshots"] = self._undo.get(key, [])[-self.max_history:]
+        if report["versions"]:
+            latest = report["versions"][-1]
+            if latest.get("config") is not None:
+                report["config"] = latest["config"]
+            report["generatedJrxml"] = latest.get("jrxml", "")
+            report["lastAudit"] = latest.get("audit")
+        self.save(project)
+
+    def add_version(self, report_id, jrxml, note="Generated", config=None, audit=None, project=None):
+        key = str(report_id)
+        xml = str(jrxml)
+        if len(xml.encode("utf-8")) > 2 * 1024 * 1024:
+            raise ValueError("Version JRXML exceeds 2 MB")
+        row = {"timestamp": _utc_now(), "note": str(note or "Generated")[:160], "jrxml": xml}
+        if isinstance(config, dict):
+            row["config"] = _without_secrets(config)
+        if isinstance(audit, dict):
+            row["audit"] = _without_secrets(audit)
+        with self._lock:
+            rows = self._versions.setdefault(key, [])
+            rows.append(row)
+            del rows[:-self.max_versions]
+            if isinstance(project, dict):
+                self._persist_report_state(project, key)
+            return list(rows)
+
+    def versions(self, report_id):
+        with self._lock:
+            return list(self._versions.get(str(report_id), []))
+
+    def restore_version(self, report_id, index):
+        rows = self.versions(report_id)
+        if index < 0 or index >= len(rows):
+            raise ValueError("Version not found")
+        row = rows[index]
+        return {"jrxml": row.get("jrxml", ""), "config": row.get("config"), "audit": row.get("audit"), "legacy": "config" not in row or "audit" not in row}
+
+
+===== hmis_jrxml_studio\queue.py =====
+
+"""Single-worker queue that serializes each report through delivery or failure."""
+import copy
+import threading
+import time
+import uuid
+
+
+class ReportQueue:
+    def __init__(self, processor=None, delivery_mode="manual", delivery_timeout=0, max_items=200):
+        self.processor = processor
+        self.delivery_mode = delivery_mode if delivery_mode in ("manual", "auto") else "manual"
+        self.delivery_timeout = max(0.0, float(delivery_timeout or 0))
+        self.max_items = max(1, int(max_items or 200))
+        self._items = []
+        self._condition = threading.Condition()
+        self._cancelled = set()
+        self._skipped = set()
+        self._worker = None
+
+    def _trim(self):
+        while len(self._items) > self.max_items:
+            removable = next((i for i, row in enumerate(self._items) if row.get("status") in ("delivered", "failed")), None)
+            if removable is None:
+                break
+            del self._items[removable]
+
+    def add(self, reports, delivery_mode=None):
+        if not isinstance(reports, list):
+            raise ValueError("Reports must be a list")
+        created = []
+        mode = delivery_mode if delivery_mode in ("manual", "auto") else self.delivery_mode
+        with self._condition:
+            for report in reports:
+                if not isinstance(report, dict):
+                    continue
+                row = {"id": uuid.uuid4().hex, "name": str(report.get("name") or "report"), "status": "loaded", "stage": "loaded", "message": "Queued", "report": copy.deepcopy(report), "audit": None, "diff": None, "fixes": [], "runId": 0, "deliveryMode": mode, "updatedAt": time.time()}
+                self._items.append(row)
+                created.append(copy.deepcopy(row))
+            self._trim()
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._run, daemon=True, name="hmis-report-queue")
+                self._worker.start()
+            self._condition.notify_all()
+        return created
+
+    def _run(self):
+        while True:
+            with self._condition:
+                item = next((x for x in self._items if x["status"] == "loaded" and x["id"] not in self._cancelled), None)
+                if item is None:
+                    return
+                item["runId"] = int(item.get("runId", 0)) + 1
+                run_id = item["runId"]
+                item.update({"status": "parsed", "stage": "parsed", "message": "Processing", "updatedAt": time.time()})
+                snapshot = copy.deepcopy(item)
+            try:
+                output = self.processor(snapshot) if self.processor else {"status": "generated", "message": "Processor unavailable"}
+                with self._condition:
+                    current = self._find(item["id"])
+                    if current is None or current.get("runId") != run_id or current["id"] in self._cancelled:
+                        continue
+                    output = output if isinstance(output, dict) else {}
+                    if output.get("status") == "failed":
+                        current.update(output)
+                        current.update({"stage": current.get("stage") or "processing", "message": current.get("message") or "Report processing failed", "updatedAt": time.time()})
+                        self._condition.notify_all()
+                        self._trim()
+                        continue
+                    current.update(output)
+                    stages = output.get("stages") or [("generated", "Generated"), ("audited", "Audited"), ("compiled", "Compilation skipped: runtime unavailable")]
+                    for stage, message in stages:
+                        if current.get("runId") != run_id:
+                            break
+                        current.update({"status": stage, "stage": stage, "message": message, "updatedAt": time.time()})
+                        self._condition.notify_all()
+                        time.sleep(0.005)
+                    if current.get("runId") != run_id:
+                        continue
+                    current.update({"status": "compiled", "stage": "compiled", "message": output.get("message") or "Ready for delivery", "updatedAt": time.time()})
+                    if current.get("deliveryMode") == "auto":
+                        current.update({"status": "delivered", "stage": "delivered", "message": "Delivered automatically", "jasperBase64": "", "updatedAt": time.time()})
+                        self._condition.notify_all()
+                        self._trim()
+                        continue
+                    started = time.monotonic()
+                    while current.get("status") == "compiled" and current.get("runId") == run_id and current["id"] not in self._cancelled and current["id"] not in self._skipped:
+                        if self.delivery_timeout > 0:
+                            remaining = self.delivery_timeout - (time.monotonic() - started)
+                            if remaining <= 0:
+                                current.update({"status": "failed", "stage": "delivery", "message": "Delivery timeout", "updatedAt": time.time()})
+                                break
+                            self._condition.wait(timeout=min(1.0, remaining))
+                        else:
+                            self._condition.wait(timeout=1)
+                    if current["id"] in self._skipped:
+                        current.update({"status": "failed", "stage": "skipped", "message": "Skipped", "updatedAt": time.time()})
+                        self._skipped.discard(current["id"])
+                    elif current["id"] in self._cancelled:
+                        current.update({"status": "failed", "stage": "cancelled", "message": "Cancelled", "updatedAt": time.time()})
+                    self._condition.notify_all()
+                    self._trim()
+            except Exception:
+                with self._condition:
+                    current = self._find(item["id"])
+                    if current and current.get("runId") == run_id:
+                        current.update({"status": "failed", "stage": "processing", "message": "Report processing failed", "updatedAt": time.time()})
+                    self._condition.notify_all()
+                    self._trim()
+
+    def _find(self, item_id):
+        return next((x for x in self._items if x["id"] == str(item_id)), None)
+
+    def status(self, full=False):
+        with self._condition:
+            rows = copy.deepcopy(self._items)
+        if full:
+            return rows
+        slim = []
+        for item in rows:
+            audit = item.get("audit") if isinstance(item.get("audit"), dict) else {}
+            slim.append({"id": item.get("id"), "name": item.get("name"), "status": item.get("status"), "stage": item.get("stage"), "message": item.get("message"), "runId": item.get("runId", 0), "updatedAt": item.get("updatedAt"), "auditSummary": {"passed": audit.get("passed"), "errors": audit.get("errors", 0), "warnings": audit.get("warnings", 0)}, "fixes": [x.get("id", x) if isinstance(x, dict) else str(x) for x in item.get("fixes", [])]})
+        return slim
+
+    def item(self, item_id):
+        with self._condition:
+            item = self._find(item_id)
+            return copy.deepcopy(item) if item else None
+
+    def mark_delivered(self, item_id):
+        with self._condition:
+            item = self._find(item_id)
+            if not item or item["status"] not in ("generated", "compiled"):
+                raise ValueError("Report is not ready for delivery")
+            item.update({"status": "delivered", "stage": "delivered", "message": "Delivered", "jasperBase64": "", "updatedAt": time.time()})
+            self._condition.notify_all()
+            return copy.deepcopy(item)
+
+    def skip(self, item_id):
+        with self._condition:
+            item = self._find(item_id)
+            if not item or item.get("status") != "compiled":
+                raise ValueError("No report is waiting for delivery")
+            self._skipped.add(item["id"])
+            item.update({"status": "failed", "stage": "skipped", "message": "Skipped", "updatedAt": time.time()})
+            self._condition.notify_all()
+            return copy.deepcopy(item)
+
+    def retry(self, item_id):
+        with self._condition:
+            item = self._find(item_id)
+            if not item or item["status"] != "failed":
+                raise ValueError("Failed report not found")
+            item.update({"status": "loaded", "stage": "loaded", "message": "Retry queued", "runId": int(item.get("runId", 0)) + 1, "updatedAt": time.time()})
+            self._cancelled.discard(item["id"])
+            self._skipped.discard(item["id"])
+            if self._worker is None or not self._worker.is_alive():
+                self._worker = threading.Thread(target=self._run, daemon=True, name="hmis-report-queue")
+                self._worker.start()
+            self._condition.notify_all()
+            return copy.deepcopy(item)
+
+    def cancel(self, item_id):
+        with self._condition:
+            item = self._find(item_id)
+            if not item or item["status"] in ("delivered", "failed"):
+                raise ValueError("Active report not found")
+            self._cancelled.add(item["id"])
+            item.update({"status": "failed", "stage": "cancelled", "message": "Cancelled", "runId": int(item.get("runId", 0)) + 1, "updatedAt": time.time()})
+            self._condition.notify_all()
+            return copy.deepcopy(item)
+
+    def counts(self):
+        with self._condition:
+            result = {}
+            for row in self._items:
+                status = str(row.get("status", "unknown"))
+                result[status] = result.get(status, 0) + 1
+            return result
+
+
+===== hmis_jrxml_studio\runtime_detection.py =====
+
+"""JDK and iReport/JasperReports installation discovery."""
+
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    import winreg
+except ImportError:
+    winreg = None
+
+def _verify_jdk_dir(jdk_dir):
+    """Return Java and javac executable paths when a directory contains a working JDK."""
+    if not jdk_dir or not jdk_dir.is_dir():
+        return None
+    bin_dir = jdk_dir / "bin"
+    java_exe = bin_dir / ("java.exe" if sys.platform == "win32" else "java")
+    javac_exe = bin_dir / ("javac.exe" if sys.platform == "win32" else "javac")
+    if not (java_exe.is_file() and javac_exe.is_file()):
+        return None
+    try:
+        result = subprocess.run(
+            [str(javac_exe), "-version"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=5
+        )
+        if result.returncode == 0:
+            return str(java_exe), str(javac_exe)
+    except Exception:
+        pass
+    return None
+
+def _jdk8_sort_key(path):
+    """Prefer JDK 8 (1.8) with the highest update number when several are installed."""
+    name = path.name.lower()
+    is_jdk8 = 1 if ("1.8" in name or "jdk8" in name or "jdk-8" in name) else 0
+    match = re.search(r"(?:1\.8\.0_|jdk-?8u?)(\d+)", name)
+    build_num = int(match.group(1)) if match else 0
+    return is_jdk8, build_num
+
+def find_jdk8():
+    """Locate a usable JDK, preferring JDK 8, via environment, registry, and common paths."""
+    candidates = []
+    env_java_home = os.environ.get("JAVA_HOME")
+    if env_java_home:
+        candidates.append(Path(env_java_home))
+
+    which_javac = shutil.which("javac")
+    if which_javac:
+        candidates.append(Path(which_javac).resolve().parent.parent)
+
+    if winreg is not None:
+        registry_paths = (
+            r"SOFTWARE\JavaSoft\Java Development Kit",
+            r"SOFTWARE\Eclipse Adoptium\JDK",
+            r"SOFTWARE\AdoptOpenJDK\JDK",
+            r"SOFTWARE\Amazon\Corretto\JDK",
+            r"SOFTWARE\Azul Systems\Zulu",
+        )
+        views = (
+            getattr(winreg, "KEY_WOW64_64KEY", 0),
+            getattr(winreg, "KEY_WOW64_32KEY", 0),
+        )
+        for view in views:
+            for registry_path in registry_paths:
+                try:
+                    key = winreg.OpenKey(
+                        winreg.HKEY_LOCAL_MACHINE,
+                        registry_path,
+                        0,
+                        winreg.KEY_READ | view,
+                    )
+                except OSError:
+                    continue
+                with key:
+                    index = 0
+                    while True:
+                        try:
+                            subkey_name = winreg.EnumKey(key, index)
+                        except OSError:
+                            break
+                        index += 1
+                        try:
+                            with winreg.OpenKey(key, subkey_name) as subkey:
+                                for value_name in ("JavaHome", "InstallationPath"):
+                                    try:
+                                        value, _ = winreg.QueryValueEx(subkey, value_name)
+                                        if value:
+                                            candidates.append(Path(value))
+                                    except OSError:
+                                        pass
+                                try:
+                                    with winreg.OpenKey(subkey, r"hotspot\MSI") as msi_key:
+                                        value, _ = winreg.QueryValueEx(msi_key, "Path")
+                                        if value:
+                                            candidates.append(Path(value))
+                                except OSError:
+                                    pass
+                        except OSError:
+                            continue
+
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    search_roots = [
+        Path(program_files_x86) / "Java",
+        Path(program_files) / "Java",
+        Path(program_files) / "Eclipse Adoptium",
+        Path(program_files) / "AdoptOpenJDK",
+        Path(program_files) / "Amazon Corretto",
+        Path(program_files) / "Zulu",
+        Path(r"C:\Java"),
+    ]
+    for root in search_roots:
+        if root.is_dir():
+            try:
+                candidates.extend(child for child in root.iterdir() if child.is_dir())
+            except OSError:
+                pass
+
+    unique_candidates = list(dict.fromkeys(p.resolve() for p in candidates if p.exists()))
+    unique_candidates.sort(key=_jdk8_sort_key, reverse=True)
+    for jdk_path in unique_candidates:
+        verified = _verify_jdk_dir(jdk_path)
+        if verified:
+            java_exe, javac_exe = verified
+            return {"jdk_home": str(jdk_path), "java": java_exe, "javac": javac_exe}
+    return None
+
+def _collect_jasper_jars(jasper_home):
+    """Return JAR files under an iReport or JasperReports installation containing JasperReports."""
+    if not jasper_home or not jasper_home.is_dir():
+        return []
+    try:
+        jars = sorted(str(path) for path in jasper_home.rglob("*.jar"))
+    except OSError:
+        return []
+    if any(Path(jar).name.lower().startswith("jasperreports-") for jar in jars):
+        return jars
+    return []
+
+
+def _build_jasper_classpath(jars, force_windows=None):
+    """Use Java directory wildcards when a large Windows classpath risks WinError 206."""
+    paths = [Path(jar).resolve() for jar in jars]
+    explicit = os.pathsep.join(str(path) for path in paths)
+    is_windows = os.name == "nt" if force_windows is None else bool(force_windows)
+    if not is_windows or len(explicit) < 24000:
+        return explicit
+
+    by_directory = {}
+    for path in paths:
+        by_directory.setdefault(path.parent, []).append(path)
+
+    compact = []
+    for directory, included_paths in by_directory.items():
+        try:
+            on_disk = {
+                os.path.normcase(os.path.abspath(str(path)))
+                for path in directory.iterdir()
+                if path.is_file() and path.suffix.lower() == ".jar"
+            }
+        except OSError:
+            on_disk = set()
+        included = {
+            os.path.normcase(os.path.abspath(str(path))) for path in included_paths
+        }
+        if on_disk and on_disk.issubset(included):
+            compact.append(str(directory / "*"))
+        else:
+            compact.extend(str(path) for path in included_paths)
+
+    compressed = os.pathsep.join(compact)
+    return compressed if len(compressed) < len(explicit) else explicit
+
+
+def find_ireport_home(explicit_home=None):
+    """Locate an iReport/JasperReports installation and collect its runtime classpath."""
+    candidates = []
+    if explicit_home:
+        candidates.append(Path(explicit_home))
+    for env_name in ("JASPER_HOME", "IREPORT_HOME"):
+        if os.environ.get(env_name):
+            candidates.append(Path(os.environ[env_name]))
+
+    if winreg is not None:
+        uninstall_keys = (
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+        )
+        for uninstall_key in uninstall_keys:
+            try:
+                key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, uninstall_key)
+            except OSError:
+                continue
+            with key:
+                index = 0
+                while True:
+                    try:
+                        subkey_name = winreg.EnumKey(key, index)
+                    except OSError:
+                        break
+                    index += 1
+                    try:
+                        with winreg.OpenKey(key, subkey_name) as subkey:
+                            display_name, _ = winreg.QueryValueEx(subkey, "DisplayName")
+                            if "ireport" not in str(display_name).lower():
+                                continue
+                            install_location, _ = winreg.QueryValueEx(subkey, "InstallLocation")
+                            if install_location:
+                                candidates.append(Path(install_location))
+                    except OSError:
+                        continue
+
+    patterns = (
+        r"C:\Program Files (x86)\Jaspersoft\iReport*",
+        r"C:\Program Files\Jaspersoft\iReport*",
+        r"C:\Jaspersoft\iReport*",
+        r"C:\iReport*",
+        r"D:\Jaspersoft\iReport*",
+        r"D:\iReport*",
+    )
+    for pattern in patterns:
+        candidates.extend(Path(match) for match in glob.glob(pattern))
+
+    unique_candidates = list(dict.fromkeys(path.resolve() for path in candidates if path.exists()))
+    unique_candidates.sort(key=lambda path: 1 if "5.6" in path.name else 0, reverse=True)
+    for folder in unique_candidates:
+        jars = _collect_jasper_jars(folder)
+        if jars:
+            return {
+                "jasper_home": str(folder),
+                "jars": jars,
+                "classpath": _build_jasper_classpath(jars),
+            }
+    return None
+
+
+===== hmis_jrxml_studio\security.py =====
+
+"""Security helpers for the embedded Studio HTTP server."""
+
+import datetime
+import hmac
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import threading
+import time
+from http.cookies import SimpleCookie
+
+
+def new_access_token():
+    """Create a URL-safe token with 192 bits of entropy."""
+    return secrets.token_urlsafe(24)
+
+
+def token_matches(candidate, expected):
+    """Compare a supplied token without leaking prefix or length timing."""
+    if not isinstance(candidate, str) or not isinstance(expected, str):
+        return False
+    return hmac.compare_digest(candidate.encode("utf-8"), expected.encode("utf-8"))
+
+
+def request_has_token(headers, expected, cookie_header=""):
+    """Accept a bearer token or the HttpOnly session cookie."""
+    authorization = headers.get("Authorization", "") if headers else ""
+    scheme, _, value = authorization.partition(" ")
+    if scheme.lower() == "bearer" and token_matches(value.strip(), expected):
+        return True
+    try:
+        cookies = SimpleCookie()
+        cookies.load(cookie_header or "")
+        morsel = cookies.get("hmis_studio_token")
+        return bool(morsel and token_matches(morsel.value, expected))
+    except (TypeError, ValueError):
+        return False
+
+
+def security_headers():
+    """Return response headers compatible with the embedded same-origin UI."""
+    return {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (
+            "default-src 'self'; base-uri 'self'; object-src 'self' data: blob:; "
+            "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; "
+            "connect-src 'self'; frame-src 'self' data: blob:; "
+            "frame-ancestors 'none'; form-action 'self'"
+        ),
+    }
+
+
+def is_non_loopback(host):
+    """Recognize wildcard and non-loopback binds without DNS resolution."""
+    text = str(host or "").strip().lower().rstrip(".")
+    if text in ("", "localhost"):
+        return text == ""
+    if text in ("0.0.0.0", "::", "::0"):
+        return True
+    try:
+        import ipaddress
+        address = ipaddress.ip_address(text)
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        return not address.is_loopback
+    except ValueError:
+        return True
+
+
+def create_self_signed_certificate(host, work_dir):
+    """Create a short-lived local certificate with openssl, confined to work_dir."""
+    root = Path(work_dir).resolve()
+    tls_dir = (root / "tls").resolve()
+    if root not in tls_dir.parents:
+        raise ValueError("Invalid TLS directory")
+    tls_dir.mkdir(parents=True, exist_ok=True)
+    cert_path = tls_dir / "studio.crt"
+    key_path = tls_dir / "studio.key"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    key_fd = os.open(str(key_path), flags, 0o600)
+    os.close(key_fd)
+    openssl = shutil.which("openssl")
+    if not openssl:
+        raise RuntimeError(
+            "OpenSSL was not found. Create a certificate and key, then start with "
+            "--https CERT KEY. Example: openssl req -x509 -newkey rsa:3072 "
+            "-keyout studio.key -out studio.crt -days 365 -nodes "
+            "-subj /CN=%s" % str(host or "localhost")
+        )
+    command = [
+        openssl, "req", "-x509", "-newkey", "rsa:3072", "-keyout", str(key_path),
+        "-out", str(cert_path), "-days", "365", "-nodes", "-subj",
+        "/CN=" + str(host or "localhost"),
+    ]
+    previous_umask = os.umask(0o077)
+    try:
+        completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    finally:
+        os.umask(previous_umask)
+    if completed.returncode:
+        raise RuntimeError("OpenSSL could not create the self-signed certificate")
+    try:
+        os.chmod(key_path, 0o600)
+    except OSError:
+        pass
+    return str(cert_path), str(key_path)
+
+
+class TokenBucketLimiter:
+    """Thread-safe per-client-IP token bucket with a per-minute refill rate."""
+
+    def __init__(self, requests_per_minute=20, burst=None):
+        self.rate = max(1, int(requests_per_minute or 20)) / 60.0
+        self.capacity = max(1, int(burst if burst is not None else requests_per_minute or 20))
+        self._buckets = {}
+        self._lock = threading.Lock()
+        self._calls = 0
+
+    def consume(self, key, amount=1):
+        """Return (allowed, retry_after_seconds)."""
+        now = time.monotonic()
+        with self._lock:
+            self._calls += 1
+            if self._calls % 128 == 0:
+                cutoff = now - 600
+                self._buckets = {client: bucket for client, bucket in self._buckets.items() if bucket[1] >= cutoff}
+            tokens, updated = self._buckets.get(str(key), (float(self.capacity), now))
+            tokens = min(float(self.capacity), tokens + (now - updated) * self.rate)
+            if tokens >= amount:
+                self._buckets[str(key)] = (tokens - amount, now)
+                return True, 0
+            retry_after = max(1, int((amount - tokens) / self.rate + 0.999))
+            self._buckets[str(key)] = (tokens, now)
+            return False, retry_after
+
+
+class AuditLog:
+    """Append redacted JSON-line request records and rotate at a fixed size."""
+
+    def __init__(self, work_dir, enabled=True, max_bytes=5 * 1024 * 1024, backups=3):
+        root = Path(work_dir).resolve()
+        self.path = (root / "audit.log").resolve()
+        if root != self.path.parent:
+            raise ValueError("Invalid audit-log path")
+        self.enabled = bool(enabled)
+        self.max_bytes = int(max_bytes)
+        self.backups = int(backups)
+        self._lock = threading.Lock()
+
+    def _rotate(self):
+        if not self.path.exists() or self.path.stat().st_size < self.max_bytes:
+            return
+        oldest = Path(str(self.path) + ".%d" % self.backups)
+        if oldest.exists():
+            oldest.unlink()
+        for index in range(self.backups - 1, 0, -1):
+            source = Path(str(self.path) + ".%d" % index)
+            if source.exists():
+                source.replace(Path(str(self.path) + ".%d" % (index + 1)))
+        self.path.replace(Path(str(self.path) + ".1"))
+
+    def write(self, client_ip, method, endpoint, status, duration_ms, report_name=None):
+        if not self.enabled:
+            return
+        # Deliberately construct a whitelist; never accept arbitrary request data.
+        safe_report_name = str(report_name) if report_name else None
+        if safe_report_name and (len(safe_report_name) > 160 or not re.fullmatch(r"[\w .-]+", safe_report_name, flags=re.UNICODE) or "://" in safe_report_name or any(ord(char) < 32 or ord(char) == 127 for char in safe_report_name)):
+            safe_report_name = None
+        record = {
+            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+            "clientIp": str(client_ip or ""),
+            "method": str(method or ""),
+            "endpoint": str(endpoint or "").split("?", 1)[0],
+            "reportName": safe_report_name,
+            "status": int(status or 0),
+            "durationMs": max(0, int(duration_ms or 0)),
+        }
+        payload = json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n"
+        with self._lock:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._rotate()
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(payload)
+
+
+===== hmis_jrxml_studio\spec_rules.py =====
+
+"""Built-in audit-rule defaults and reserved Jasper names."""
+
+DEFAULT_SPEC_RULES = [
+    {"id":"XML_WELL_FORMED","title":"Well-Formed XML Schema","severity":"error","check":"xml_well_formed","params":{},"fix":None},
+    {"id":"UUID_UNIQUE","title":"Unique Element UUIDs","severity":"error","check":"uuid_unique","params":{},"fix":None},
+    {"id":"LOWERCASE_PARAMS","title":"Lowercase Parameters (lang, hscd)","severity":"error","check":"lowercase_params","params":{},"fix":"lowercase_lang_hscd"},
+    {"id":"FONT_DEJAVU","title":"DejaVu Sans Identity-H Embedded Font","severity":"error","check":"font_all_dejavu","params":{},"fix":"force_dejavu"},
+    {"id":"ARABIC_NOT_ITALIC","title":"Zero Italic on Arabic Text (No Square Glyphs)","severity":"error","check":"arabic_not_italic","params":{},"fix":"strip_arabic_italic"},
+    {"id":"NODATA_PRESENT","title":"Mandatory <noData> Section","severity":"error","check":"nodata_present","params":{},"fix":"add_nodata"},
+    {"id":"DECLARED_FIELDS","title":"Declared Field References","severity":"error","check":"declared_references_fields","params":{},"fix":"declare_references"},
+    {"id":"DECLARED_PARAMS","title":"Declared Parameter References","severity":"error","check":"declared_references_params","params":{},"fix":"declare_references"},
+]
+
+BUILTIN_PARAMETER_NAMES = {
+    "REPORT_PARAMETERS_MAP", "REPORT_CONNECTION", "REPORT_DATA_SOURCE", "REPORT_SCRIPTLET",
+    "REPORT_LOCALE", "REPORT_RESOURCE_BUNDLE", "REPORT_TIME_ZONE", "REPORT_VIRTUALIZER",
+    "REPORT_CLASS_LOADER", "REPORT_URL_HANDLER_FACTORY", "REPORT_FORMAT_FACTORY",
+    "REPORT_MAX_COUNT", "REPORT_TEMPLATES", "IS_IGNORE_PAGINATION", "SORT_FIELDS", "FILTER",
+}
+
+# ROW_NUM remains a built-in exemption for compatibility; generated expressions
+# currently use V_GRP_ROW_NUM or REPORT_COUNT and do not declare $F{ROW_NUM}.
+BUILTIN_FIELD_NAMES = {"REPORT_COUNT", "PAGE_NUMBER", "COLUMN_NUMBER", "MASTER_CURRENT_PAGE", "ROW_NUM"}
+
