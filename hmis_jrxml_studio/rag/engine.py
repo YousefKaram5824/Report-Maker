@@ -216,21 +216,23 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     p_boosts = pattern_column_boosts(matched_pattern, request) if matched_pattern else None
     retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts, pattern_boosts=p_boosts)
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
-    _apply_blueprint_recall(plan, retrieved, matched_pattern, request)
-    if matched_pattern:
-        auto_guards, param_guards = split_standard_filters(matched_pattern)
-        plan["matchedPattern"] = {
-            "id": matched_pattern.get("id", ""),
-            "domain": matched_pattern.get("domain", ""),
-            "titleEn": matched_pattern.get("titleEn", ""),
-            "titleAr": matched_pattern.get("titleAr", ""),
-            "baseTable": matched_pattern.get("baseTable", ""),
-            "tables": list(matched_pattern.get("tables") or []),
-            "keyMetrics": list(matched_pattern.get("keyMetrics") or []),
-            "matchedKeywords": list(matched_pattern.get("matchedKeywords") or []),
-            "suggestedFilters": param_guards,
-        }
-        plan["standardFilters"] = auto_guards
+    def _attach_blueprint(target_plan):
+        _apply_blueprint_recall(target_plan, retrieved, matched_pattern, request)
+        if matched_pattern:
+            auto_guards, param_guards = split_standard_filters(matched_pattern)
+            target_plan["matchedPattern"] = {
+                "id": matched_pattern.get("id", ""),
+                "domain": matched_pattern.get("domain", ""),
+                "titleEn": matched_pattern.get("titleEn", ""),
+                "titleAr": matched_pattern.get("titleAr", ""),
+                "baseTable": matched_pattern.get("baseTable", ""),
+                "tables": list(matched_pattern.get("tables") or []),
+                "keyMetrics": list(matched_pattern.get("keyMetrics") or []),
+                "matchedKeywords": list(matched_pattern.get("matchedKeywords") or []),
+                "suggestedFilters": param_guards,
+            }
+            target_plan["standardFilters"] = auto_guards
+    _attach_blueprint(plan)
     model_note = ""
     settings = llm_settings or {}
     if settings.get("embed_model"):
@@ -244,6 +246,7 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
                 item["selected"] = item["score"] >= 0.12
                 item["suggestionOnly"] = not item["selected"]
             plan = build_report_plan(request, retrieved, terms, records, synonyms)
+            _attach_blueprint(plan)
         except Exception:
             model_note = "Optional semantic ranking failed; continuing with offline BM25 ranking."
     if settings.get("model"):

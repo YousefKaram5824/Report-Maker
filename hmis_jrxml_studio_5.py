@@ -1143,21 +1143,41 @@ def structural_diff(before: str, after: str) -> dict:
 
 
 def detect_jasper_runtime(jasper_home: str = "") -> dict:
-    detected_home = find_ireport_home(jasper_home or JASPER_HOME_OVERRIDE)
-    roots = [jasper_home, os.environ.get("JASPER_HOME", ""), os.environ.get("IREPORT_HOME", ""), r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
+    effective_home = jasper_home or JASPER_HOME_OVERRIDE
+    env_jasper = os.environ.get("JASPER_HOME", "")
+    env_ireport = os.environ.get("IREPORT_HOME", "")
+    javac = shutil.which("javac")
+    java = shutil.which("java")
+    fast_key = (jasper_home, effective_home, env_jasper, env_ireport, javac, java, id(find_ireport_home))
+    now = time.time()
+    cached = _RUNTIME_CACHE.get(fast_key)
+    if cached and now - cached[0] < 60:
+        cached_mtimes = cached[2] if len(cached) > 2 else None
+        if cached_mtimes is not None:
+            mtimes_ok = True
+            for root, prev_mtime in cached_mtimes:
+                if not os.path.isdir(root):
+                    mtimes_ok = False
+                    break
+                try:
+                    if int(Path(root).stat().st_mtime) != prev_mtime:
+                        mtimes_ok = False
+                        break
+                except OSError:
+                    mtimes_ok = False
+                    break
+            if mtimes_ok:
+                return dict(cached[1])
+    detected_home = find_ireport_home(effective_home)
+    roots = [jasper_home, env_jasper, env_ireport, r"C:\Program Files\Jaspersoft", "/opt/jasperreports"]
     if detected_home:
         roots.append(detected_home.get("jasper_home", ""))
     roots += [str(Path(r) / "ireport" / "modules" / "ext") for r in list(roots) if r]
-    javac=shutil.which("javac")
-    java=shutil.which("java")
     key_parts=[]
     for root in roots:
         if root and os.path.isdir(root):
             try: key_parts.append((root, int(Path(root).stat().st_mtime)))
             except OSError: pass
-    key=(jasper_home, os.environ.get("JASPER_HOME", ""), os.environ.get("IREPORT_HOME", ""), javac, java, tuple(key_parts))
-    cached=_RUNTIME_CACHE.get(key)
-    if cached and time.time()-cached[0] < 60: return dict(cached[1])
     candidates=list(detected_home.get("jars", [])) if detected_home else []
     for root in roots:
         if root and os.path.isdir(root): candidates.extend(str(p) for p in Path(root).rglob("*.jar"))
@@ -1189,7 +1209,7 @@ def detect_jasper_runtime(jasper_home: str = "") -> dict:
         except (OSError,subprocess.SubprocessError):
             pass
     result={"javac":javac,"java":java,"jars":jars,"classpath":_build_jasper_classpath(jars),"warnings":warnings,"available":bool(javac and java and candidates),"jasperVersion":jasper_version,"jasperJar":jasper_jar,"javaMajor":java_major}
-    _RUNTIME_CACHE[key]=(time.time(),result)
+    _RUNTIME_CACHE[fast_key]=(time.time(),result,tuple(key_parts))
     return dict(result)
 
 
@@ -4401,8 +4421,9 @@ def check_goldens(directory):
         if not expected.exists(): results.append((inp,False,'missing expected file')); continue
         try: generated=build_jrxml({**copy.deepcopy(EMPTY_CONFIG),**parse_existing_jrxml(inp.read_text(encoding='utf-8'))})
         except Exception as exc: results.append((inp,False,str(exc))); continue
-        if _canonicalize_golden(generated)!=_canonicalize_golden(expected.read_text(encoding='utf-8')):
-            results.append((inp,False,''.join(difflib.unified_diff(_canonicalize_golden(expected.read_text()).splitlines(True),_canonicalize_golden(generated).splitlines(True),fromfile=str(expected),tofile='generated'))))
+        expected_text=expected.read_text(encoding='utf-8')
+        if _canonicalize_golden(generated)!=_canonicalize_golden(expected_text):
+            results.append((inp,False,''.join(difflib.unified_diff(_canonicalize_golden(expected_text).splitlines(True),_canonicalize_golden(generated).splitlines(True),fromfile=str(expected),tofile='generated'))))
         else: results.append((inp,True,''))
     return results
 

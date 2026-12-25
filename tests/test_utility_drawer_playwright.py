@@ -20,12 +20,12 @@ import sys
 import time
 from pathlib import Path
 
+_PLAYWRIGHT_IMPORT_ERROR: ImportError | None = None
 try:
     from playwright.sync_api import sync_playwright
 except ImportError as exc:  # pragma: no cover - environment/dependency message
-    raise SystemExit(
-        "Playwright is required. Install with: pip install playwright && playwright install chromium"
-    ) from exc
+    sync_playwright = None
+    _PLAYWRIGHT_IMPORT_ERROR = exc
 
 
 INIT_PERF = """() => {
@@ -103,6 +103,11 @@ def main() -> int:
     parser.add_argument("--screenshot-dir", default="artifacts/drawer-preview", help="Directory for desktop/mobile preview images")
     parser.add_argument("--chromium-executable", default=shutil.which("chromium") or shutil.which("chrome"), help="Optional path to a system Chromium binary")
     args = parser.parse_args()
+
+    if sync_playwright is None:
+        raise SystemExit(
+            "Playwright is required. Install with: pip install playwright && playwright install chromium"
+        ) from _PLAYWRIGHT_IMPORT_ERROR
 
     screenshot_dir = Path(args.screenshot_dir)
     screenshot_dir.mkdir(parents=True, exist_ok=True)

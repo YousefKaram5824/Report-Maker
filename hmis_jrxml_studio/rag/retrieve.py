@@ -6,6 +6,9 @@ import re
 from .text import expand_tokens, normalize_text
 
 
+_RETRIEVAL_CACHE = {}
+
+
 def _trigrams_from_tokens(tokens):
     text = " " + " ".join(tokens) + " "
     return {text[i:i + 3] for i in range(max(0, len(text) - 2))}
@@ -26,6 +29,72 @@ def _trigram_similarity_sets(a, b):
     if not a or not b:
         return 0.0
     return len(a & b) / float(len(a | b))
+
+
+def _build_retrieval_index(records):
+    """Pre-tokenize active catalog records and build an inverted token index."""
+    digest = getattr(records, "_catalog_digest", None)
+    if digest:
+        cached = _RETRIEVAL_CACHE.get(digest)
+        if cached is not None:
+            return cached
+    docs = []
+    active_records = []
+    df = {}
+    postings = {}
+    by_table = {}
+    by_col = {}
+    by_table_col = {}
+    total_len = 0
+    for record in records:
+        if str(record.get("rag_enabled", "Y") or "Y").strip().upper() in ("N", "NO", "FALSE", "0"):
+            continue
+        if str(record.get("rag_priority", "") or "").strip().lower() == "ignore":
+            continue
+        role_s = str(record.get("role", ""))
+        entity_s = str(record.get("entity", ""))
+        label_en_s = str(record.get("labelEn", ""))
+        label_ar_s = str(record.get("labelAr", ""))
+        aliases_s = " ".join(str(x) for x in record.get("aliases", []) if x)
+        table_s = record.get("table", "")
+        col_s = record.get("column", "")
+        text = " ".join((
+            table_s, col_s,
+            record.get("table_comment_en", ""), record.get("column_comment_en", ""),
+            record.get("table_comment_ar", ""), record.get("column_comment_ar", ""),
+            record.get("table_domain", ""), record.get("table_purpose", ""),
+            record.get("column_purpose", ""),
+            str(record.get("module", "")), entity_s, role_s,
+            str(record.get("language", "")), label_en_s, label_ar_s, aliases_s,
+        ))
+        tokens = normalize_text(text)
+        tf = Counter(tokens)
+        idx = len(active_records)
+        total_len += len(tokens)
+        for token in tf:
+            df[token] = df.get(token, 0) + 1
+            postings.setdefault(token, []).append(idx)
+        sem_text = " ".join((role_s, entity_s, label_en_s, label_ar_s, aliases_s, str(record.get("table_domain", ""))))
+        sem_tokens = frozenset(normalize_text(sem_text))
+        name_tokens = tuple(normalize_text(col_s))
+        table_tokens = tuple(normalize_text(table_s))
+        upper_table = str(table_s or "").upper()
+        upper_col = str(col_s or "").upper()
+        priority = str(record.get("rag_priority", "") or "").strip().lower()
+        purpose_l = (str(record.get("column_purpose", "") or "") + " " + str(record.get("column_comment_en", "") or "")).lower()
+        by_table.setdefault(upper_table, []).append(idx)
+        by_col.setdefault(upper_col, []).append(idx)
+        by_table_col[(table_s, col_s)] = idx
+        docs.append((tokens, tf, sem_tokens, table_s, col_s, name_tokens, table_tokens, upper_table, upper_col, priority, purpose_l))
+        active_records.append(record)
+    n = len(docs)
+    avgdl = total_len / float(max(1, n))
+    built = (active_records, docs, df, postings, by_table, by_col, by_table_col, n, avgdl)
+    if digest:
+        _RETRIEVAL_CACHE[digest] = built
+        if len(_RETRIEVAL_CACHE) > 8:
+            _RETRIEVAL_CACHE.pop(next(iter(_RETRIEVAL_CACHE)))
+    return built
 
 
 def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit=24, minimum_score=0.12, memory_boosts=None, pattern_boosts=None):
@@ -52,48 +121,36 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
             if (en_toks and " ".join(en_toks) in query_phrase) or (ar_toks and " ".join(ar_toks) in query_phrase):
                 active_glossary.append(frozenset(en_toks))
 
-    docs = []
-    active_records = []
-    df = {}
-    total_len = 0
-    for record in records:
-        if str(record.get("rag_enabled", "Y") or "Y").strip().upper() in ("N", "NO", "FALSE", "0"):
-            continue
-        if str(record.get("rag_priority", "") or "").strip().lower() == "ignore":
-            continue
-        role_s = str(record.get("role", ""))
-        entity_s = str(record.get("entity", ""))
-        label_en_s = str(record.get("labelEn", ""))
-        label_ar_s = str(record.get("labelAr", ""))
-        aliases_s = " ".join(str(x) for x in record.get("aliases", []) if x)
-        table_s = record.get("table", "")
-        col_s = record.get("column", "")
-        text = " ".join((
-            table_s, col_s,
-            record.get("table_comment_en", ""), record.get("column_comment_en", ""),
-            record.get("table_comment_ar", ""), record.get("column_comment_ar", ""),
-            record.get("table_domain", ""), record.get("table_purpose", ""),
-            record.get("column_purpose", ""),
-            str(record.get("module", "")), entity_s, role_s,
-            str(record.get("language", "")), label_en_s, label_ar_s, aliases_s,
-        ))
-        tokens = normalize_text(text)
-        tf = Counter(tokens)
-        total_len += len(tokens)
-        for token in tf:
-            df[token] = df.get(token, 0) + 1
-        sem_text = " ".join((role_s, entity_s, label_en_s, label_ar_s, aliases_s, str(record.get("table_domain", ""))))
-        docs.append((tokens, tf, sem_text, table_s, col_s))
-        active_records.append(record)
-
-    n = len(docs)
+    active_records, docs, df, postings, by_table, by_col, by_table_col, n, avgdl = _build_retrieval_index(records)
     if not n:
         return []
-    avgdl = total_len / float(max(1, n))
     idf_cache = {tok: math.log(1.0 + (n - df.get(tok, 0) + 0.5) / (df.get(tok, 0) + 0.5)) for tok in expanded_set}
     large_catalog = n > 2000
+    if large_catalog:
+        candidate_indices = set()
+        for tok in expanded_set:
+            if tok in postings:
+                candidate_indices.update(postings[tok])
+        for en_set in active_glossary:
+            for tok in en_set:
+                if tok in postings:
+                    candidate_indices.update(postings[tok])
+        for key, boost in (memory_boosts or {}).items():
+            if float(boost or 0.0) > 0 and key in by_table_col:
+                candidate_indices.add(by_table_col[key])
+        for tbl, boost in p_table_boosts.items():
+            if float(boost or 0.0) > 0 and tbl in by_table:
+                candidate_indices.update(by_table[tbl])
+        for col in p_metrics:
+            if col in by_col:
+                candidate_indices.update(by_col[col])
+        iter_indices = sorted(candidate_indices)
+    else:
+        iter_indices = range(n)
     ranked = []
-    for record, (tokens, tf, sem_text, table_text, name_text) in zip(active_records, docs):
+    for idx in iter_indices:
+        record = active_records[idx]
+        tokens, tf, semantic_tokens, table_text, name_text, name_tokens, table_tokens, upper_table, upper_col, priority, purpose_l = docs[idx]
         length = len(tokens)
         matched_expanded = [token for token in expanded if token in tf]
         bm25 = 0.0
@@ -104,13 +161,8 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                 freq = tf[token]
                 bm25 += idf_cache[token] * (freq * 2.2) / (freq + denom_base)
                 reasons.append("matched %s" % token)
-        # Skip expensive secondary scoring when a huge catalog row shares zero tokens and no memory boost.
         memory_boost = float((memory_boosts or {}).get((table_text, name_text), 0.0))
-        if large_catalog and not matched_expanded and memory_boost <= 0:
-            if not any(ch in query_phrase for ch in name_text.lower()[:3] if len(name_text) >= 3):
-                continue
         if matched_expanded or not large_catalog:
-            semantic_tokens = set(normalize_text(sem_text))
             semantic_matches = semantic_tokens & expanded_set
             if semantic_matches:
                 bm25 += min(1.4, 0.45 * len(semantic_matches))
@@ -122,7 +174,6 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
             if record.get("isDate") and date_intent:
                 bm25 += 0.35
                 reasons.append("semantic date match")
-        name_tokens = normalize_text(name_text)
         exact = " ".join(name_tokens)
         if exact and exact in query_phrase:
             bm25 += 4.0
@@ -130,7 +181,6 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
         elif len(name_tokens) == 1 and name_tokens[0] in expanded_set:
             bm25 += 2.5
             reasons.append("exact column token")
-        table_tokens = normalize_text(table_text)
         if table_tokens and any(token in expanded_set for token in table_tokens):
             bm25 += 0.8
             reasons.append("table name match")
@@ -150,10 +200,6 @@ def retrieve_catalog(request, records, synonyms=None, glossary_terms=None, limit
                     bm25 += 1.5
                     reasons.append("glossary match")
                     break
-        priority = str(record.get("rag_priority", "") or "").strip().lower()
-        upper_table = str(table_text or "").upper()
-        upper_col = str(name_text or "").upper()
-        purpose_l = (str(record.get("column_purpose", "") or "") + " " + str(record.get("column_comment_en", "") or "")).lower()
         if "not used" in purpose_l or "audit trail" in purpose_l or "workstation" in purpose_l:
             bm25 *= 0.25
         elif any(tok in upper_col for tok in ("COSTCNFLAG", "_URL", "BLKBOK", "BLKCLR")):

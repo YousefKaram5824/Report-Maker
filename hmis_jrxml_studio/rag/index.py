@@ -6,7 +6,50 @@ import re
 from .semantic import enrich_catalog_records
 from .identifiers import normalize_catalog_identifier
 
+
 _CACHE = {}
+
+
+class _IndexedCatalog(list):
+    """List of normalized catalog records carrying its content digest."""
+
+    __slots__ = ("_catalog_digest",)
+
+    def __init__(self, items, digest=""):
+        super().__init__(items)
+        self._catalog_digest = digest
+
+
+def _catalog_digest(rows, config):
+    """Compute a fast, deterministic content hash for schema rows + config."""
+    h = hashlib.sha256()
+    cfg_json = json.dumps(config or {}, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+    h.update(cfg_json.encode("utf-8"))
+    h.update(b"\x00")
+    h.update(str(len(rows)).encode("ascii"))
+    for row in rows:
+        h.update(b"\x1e")
+        if isinstance(row, dict):
+            for key in (
+                "TABLE_NAME", "TABLE", "table", "table_name",
+                "COLUMN_NAME", "COLUMN", "column", "column_name", "name",
+                "DATA_TYPE", "TYPE", "data_type", "JAVA_CLASS", "class",
+                "TABLE_COMMENTS", "COLUMN_COMMENTS", "COMMENTS",
+                "TABLE_COMMENTS_AR", "COLUMN_COMMENTS_AR",
+                "TABLE_DOMAIN", "TABLE_PURPOSE", "COLUMN_PURPOSE",
+                "RAG_PRIORITY", "RAG_ENABLED",
+                "REFERENCED_TABLE", "REFERENCED_COLUMN", "KEY_REFERENCES",
+                "NULLABLE", "SOURCE",
+            ):
+                val = row.get(key)
+                if val not in (None, "", []):
+                    h.update(key.encode("ascii"))
+                    h.update(b"=")
+                    h.update(str(val).encode("utf-8"))
+                    h.update(b"\x1f")
+        else:
+            h.update(str(row).encode("utf-8"))
+    return h.hexdigest()
 
 
 def _first(row, names):
@@ -84,8 +127,7 @@ def _current_report_records(config):
 def build_catalog_index(schema_rows=None, config=None):
     """Return one stable record per TABLE.COLUMN, cached by catalog content hash."""
     rows = list(schema_rows or [])
-    key_material = json.dumps({"rows": rows, "config": config or {}}, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
-    digest = hashlib.sha256(key_material.encode("utf-8")).hexdigest()
+    digest = _catalog_digest(rows, config)
     cached = _CACHE.get(digest)
     if cached is not None:
         return cached
@@ -103,10 +145,11 @@ def build_catalog_index(schema_rows=None, config=None):
             unique[key] = item
     result = enrich_catalog_records(unique.values())
     result.sort(key=lambda x: (x["table"], x["column"], x["source"]))
-    _CACHE[digest] = result
+    indexed = _IndexedCatalog(result, digest=digest)
+    _CACHE[digest] = indexed
     if len(_CACHE) > 16:
         _CACHE.pop(next(iter(_CACHE)))
-    return result
+    return indexed
 
 
 build_catalog_index.cache = _CACHE

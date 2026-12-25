@@ -172,6 +172,10 @@ Discovers valid JDK directories, Java compiler/runtime versions, JasperReports J
 
 Contains the Java helper source and controlled subprocess integration used for Jasper compilation, PDF preview, and database query support. Credentials and bind values are passed through the established stdin protocol rather than process arguments.
 
+#### `db_diagnostics.py`
+
+Implements step-by-step Oracle JDBC connection diagnostics (`--db-check`) with redacted status reporting and actionable failure hints without exposing credentials.
+
 #### `web_ui.py`
 
 Stores the embedded HTML, CSS, and JavaScript application as `WEB_UI_HTML`. The browser UI calls the local JSON API and provides report editing, RAG plan review, SQL review, glossary management, fragment status, project/version controls, queue controls, preview, and runtime status. The RAG review card renders escaped, non-blocking profile-conflict warnings and filtered semantic join evidence alongside plan confidence. Phase 3 adds an offline evaluation panel that submits bounded JSON cases and displays aggregate metrics plus escaped per-case failures.
@@ -194,9 +198,25 @@ Editable synonym and abbreviation groups used by offline bilingual retrieval and
 
 #### `rag/index.py`
 
-Normalizes raw schema rows into stable catalog records. It preserves raw source data, comments, key references, type information, nullable state, and source location. It also merges current-report fields and caches the result by a content hash.
+Normalizes raw schema rows into stable catalog records. It preserves raw source data, comments, key references, type information, nullable state, annotations (`TABLE_DOMAIN`, `TABLE_PURPOSE`, `COLUMN_PURPOSE`, `RAG_PRIORITY`, `RAG_ENABLED`), and source location. It merges current-report fields, attaches a fast incremental SHA-256 content digest (`_IndexedCatalog`), and caches the result by content hash.
 
 The index calls `semantic.enrich_catalog_records()` after deduplication. Existing table/column identity and raw records remain unchanged.
+
+#### `rag/identifiers.py`
+
+Centralizes strict SQL/Oracle catalog identifier validation (`normalize_catalog_identifier`) shared by the catalog index, CSV cache store, and Oracle metadata paginator.
+
+#### `rag/catalog_store.py` & `rag/hmis_seed_knowledge.json`
+
+Persists metadata-only Oracle dictionary snapshots locally as human-editable UTF-8 CSV files (`studio_data/oracle_catalog.csv` and `studio_data/oracle_relationships.csv`, both gitignored). On first startup when the CSV cache is absent, it fetches metadata once and merges portable domain annotations from `hmis_seed_knowledge.json` (59 tables, 187 column notes, 76 relationships). Non-destructive refreshes (`--refresh-db-catalog`) preserve user-curated `TABLE_DOMAIN`, `TABLE_PURPOSE`, `COLUMN_PURPOSE`, `RAG_PRIORITY`, and `RAG_ENABLED` edits.
+
+#### `rag/oracle_catalog.py`
+
+Reads Oracle `USER_TAB_COLUMNS`, `USER_TAB_COMMENTS`, and `USER_COL_COMMENTS` metadata in bounded 200-row pages (hard ceiling 60,000 columns / 32 MiB) using typed binds, filtering recycle-bin `BIN$` objects and rejecting partial imports.
+
+#### `rag/patterns.py` & `rag/report_patterns.json`
+
+Loads and matches 12 proven bilingual HMIS report blueprints (`fin_revenue_by_department`, `fin_doctor_income`, `fin_patients_without_final_bill`, `inp_bed_occupancy`, `pcy_dispensed_and_expiry`, `outpat_appointments`, and 6 lookup blueprints). Supplies contextual table/metric ranking boosts, blueprint dimension recall, and alias-rewritten parameter-free SQL guards.
 
 #### `rag/semantic.py`
 
@@ -206,7 +226,7 @@ It recognizes compact HMIS identifiers using column names and bilingual comments
 
 #### `rag/retrieve.py`
 
-Ranks catalog records using offline lexical/BM25-style signals and character-trigram similarity. It combines exact matches, table/column matches, comments, semantic roles/aliases/labels, glossary matches, and learned mapping boosts. Measure and date metadata add small intent-specific signals. Low-scoring records are returned as suggestions rather than silently selected fields.
+Ranks catalog records using offline lexical/BM25-style signals and character-trigram similarity over a cached per-catalog inverted token index (`_RETRIEVAL_CACHE`). It combines exact matches, table/column matches, comments, semantic roles/aliases/labels, glossary matches, blueprint boosts, and learned mapping boosts. Measure and date metadata add small intent-specific signals. Low-scoring records are returned as suggestions rather than silently selected fields.
 
 #### `rag/plan.py`
 
@@ -266,10 +286,10 @@ The current route families are:
 |---|---|
 | Report generation and repair | `/api/generate`, `/api/fix`, `/api/fix-order-by`, `/api/diff`, `/api/bundle-zip` |
 | Parsing and SQL | `/api/parse-jrxml`, `/api/parse-sql`, `/api/lint-sql`, `/api/sql-draft`, `/api/validate-jasper` |
-| Schema and catalog | `/api/catalog`, `/api/parse-schema`, `/api/parse-params-sheet`, `/api/apply-params-sheet`, `/api/archetypes`, `/api/archetype/apply`, `/api/auto-width` |
+| Schema and catalog | `/api/catalog`, `/api/catalog/tables`, `/api/catalog/table-columns`, `/api/parse-schema`, `/api/parse-params-sheet`, `/api/apply-params-sheet`, `/api/archetypes`, `/api/archetype/apply`, `/api/auto-width` |
 | RAG | `/api/rag-plan`, `/api/rag-generate`, `/api/rag-eval`, `/api/rag-eval/corpus`, `/api/rag-eval/history`, `/api/rag-eval/history/delete`, `/api/rag-eval/compare`, `/api/rag-eval/analytics`, `/api/rag-eval/quality-gates`, `/api/rag-memory`, `/api/rag-memory/delete` |
 | Preview and runtime | `/api/preview`, `/api/sample-data/generate`, `/api/compile-jasper`, `/api/runtime` |
-| Database | `/api/db/introspect`, `/api/db/sample-rows` |
+| Database | `/api/db/status`, `/api/db/introspect`, `/api/db/sample-rows` |
 | Projects | `/api/project/list`, `/api/project/save`, `/api/project/load`, `/api/project/delete`, `/api/project/autosave`, `/api/project/autosave/recover`, `/api/project/history`, `/api/project/restore-version`, `/api/project/compare-version`, `/api/project/undo`, `/api/project/redo`, `/api/project/push-undo` |
 | Queue | `/api/queue/add`, `/api/queue/status`, `/api/queue/item`, `/api/queue/mark-delivered`, `/api/queue/retry`, `/api/queue/cancel`, `/api/queue/skip` |
 | Glossary and parameters | `/api/glossary`, `/api/glossary/import`, `/api/glossary/export`, `/api/glossary/seed-from-catalog`, `/api/params-dict`, `/api/params-dict/export`, `/api/params-dict/used-by` |
@@ -370,6 +390,12 @@ Model and embedding calls are opt-in. Offline planning remains the default. Only
 - `tests/test_rag_profile_phase2.py`: profile grouping, semantic identifier hints, explicit-key priority, conservative SQL-join behavior, authenticated `/api/rag-plan`, `/api/rag-generate`, `/api/catalog`, `/api/sql-draft`, `/api/runtime`, and `/api/rag-memory` response evidence, missing-token rejection, value-free memory behavior, deletion and read-only policy, advisory conflict diagnostics, and RAG UI diagnostics strings.
 - `tests/test_rag_phase3.py`: evaluator metric correctness, empty-case handling, and separate offline/model summary behavior.
 - `tests/test_rag_phase4.py`: aggregate-only evaluation history, bounded retention, comparison deltas, and authenticated history routes.
+- `tests/test_rag_oracle_catalog.py` & `tests/test_rag_oracle_catalog_cache.py`: bounded Oracle pagination, CSV catalog persistence, FK relationship caching, and annotation-preservation refresh checks.
+- `tests/test_db_diagnostics.py`: Oracle JDBC step-by-step diagnostic and redaction checks.
+- `tests/test_jrxml_textfield_label_recovery.py` & `tests/test_workspace_clear_pdf_preview.py`: bilingual JRXML label recovery and workspace preview cleanup guards.
+- `tests/test_core_services_and_security.py`: unit coverage for `security.py`, `projects.py`, `queue.py`, `glossary.py`, `encoding.py`, and RAG large-catalog/embedding blueprint regressions.
+- `tests/test_utility_drawer_playwright.py`: standalone Playwright browser verification script (defers missing-Playwright exit to `main()` so `unittest discover` succeeds cleanly).
+- `scripts/ci_rag_quality.py`: standard-library CI runner executing `unittest discover` plus Phase 9–12 `--rag-eval`, `--rag-quality-threshold`, `--rag-quality-json-out`, `--rag-quality-verify`, and optional `--rag-quality-compare`.
 
 ### Golden files
 
@@ -410,9 +436,7 @@ Model and embedding calls are opt-in. Offline planning remains the default. Only
 
 ## Current validation boundary
 
-The Phase 0 baseline recorded 65 passing and 11 known archive/baseline failures under `python3 -m pytest tests --ignore=tests/test_studio.py` in the original task environment. In the recovered sandbox used for the Phase 1 semantic-catalog checkpoint, `pytest` was not installed, so only Python compilation and representative semantic smoke checks were run.
-
-The Phase 1 smoke check verified case-insensitive `HSCD` tenant detection, `DMDRNL`/`DMDRNA` paired-column detection, comment-based `doctor_name` role detection, date detection for `VISIT_DT`, measure detection for `NET_AMT`, and preservation of the raw source row.
+The standard-library suite (`python -m unittest discover -s tests -p "test*.py"`) discovers **185 tests across 17 modules** and passes with **0 failures, 0 errors, and 4 expected environment skips** (the absent historical v4 module in `test_studio.py` and 3 POSIX shell-stub JDK tests on Windows).
 
 JasperReports compilation, PDF rendering, browser interaction, and JDBC connectivity require configured external runtimes and were not validated in the recovered sandbox.
 

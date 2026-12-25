@@ -1,0 +1,371 @@
+"""Unit tests for core services (projects, queue, glossary, encoding), security.py, and RAG fixes."""
+import io
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from hmis_jrxml_studio import encoding, glossary, projects, queue, security
+from hmis_jrxml_studio.rag import engine as rag_engine
+from hmis_jrxml_studio.rag import index as rag_index
+from hmis_jrxml_studio.rag import retrieve as rag_retrieve
+
+
+class SecurityModuleTests(unittest.TestCase):
+    def test_tokens_and_request_auth(self):
+        tok = security.new_access_token()
+        self.assertGreaterEqual(len(tok), 32)
+        self.assertTrue(security.token_matches(tok, tok))
+        self.assertFalse(security.token_matches(tok, tok + "x"))
+        self.assertFalse(security.token_matches(None, tok))
+        self.assertFalse(security.token_matches(tok, 123))
+
+        self.assertTrue(security.request_has_token({"Authorization": f"Bearer {tok}"}, tok))
+        self.assertTrue(security.request_has_token({"Authorization": f"bearer   {tok}  "}, tok))
+        self.assertFalse(security.request_has_token({"Authorization": f"Basic {tok}"}, tok))
+        self.assertTrue(security.request_has_token({}, tok, cookie_header=f"foo=bar; hmis_studio_token={tok}"))
+        self.assertFalse(security.request_has_token({}, tok, cookie_header="hmis_studio_token=wrong"))
+        self.assertFalse(security.request_has_token(None, tok, cookie_header=""))
+
+    def test_security_headers_and_loopback_classification(self):
+        headers = security.security_headers()
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+
+        self.assertFalse(security.is_non_loopback("localhost"))
+        self.assertFalse(security.is_non_loopback("127.0.0.1"))
+        self.assertFalse(security.is_non_loopback("::1"))
+        self.assertFalse(security.is_non_loopback("::ffff:127.0.0.1"))
+        self.assertTrue(security.is_non_loopback(""))
+        self.assertTrue(security.is_non_loopback("0.0.0.0"))
+        self.assertTrue(security.is_non_loopback("::"))
+        self.assertTrue(security.is_non_loopback("192.168.1.50"))
+        self.assertTrue(security.is_non_loopback("studio.hospital.local"))
+
+    def test_self_signed_certificate_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch("hmis_jrxml_studio.security.shutil.which", return_value=None):
+                with self.assertRaises(RuntimeError) as ctx:
+                    security.create_self_signed_certificate("127.0.0.1", td)
+                self.assertIn("OpenSSL was not found", str(ctx.exception))
+
+            fail_proc = subprocess.CompletedProcess(["openssl"], 1, stdout="", stderr="err")
+            with mock.patch("hmis_jrxml_studio.security.shutil.which", return_value="/usr/bin/openssl"), \
+                 mock.patch("hmis_jrxml_studio.security.subprocess.run", return_value=fail_proc):
+                with self.assertRaises(RuntimeError):
+                    security.create_self_signed_certificate("127.0.0.1", td)
+
+            ok_proc = subprocess.CompletedProcess(["openssl"], 0, stdout="", stderr="")
+            with mock.patch("hmis_jrxml_studio.security.shutil.which", return_value="/usr/bin/openssl"), \
+                 mock.patch("hmis_jrxml_studio.security.subprocess.run", return_value=ok_proc) as run_mock:
+                cert_path, key_path = security.create_self_signed_certificate("studio.local", td)
+                self.assertTrue(cert_path.endswith("studio.crt"))
+                self.assertTrue(key_path.endswith("studio.key"))
+                self.assertTrue(Path(key_path).exists())
+                self.assertIn("/CN=studio.local", run_mock.call_args[0][0])
+
+    def test_token_bucket_limiter_refill_and_eviction(self):
+        limiter = security.TokenBucketLimiter(requests_per_minute=60, burst=2)
+        self.assertEqual(limiter.consume("10.0.0.1"), (True, 0))
+        self.assertEqual(limiter.consume("10.0.0.1"), (True, 0))
+        allowed, retry_after = limiter.consume("10.0.0.1")
+        self.assertFalse(allowed)
+        self.assertGreaterEqual(retry_after, 1)
+
+        # Force periodic stale-bucket cleanup at call #128
+        limiter._buckets["stale-ip"] = (1.0, time.monotonic() - 1000)
+        limiter._calls = 127
+        limiter.consume("10.0.0.2")
+        self.assertNotIn("stale-ip", limiter._buckets)
+
+    def test_audit_log_redaction_and_rotation(self):
+        with tempfile.TemporaryDirectory() as td:
+            disabled = security.AuditLog(td, enabled=False)
+            disabled.write("127.0.0.1", "GET", "/api/runtime", 200, 5)
+            self.assertFalse(disabled.path.exists())
+
+            log = security.AuditLog(td, enabled=True, max_bytes=120, backups=2)
+            log.write("127.0.0.1", "POST", "/api/generate?token=secret", 200, 12, report_name="Doctor_Income")
+            log.write("127.0.0.1", "POST", "/api/generate", 400, 4, report_name="http://evil.example/x")
+            log.write("127.0.0.1", "POST", "/api/generate", 400, 4, report_name="bad\nname")
+            log.write("127.0.0.1", "POST", "/api/generate", 200, 8, report_name="Valid Report 2")
+
+            self.assertTrue(log.path.is_file())
+            self.assertTrue(Path(str(log.path) + ".1").is_file())
+            all_lines = []
+            for suffix in ("", ".1", ".2"):
+                p = Path(str(log.path) + suffix)
+                if p.is_file():
+                    all_lines.extend(json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip())
+            self.assertTrue(all("?token=" not in row["endpoint"] for row in all_lines))
+            report_names = [row["reportName"] for row in all_lines]
+            self.assertIn("Valid Report 2", report_names)
+            self.assertIn(None, report_names)
+            self.assertNotIn("http://evil.example/x", report_names)
+            self.assertFalse(Path(str(log.path) + ".3").exists())
+
+
+class ProjectStoreTests(unittest.TestCase):
+    def test_safe_name_unicode_and_reserved_collision_avoidance(self):
+        ar1 = projects.safe_name("تقرير الدخل")
+        ar2 = projects.safe_name("تقرير العيادات")
+        self.assertEqual(ar1, "تقرير الدخل")
+        self.assertNotEqual(ar1, ar2)
+
+        con_name = projects.safe_name("CON")
+        self.assertNotEqual(con_name.upper(), "CON")
+        self.assertIn("-", con_name)
+
+        esc1 = projects.safe_name("../a:b")
+        esc2 = projects.safe_name("../a?b")
+        self.assertNotIn("..", esc1)
+        self.assertNotEqual(esc1, esc2)
+
+    def test_save_load_delete_secret_stripping_and_autosave(self):
+        with tempfile.TemporaryDirectory() as td:
+            store_a = projects.ProjectStore(td, max_history=3, max_versions=3, autosave_token="tok-a")
+            store_b = projects.ProjectStore(td, max_history=3, max_versions=3, autosave_token="tok-b")
+            self.assertEqual(store_a.list_projects(), [])
+
+            saved = store_a.save({
+                "name": "Finance Project",
+                "password": "leaked",
+                "settings": {"jdbcUrl": "jdbc:oracle:thin:@db", "theme": "light"},
+                "reports": [{"id": "r1", "name": "R1", "config": {"token": "nope", "titleEn": "Rev"}}],
+            })
+            self.assertNotIn("password", saved)
+            self.assertNotIn("jdbcUrl", saved["settings"])
+            self.assertNotIn("token", saved["reports"][0]["config"])
+            self.assertEqual(saved["settings"]["theme"], "light")
+
+            listed = store_a.list_projects()
+            self.assertEqual(len(listed), 1)
+            self.assertEqual(listed[0]["name"], "Finance Project")
+
+            loaded = store_a.load("Finance Project")
+            self.assertEqual(loaded["schemaVersion"], 1)
+
+            store_a.autosave({"active": "r1", "secret": "hidden"})
+            rec_a = store_a.recover_autosave()
+            self.assertIsNotNone(rec_a)
+            self.assertNotIn("secret", rec_a["workspace"])
+            self.assertIsNone(store_b.recover_autosave())
+
+            self.assertTrue(store_a.delete("Finance Project"))
+            with self.assertRaises(ValueError):
+                store_a.delete("Finance Project")
+            with self.assertRaises(ValueError):
+                store_a.load("Missing Project")
+            with self.assertRaises(ValueError):
+                store_a.save("not-a-dict")
+
+    def test_undo_redo_and_version_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = projects.ProjectStore(td, max_history=2, max_versions=2)
+            proj = {"name": "HistProj", "reports": [{"id": "r1", "name": "R1", "config": {}}]}
+
+            self.assertIsNone(store.undo("r1", {"v": 0}))
+            self.assertIsNone(store.redo("r1", {"v": 0}))
+
+            store.push_config("r1", {"v": 1}, project=proj)
+            store.push_config("r1", {"v": 2}, project=proj)
+            store.push_config("r1", {"v": 3}, project=proj)  # trims v=1 due to max_history=2
+
+            prev = store.undo("r1", {"v": 4})
+            self.assertEqual(prev, {"v": 3})
+            nxt = store.redo("r1", prev)
+            self.assertEqual(nxt, {"v": 4})
+
+            store.add_version("r1", "<jasperReport name='v1'/>", note="Legacy")
+            store.add_version("r1", "<jasperReport name='v2'/>", note="Full", config={"titleEn": "T2"}, audit={"passed": True}, project=proj)
+            versions = store.versions("r1")
+            self.assertEqual(len(versions), 2)
+
+            v0 = store.restore_version("r1", 0)
+            self.assertTrue(v0["legacy"])
+            v1 = store.restore_version("r1", 1)
+            self.assertFalse(v1["legacy"])
+            self.assertEqual(v1["config"]["titleEn"], "T2")
+
+            with self.assertRaises(ValueError):
+                store.restore_version("r1", 99)
+            with self.assertRaises(ValueError):
+                store.add_version("r1", "x" * (2 * 1024 * 1024 + 10))
+
+
+class ReportQueueTests(unittest.TestCase):
+    def _wait_status(self, q, item_id, targets, timeout=3.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            item = q.item(item_id)
+            if item and item["status"] in targets:
+                return item
+            time.sleep(0.01)
+        self.fail(f"Item {item_id} did not reach {targets}; last={q.item(item_id)}")
+
+    def test_auto_delivery_and_trim(self):
+        q = queue.ReportQueue(
+            processor=lambda snap: {"status": "generated", "audit": {"passed": True, "errors": 0, "warnings": 1}, "fixes": [{"id": "add_nodata"}]},
+            delivery_mode="auto",
+            max_items=2,
+        )
+        created = q.add([{"name": "R1"}, {"name": "R2"}, {"name": "R3"}])
+        self.assertEqual(len(created), 3)
+        self._wait_status(q, created[-1]["id"], {"delivered"})
+        slim = q.status(full=False)
+        self.assertLessEqual(len(slim), 2)
+        self.assertIn("auditSummary", slim[0])
+        self.assertEqual(len(q.status(full=True)), len(slim))
+        self.assertGreaterEqual(q.counts().get("delivered", 0), 1)
+        with self.assertRaises(ValueError):
+            q.add("not-a-list")
+
+    def test_manual_delivery_skip_retry_cancel_and_timeout(self):
+        attempts = {"count": 0}
+
+        def proc(snap):
+            attempts["count"] += 1
+            if snap["name"] == "Boom":
+                raise RuntimeError("boom")
+            if snap["name"] == "FailOnce" and attempts["count"] == 1:
+                return {"status": "failed", "message": "transient"}
+            return {"status": "generated", "message": "ok", "stages": [("generated", "Gen")]}
+
+        q = queue.ReportQueue(processor=proc, delivery_mode="manual", delivery_timeout=0)
+        fail_item = q.add([{"name": "FailOnce"}])[0]
+        self._wait_status(q, fail_item["id"], {"failed"})
+        q.retry(fail_item["id"])
+        self._wait_status(q, fail_item["id"], {"compiled"})
+        delivered = q.mark_delivered(fail_item["id"])
+        self.assertEqual(delivered["status"], "delivered")
+
+        skip_item = q.add([{"name": "ToSkip"}])[0]
+        self._wait_status(q, skip_item["id"], {"compiled"})
+        skipped = q.skip(skip_item["id"])
+        self.assertEqual(skipped["stage"], "skipped")
+
+        cancel_item = q.add([{"name": "ToCancel"}])[0]
+        self._wait_status(q, cancel_item["id"], {"compiled"})
+        cancelled = q.cancel(cancel_item["id"])
+        self.assertEqual(cancelled["stage"], "cancelled")
+
+        boom_item = q.add([{"name": "Boom"}])[0]
+        self._wait_status(q, boom_item["id"], {"failed"})
+
+        with self.assertRaises(ValueError):
+            q.mark_delivered("missing")
+        with self.assertRaises(ValueError):
+            q.skip("missing")
+        with self.assertRaises(ValueError):
+            q.retry("missing")
+        with self.assertRaises(ValueError):
+            q.cancel(boom_item["id"])
+
+        q_timeout = queue.ReportQueue(processor=lambda snap: {"status": "generated", "stages": []}, delivery_mode="manual", delivery_timeout=0.05)
+        t_item = q_timeout.add([{"name": "Slow"}])[0]
+        res = self._wait_status(q_timeout, t_item["id"], {"failed"})
+        self.assertEqual(res["message"], "Delivery timeout")
+
+
+class GlossaryAndEncodingTests(unittest.TestCase):
+    def test_glossary_store_translation_and_csv_roundtrip(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = glossary.GlossaryStore(td)
+            self.assertEqual(store.get(), {"terms": []})
+            saved = store.save([
+                {"en": "Clinic", "ar": "عيادة", "source": "user"},
+                {"en": "clinic", "ar": "مكرر", "source": "user"},
+                {"en": "Department", "ar": "القسم", "source": "catalog"},
+                {"en": "", "ar": "ignored"},
+            ])
+            self.assertEqual(len(saved["terms"]), 2)
+            seeded = store.seed_from_catalog([
+                {"COLUMN_COMMENTS": "Patient Name", "ARABIC_COMMENT": "اسم المريض"},
+                {"COLUMN_COMMENTS": "Clinic", "ARABIC_COMMENT": "should-not-overwrite"},
+            ])
+            self.assertEqual(len(seeded["terms"]), 3)
+            terms = store.get()["terms"]
+
+            self.assertEqual(glossary.resolve_term("Clinic", terms), "عيادة")
+            self.assertEqual(glossary.resolve_term("Clinic Department", terms), "عيادة القسم")
+            self.assertEqual(glossary.resolve_term("عيادة جاهزة", terms), "عيادة جاهزة")
+            self.assertEqual(glossary.resolve_term("Unknown Term", terms), "Unknown Term")
+
+            cfg = {
+                "columns": [{"headerEn": "Clinic", "headerAr": ""}, {"headerEn": "Untranslated", "headerAr": "Untranslated"}],
+                "groups": [{"labelEn": "Department", "labelAr": "", "countNounEn": "Clinic", "countNounAr": ""}],
+                "kpis": [{"kpiLabelEn": "Clinic", "kpiLabelAr": ""}],
+                "filters": [{"labelEn": "Department", "labelAr": ""}],
+            }
+            translated = glossary.translate_config(cfg, terms)
+            self.assertEqual(translated["columns"][0]["headerAr"], "عيادة")
+            self.assertEqual(translated["groups"][0]["labelAr"], "القسم")
+            self.assertEqual(translated["kpis"][0]["kpiLabelAr"], "عيادة")
+            self.assertEqual(translated["filters"][0]["labelAr"], "القسم")
+
+            missing = glossary.untranslated_labels(translated)
+            self.assertEqual(len(missing), 1)
+            self.assertEqual(missing[0]["label"], "Untranslated")
+
+            exported = glossary.export_csv(terms)
+            self.assertTrue(exported.startswith("\ufeff"))
+            rows, enc = glossary.import_csv_with_encoding(exported.encode("utf-8"), "glossary.csv")
+            self.assertEqual(enc, "UTF-8 BOM")
+            self.assertEqual(len(rows), 3)
+            self.assertEqual(len(glossary.import_csv(exported.lstrip("\ufeff"))), 3)
+
+            ar_win1256 = "en,ar\nClinic,عيادة\n".encode("windows-1256")
+            rows_1256, enc_1256 = glossary.import_csv_with_encoding(ar_win1256, "ar.csv")
+            self.assertEqual(enc_1256, "cp1256")
+            self.assertEqual(rows_1256[0]["ar"], "عيادة")
+
+            with self.assertRaises(ValueError):
+                store.save("not-a-list")
+
+
+class RagRegressionFixTests(unittest.TestCase):
+    def test_large_catalog_retains_blueprint_columns_without_lexical_overlap(self):
+        # >2000 rows triggers large_catalog=True; Arabic query has zero char overlap with Latin DPDPNL.
+        rows = [{"TABLE_NAME": f"FILLER_{i}", "COLUMN_NAME": f"COL_{i}", "DATA_TYPE": "VARCHAR2"} for i in range(2100)]
+        rows.extend([
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTTAM", "DATA_TYPE": "NUMBER", "COLUMN_COMMENTS": "Total Amount"},
+            {"TABLE_NAME": "TYDEPART", "COLUMN_NAME": "DPDPNL", "DATA_TYPE": "VARCHAR2"},
+        ])
+        indexed = rag_index.build_catalog_index(rows, {})
+        hits = rag_retrieve.retrieve_catalog(
+            "إيرادات المرضى حسب القسم",
+            indexed,
+            pattern_boosts=({"AHTRNHST": 0.34, "TYDEPART": 0.22}, {"THTTAM"}),
+        )
+        hit_pairs = {(h["table"], h["column"]) for h in hits}
+        self.assertIn(("TYDEPART", "DPDPNL"), hit_pairs)
+        self.assertIn(("AHTRNHST", "THTTAM"), hit_pairs)
+
+    def test_embed_model_rerank_preserves_blueprint_metadata(self):
+        rows = [
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THTTAM", "DATA_TYPE": "NUMBER", "COLUMN_COMMENTS": "Total Amount"},
+            {"TABLE_NAME": "AHTRNHST", "COLUMN_NAME": "THDATE", "DATA_TYPE": "DATE", "COLUMN_COMMENTS": "Transaction Date"},
+            {"TABLE_NAME": "TYDEPART", "COLUMN_NAME": "DPDPNL", "DATA_TYPE": "VARCHAR2", "COLUMN_COMMENTS": "Department Name"},
+            {"TABLE_NAME": "TYDEPART", "COLUMN_NAME": "DPDPCD", "DATA_TYPE": "VARCHAR2", "COLUMN_COMMENTS": "Department Code"},
+        ]
+        with mock.patch("hmis_jrxml_studio.rag.engine.semantic_scores", return_value={("AHTRNHST", "THTTAM"): 0.9, ("TYDEPART", "DPDPNL"): 0.8}):
+            state = rag_engine.prepare_rag_state(
+                "patient revenue by department summary",
+                schema_rows=rows,
+                llm_settings={"embed_model": "fake-embed", "url": "http://127.0.0.1:11434/v1"},
+            )
+        plan = state["plan"]
+        self.assertIn("matchedPattern", plan)
+        self.assertEqual(plan["matchedPattern"]["id"], "fin_revenue_by_department")
+        self.assertTrue(plan.get("standardFilters"))
+
+
+if __name__ == "__main__":
+    unittest.main()
