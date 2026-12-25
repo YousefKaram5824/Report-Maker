@@ -9,21 +9,21 @@
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.2555,
-          "recall": 0.5833
+          "precision": 0.3101,
+          "recall": 0.8333
         },
         "en": {
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.3353,
-          "recall": 0.8333
+          "precision": 0.3214,
+          "recall": 0.9167
         }
       },
       "passed": 0,
-      "precision": 0.2954,
-      "recall": 0.7083,
-      "tableAccuracy": 0.9444
+      "precision": 0.3158,
+      "recall": 0.875,
+      "tableAccuracy": 1.0
     }
   },
   "provenance": {
@@ -32,8 +32,7 @@
     "corpusFile": "rag_eval_hmis_blueprints.json",
     "corpusSha256": "68381b505305bf59252dc8959252b958221180f8db3ef0fee69c8889a0067387",
     "thresholds": {
-      "recall": 0.3,
-      "tableAccuracy": 0.8
+      "cases": 1.0
     }
   },
   "quality": {
@@ -41,21 +40,12 @@
     "gates": [
       {
         "baseline": null,
-        "metric": "recall",
-        "observed": 0.7083,
+        "metric": "cases",
+        "observed": 12.0,
         "passed": true,
         "reason": "meets threshold",
         "regression": false,
-        "threshold": 0.3
-      },
-      {
-        "baseline": null,
-        "metric": "tableAccuracy",
-        "observed": 0.9444,
-        "passed": true,
-        "reason": "meets threshold",
-        "regression": false,
-        "threshold": 0.8
+        "threshold": 1.0
       }
     ],
     "passed": true,

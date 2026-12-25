@@ -1728,17 +1728,144 @@ def _normalize_preview_rows(rows, xml_text: str):
 
 
 def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -> dict:
-    java_file = Path(td) / (class_name + ".java"); java_file.write_text(source, encoding="utf-8")
     cp = runtime.get("classpath") or _build_jasper_classpath(runtime.get("jars", []))
+    digest = hashlib.sha256(
+        (class_name + "\0" + source + "\0" + str(runtime.get("javac") or "") + "\0" + str(runtime.get("jasperJar") or "")).encode("utf-8")
+    ).hexdigest()[:16]
+    cache_root = Path(WORK_DIR_OVERRIDE or tempfile.gettempdir()).resolve() / ".helper_cache"
+    cache_dir = cache_root / f"{class_name}_{digest}"
+    cached_class = cache_dir / (class_name + ".class")
+    if cached_class.is_file():
+        return {"ok": True, "classpath": os.pathsep.join([str(cache_dir), cp]), "cached": True}
+    java_file = Path(td) / (class_name + ".java"); java_file.write_text(source, encoding="utf-8")
     try:
         result = subprocess.run([runtime["javac"], "-encoding", "UTF-8", "-cp", cp, str(java_file)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired: return {"ok": False, "error": "runtime unavailable: Java compilation timed out"}
     except OSError as exc: return {"ok": False, "error": "runtime unavailable: unable to start javac (%s)" % exc}
     if result.returncode != 0: return {"ok": False, "error": "JasperReports helper compilation failed"}
-    return {"ok": True, "classpath": os.pathsep.join([td, cp])}
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        for cls_file in Path(td).glob("*.class"):
+            shutil.copy2(cls_file, cache_dir / cls_file.name)
+        if cached_class.is_file():
+            return {"ok": True, "classpath": os.pathsep.join([str(cache_dir), cp]), "cached": False}
+    except OSError:
+        pass
+    return {"ok": True, "classpath": os.pathsep.join([td, cp]), "cached": False}
 
 
-def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="", target_jasper_version="auto") -> dict:
+def _resolve_subreport_dir(work_dir: str = "") -> str:
+    """Return best available directory containing JRXML subreports (with trailing separator)."""
+    candidates = [
+        Path(__file__).resolve().parent / "reports new version",
+        Path(work_dir or WORK_DIR_OVERRIDE or ".").resolve() / "reports",
+        Path(work_dir or WORK_DIR_OVERRIDE or ".").resolve(),
+    ]
+    for c in candidates:
+        if c.is_dir():
+            return str(c) + os.sep
+    return ""
+
+
+def _patch_missing_logo_paths(xml_text: str, work_dir: str = "") -> str:
+    """If a hardcoded logo path like C:\\HMIS_ORA\\IMAGE\\QRLOGO.png is missing on disk, substitute a local copy if found."""
+    if not xml_text or "QRLOGO.png" not in xml_text:
+        return xml_text
+    default_logo = Path(r"C:\HMIS_ORA\IMAGE\QRLOGO.png")
+    if default_logo.is_file():
+        return xml_text
+    for cand in (
+        Path(work_dir or WORK_DIR_OVERRIDE or ".").resolve() / "QRLOGO.png",
+        Path(__file__).resolve().parent / "QRLOGO.png",
+        Path(__file__).resolve().parent / "studio_data" / "QRLOGO.png",
+    ):
+        if cand.is_file():
+            escaped = str(cand).replace("\\", "\\\\")
+            return xml_text.replace(r"C:\\HMIS_ORA\\IMAGE\\QRLOGO.png", escaped).replace(r"C:\HMIS_ORA\IMAGE\QRLOGO.png", str(cand))
+    return xml_text
+
+
+HMIS_PARAM_LOOKUPS = (
+    ({"hscd", "hospital", "hosp_code", "branch", "branch_code"}, "TYHSPTAL", "SELECT DISTINCT HSHSCD AS CODE, HSHSNL AS LABEL_EN, HSHSNA AS LABEL_AR FROM TYHSPTAL ORDER BY HSHSCD"),
+    ({"dpcd", "dept", "dept_code", "department", "department_code"}, "TYDEPART", "SELECT DISTINCT DPDPCD AS CODE, DPDPNL AS LABEL_EN, DPDPNA AS LABEL_AR FROM TYDEPART ORDER BY DPDPCD"),
+    ({"clinic", "clinic_code", "clcd"}, "TYCLINIC", "SELECT DISTINCT CLCLCD AS CODE, CLCLNL AS LABEL_EN, CLCLNA AS LABEL_AR FROM TYCLINIC ORDER BY CLCLCD"),
+    ({"fin_cat", "fccd", "fin_cat_code", "financial_category"}, "AMFINCAT", "SELECT DISTINCT FCFCCD AS CODE, FCFCNL AS LABEL_EN, FCFCNA AS LABEL_AR FROM AMFINCAT ORDER BY FCFCCD"),
+    ({"doctor", "doctor_code", "doc_code", "drcd"}, "AMDOCMST", "SELECT DISTINCT DMDRN AS CODE, DMDRNL AS LABEL_EN, DMDRNA AS LABEL_AR FROM AMDOCMST ORDER BY DMDRN"),
+    ({"nationality", "nat_code", "nacd"}, "TYNATION", "SELECT DISTINCT NANTCD AS CODE, NANANL AS LABEL_EN, NANANA AS LABEL_AR FROM TYNATION ORDER BY NANTCD"),
+)
+
+HMIS_STATIC_PARAM_LOOKUPS = {
+    "patient_type": [
+        {"code": "I", "labelEn": "Inpatient", "labelAr": "داخلي"},
+        {"code": "O", "labelEn": "Outpatient", "labelAr": "خارجي"},
+        {"code": "E", "labelEn": "Emergency", "labelAr": "طوارئ"},
+    ],
+    "iop": [
+        {"code": "I", "labelEn": "Inpatient", "labelAr": "داخلي"},
+        {"code": "O", "labelEn": "Outpatient", "labelAr": "خارجي"},
+        {"code": "E", "labelEn": "Emergency", "labelAr": "طوارئ"},
+    ],
+}
+
+_PARAM_OPTIONS_CACHE = {}
+_PARAM_OPTIONS_TTL_SECONDS = 300.0
+
+
+def _lookup_spec_for_param(param_name: str):
+    lower = str(param_name or "").strip().lower()
+    if lower in HMIS_STATIC_PARAM_LOOKUPS:
+        return ("static", HMIS_STATIC_PARAM_LOOKUPS[lower])
+    for names, table_key, sql in HMIS_PARAM_LOOKUPS:
+        if lower in names:
+            return (table_key, sql)
+    return None
+
+
+def fetch_param_lookup_options(param_names, creds: dict, jasper_home: str = "", local_peer: bool = True) -> dict:
+    """Fetch cached live Oracle dropdown options for standard HMIS report parameters."""
+    options = {}
+    now = time.time()
+    for raw_name in (param_names or []):
+        pname = str(raw_name or "").strip()
+        if not pname or pname in options:
+            continue
+        spec = _lookup_spec_for_param(pname)
+        if not spec:
+            continue
+        key, sql_or_items = spec
+        if key == "static":
+            options[pname] = list(sql_or_items)
+            continue
+        cache_key = (key, str(creds.get("jdbcUrl") or ""), str(creds.get("username") or ""))
+        cached = _PARAM_OPTIONS_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _PARAM_OPTIONS_TTL_SECONDS:
+            options[pname] = cached[1]
+            continue
+        if not creds.get("jdbcUrl") or not creds.get("username"):
+            continue
+        res = query_database(
+            "sample-rows",
+            creds["jdbcUrl"], creds["username"], creds.get("password", ""),
+            sql_or_items, 200, creds.get("driverJar", ""), creds.get("driverClass", ""),
+            jasper_home, {}, allow_external_driver_jar=local_peer,
+        )
+        if res.get("ok"):
+            items = []
+            for r in (res.get("rows") or []):
+                code = str(r.get("CODE") or "").strip()
+                if not code:
+                    continue
+                items.append({
+                    "code": code,
+                    "labelEn": str(r.get("LABEL_EN") or "").strip(),
+                    "labelAr": str(r.get("LABEL_AR") or "").strip(),
+                })
+            _PARAM_OPTIONS_CACHE[cache_key] = (now, items)
+            options[pname] = items
+    return {"ok": True, "options": options}
+
+
+def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="", target_jasper_version="auto", want_xlsx: bool = False) -> dict:
     runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
     target_warnings = check_target_against_runtime(target_jasper_version, runtime)
     if not runtime.get("available"):
@@ -1746,20 +1873,25 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
     raw, data_type = _preview_sample_file(sample_data)
     if len(raw) > PREVIEW_MAX_BYTES: return {"ok": False, "error": "sample data exceeds 2 MB preview limit", "runtime": runtime, "targetWarnings": target_warnings}
     languages = [lang] if lang in ("L", "A") else ["L", "A"]
-    params = params if isinstance(params, dict) else {}
+    params = dict(params) if isinstance(params, dict) else {}
+    sub_dir = _resolve_subreport_dir(WORK_DIR_OVERRIDE)
+    if sub_dir and "__studio_subreport_dir" not in params:
+        params["__studio_subreport_dir"] = sub_dir
     started = time.time(); outputs = {}
     with tempfile.TemporaryDirectory() as td:
         jrxml = Path(td) / "report.jrxml"; data_file = Path(td) / ("sample.csv" if data_type == "csv" else "sample.json"); prop_file = Path(td) / "params.properties"
-        write_xml_utf8(jrxml, _jrxml_for_runtime_compile(xml_text)); data_file.write_bytes(raw)
+        write_xml_utf8(jrxml, _jrxml_for_runtime_compile(_patch_missing_logo_paths(xml_text, WORK_DIR_OVERRIDE))); data_file.write_bytes(raw)
         prop_file.write_text("\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in params.items() if k != "lang"), encoding="utf-8")
         compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
         if not compiled.get("ok"): return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime, "targetWarnings": target_warnings}
         for language in languages:
             pdf = Path(td) / (language + ".pdf")
             html = Path(td) / (language + ".html")
+            xlsx = Path(td) / (language + ".xlsx")
             want_html = bool(isinstance(params, dict) and params.get("html"))
             args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", compiled["classpath"], "PreviewHelper", str(jrxml), str(data_file), data_type, language, str(prop_file), str(pdf)]
             if want_html: args.append(str(html))
+            if want_xlsx: args.append(str(xlsx))
             try:
                 run = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
@@ -1786,6 +1918,7 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
             except json.JSONDecodeError: meta = {"pages": 0, "warnings": ["Preview helper returned invalid metadata."]}
             item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
             if want_html and html.is_file(): item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
+            if want_xlsx and xlsx.is_file(): item["xlsxBase64"] = base64.b64encode(xlsx.read_bytes()).decode("ascii")
             outputs[language] = item
     return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
 
@@ -1819,6 +1952,7 @@ def preview_report_jdbc(
     jasper_home="",
     target_jasper_version="auto",
     allow_external_driver_jar=False,
+    want_xlsx: bool = False,
 ) -> dict:
     """Fill and export a JRXML directly against a read-only Oracle JDBC Connection (identical to iReport 5.6.0)."""
     if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
@@ -1856,9 +1990,12 @@ def preview_report_jdbc(
         val = entry.get("value", "") if isinstance(entry, dict) else ("" if entry is None else str(entry))
         if val != "" and k not in merged_params:
             merged_params[k] = str(val)
+    sub_dir = _resolve_subreport_dir(WORK_DIR_OVERRIDE)
+    if sub_dir and "__studio_subreport_dir" not in merged_params:
+        merged_params["__studio_subreport_dir"] = sub_dir
     started = time.time()
     outputs = {}
-    compile_xml = _jrxml_for_runtime_compile(_replace_jrxml_query_for_preview(xml_text, sql_text))
+    compile_xml = _jrxml_for_runtime_compile(_patch_missing_logo_paths(_replace_jrxml_query_for_preview(xml_text, sql_text), WORK_DIR_OVERRIDE))
     with tempfile.TemporaryDirectory() as td:
         jrxml = Path(td) / "report.jrxml"
         prop_file = Path(td) / "params.properties"
@@ -1874,7 +2011,10 @@ def preview_report_jdbc(
         jdbc_stdin = "\n".join([str(jdbc_url or ""), str(user or ""), str(password or ""), str(driver_class or ""), str(limit)]) + "\n"
         for language in languages:
             pdf = Path(td) / (language + ".pdf")
+            xlsx = Path(td) / (language + ".xlsx")
             args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "PreviewHelper", str(jrxml), "", "jdbc", language, str(prop_file), str(pdf)]
+            if want_xlsx:
+                args.append(str(xlsx))
             try:
                 run = subprocess.run(args, input=jdbc_stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired:
@@ -1916,6 +2056,8 @@ def preview_report_jdbc(
                 "missingGlyphs": meta.get("missingGlyphs", None),
                 "warnings": meta.get("warnings", []),
             }
+            if want_xlsx and xlsx.is_file():
+                outputs[language]["xlsxBase64"] = base64.b64encode(xlsx.read_bytes()).decode("ascii")
     return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
 
 
@@ -5348,7 +5490,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def _rate_limit(self, path):
         heavy = {
             "/api/compile-jasper", "/api/preview", "/api/db/introspect",
-            "/api/db/sample-rows", "/api/db/catalog", "/api/queue/add", "/api/rag-plan", "/api/rag-generate",
+            "/api/db/sample-rows", "/api/db/catalog", "/api/db/param-options", "/api/queue/add", "/api/rag-plan", "/api/rag-generate",
         }
         if path not in heavy:
             return True
@@ -5373,7 +5515,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         exact = {
             "/api/preview", "/api/sample-data/generate", "/api/compile-jasper",
             "/api/db/introspect", "/api/db/sample-rows", "/api/apply-params-sheet",
-            "/api/db/catalog",
+            "/api/db/catalog", "/api/db/param-options",
             "/api/queue/add", "/api/queue/mark-delivered", "/api/queue/retry",
             "/api/queue/cancel", "/api/project/save", "/api/project/delete",
             "/api/project/autosave",
@@ -5719,6 +5861,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             lang = data.get("lang", "both")
             jasper_home = getattr(self.server, "jasper_home_override", "")
             target_ver = data.get("targetJasperVersion", "auto")
+            want_xlsx = bool(data.get("includeXlsx") or str(data.get("exportFormat") or "").lower() == "xlsx")
             data_source = str(data.get("dataSource") or "sample").strip().lower()
             if data_source not in ("sample", "database", "auto"):
                 data_source = "sample"
@@ -5760,6 +5903,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                         driver_jar=creds["driverJar"], driver_class=creds["driverClass"],
                         jasper_home=jasper_home, target_jasper_version=target_ver,
                         allow_external_driver_jar=local_peer,
+                        want_xlsx=want_xlsx,
                     )
                     if jdbc_res.get("ok"):
                         jdbc_res["dataSourceUsed"] = "database"
@@ -5804,7 +5948,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             if len(encoded_sample) > PREVIEW_MAX_BYTES:
                 self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
                 return True
-            result = preview_report(xml_text, raw_sample, params, lang, jasper_home, target_ver)
+            result = preview_report(xml_text, raw_sample, params, lang, jasper_home, target_ver, want_xlsx=want_xlsx)
             result["dataSourceUsed"] = used_source
             result["rowCount"] = len(raw_sample) if isinstance(raw_sample, list) else 0
             if query_columns:
@@ -5824,6 +5968,20 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             result = query_database("introspect" if path.endswith("introspect") else "sample-rows", creds["jdbcUrl"], creds["username"], creds["password"], data.get("sql", data.get("query", "")), data.get("limit", 50), creds["driverJar"], creds["driverClass"], getattr(self.server, "jasper_home_override", ""), data.get("testBind", {}), allow_external_driver_jar=local_peer)
             status = result.get("status", 503 if not result.get("ok") and str(result.get("error", "")).startswith("runtime unavailable") else 200)
             self._send_json(result, status)
+        elif path == "/api/db/param-options":
+            client_address = getattr(self, "client_address", None)
+            peer = client_address[0] if client_address else ""
+            local_peer = peer in ("127.0.0.1", "::1")
+            creds = _resolve_db_request_credentials(data, self.server, local_peer)
+            if local_peer and (not creds.get("jdbcUrl") or not creds.get("password")):
+                local_cfg = load_local_db_config(getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
+                if isinstance(local_cfg, dict):
+                    for k in ("jdbcUrl", "username", "password", "driverJar", "driverClass"):
+                        if not creds.get(k) and local_cfg.get(k):
+                            creds[k] = str(local_cfg.get(k) or "").strip() if k != "password" else str(local_cfg.get(k) or "")
+            names = data.get("names") if isinstance(data.get("names"), list) else []
+            result = fetch_param_lookup_options(names, creds, getattr(self.server, "jasper_home_override", ""), local_peer=local_peer)
+            self._send_json(result, 200)
         elif path == "/api/db/catalog":
             client_address = getattr(self, "client_address", None)
             peer = client_address[0] if client_address else ""
@@ -6001,7 +6159,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
         if not (self.headers.get("Content-Type", "").lower().split(";", 1)[0] == "application/json"):
             self.send_error(415, "Unsupported Media Type"); return
-        if path in ("/api/db/introspect", "/api/db/sample-rows", "/api/db/catalog") and not (
+        if path in ("/api/db/introspect", "/api/db/sample-rows", "/api/db/catalog", "/api/db/param-options") and not (
             is_loopback_bind(self.server) or bool(getattr(self.server, "https_enabled", False)) or bool(getattr(self.server, "allow_db_over_lan", False))
         ):
             self._send_json({"ok": False, "error": "Database tools on a non-loopback bind require HTTPS or --allow-db-over-lan."}, 403)

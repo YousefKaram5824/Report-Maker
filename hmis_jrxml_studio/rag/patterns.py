@@ -117,39 +117,42 @@ def pattern_column_boosts(pattern, request=""):
             if table in tables:
                 table_boosts[table] = max(table_boosts.get(table, 0.0), boost)
 
-    if tokens & {"department", "dept", "قسم", "القسم", "أقسام", "اقسام", "الأقسام", "الاقسام"}:
+    def has_any(*terms):
+        return bool(tokens & set(normalize_text(" ".join(terms))))
+
+    if has_any("department", "dept", "قسم", "القسم", "أقسام", "الأقسام"):
         add(("TYDEPART",))
-    if tokens & {"doctor", "physician", "طبيب", "اطباء", "أطباء", "الأطباء", "الاطباء"}:
+    if has_any("doctor", "physician", "طبيب", "أطباء", "الأطباء"):
         add(("AMDOCMST",))
-    if tokens & {"service", "services", "خدمة", "خدمات", "الخدمات"}:
+    if has_any("service", "services", "خدمة", "خدمات", "الخدمات"):
         add(("AMCHARGE",))
-    if tokens & {"patient", "patients", "مريض", "مرضى", "المريض", "المرضى"}:
+    if has_any("patient", "patients", "مريض", "مرضى", "المريض", "المرضى"):
         add(("AMPATBIO", "PATIENT"), 0.2)
-    if tokens & {"bill", "cost", "tax", "final", "فاتورة", "فواتير", "الفاتورة", "الفواتير", "نهائية", "ضريبة"}:
+    if has_any("bill", "cost", "tax", "final", "فاتورة", "فواتير", "الفاتورة", "الفواتير", "نهائية", "ضريبة"):
         add(("BILL_DATA", "AHTRNHST", "AMPATACT"), 0.2)
-    if tokens & {"admission", "discharge", "admit", "inpatient", "دخول", "خروج", "تنويم"}:
+    if has_any("admission", "discharge", "admit", "inpatient", "دخول", "خروج", "تنويم"):
         add(("AMCASDTA", "AJDADMIT"), 0.24)
-    if tokens & {"nursing", "station", "ward", "تمريض", "محطة", "جناح"}:
+    if has_any("nursing", "station", "ward", "تمريض", "محطة", "جناح"):
         add(("AMNRSSTN", "AJDADMIT"), 0.24)
-    if tokens & {"drug", "drugs", "medicine", "pharmacy", "دواء", "ادويه", "أدوية", "الأدوية", "الادوية", "صيدلية", "الصيدلية"}:
+    if has_any("drug", "drugs", "medicine", "pharmacy", "دواء", "أدوية", "الأدوية", "صيدلية", "الصيدلية"):
         add(("PMDRGMST",), 0.24)
-    if tokens & {"route", "routes", "administration", "طريق", "طرق", "اعطاء", "إعطاء"}:
+    if has_any("route", "routes", "administration", "طريق", "طرق", "إعطاء"):
         add(("PYADMROT", "PMDRGMST"), 0.24)
-    if tokens & {"appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "المواعيد", "حجز", "عيادة", "العيادة", "عيادات", "العيادات"}:
+    if has_any("appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "المواعيد", "حجز", "عيادة", "العيادة", "عيادات", "العيادات"):
         add(("BMAPNBOK",), 0.28)
-    if tokens & {"status", "حالة", "الحالة"}:
+    if has_any("status", "حالة", "الحالة"):
         add(("BYAPNSTS",), 0.22)
-    if tokens & {"clinic", "عيادة", "العيادة", "عيادات", "العيادات"}:
+    if has_any("clinic", "عيادة", "العيادة", "عيادات", "العيادات"):
         add(("TYCLINIC",), 0.2)
-    if tokens & {"resource", "resources", "مورد", "موارد"}:
+    if has_any("resource", "resources", "مورد", "موارد"):
         add(("BMPHYSICALRES", "BMRSCMST"), 0.22)
-    if tokens & {"credit", "insurance", "payer", "ائتمان", "تأمين", "فئة"}:
+    if has_any("credit", "insurance", "payer", "ائتمان", "تأمين", "فئة"):
         add(("AMFINCAT", "INSURANCE_COMPANY_VIEW"), 0.22)
-    if tokens & {"bed", "beds", "occupancy", "census", "سرير", "أسرة", "إشغال", "مقيمين"}:
+    if has_any("bed", "beds", "occupancy", "census", "سرير", "أسرة", "إشغال", "مقيمين"):
         add(("AMRABMST", "AMNRSSTN", "AJDADMIT"), 0.24)
-    if tokens & {"warehouse", "stock", "inventory", "transfer", "expired", "expiry", "مخزون", "مخزن", "مستودع", "نقل", "صلاحية"}:
+    if has_any("warehouse", "stock", "inventory", "transfer", "expired", "expiry", "مخزون", "مخزن", "مستودع", "نقل", "صلاحية"):
         add(("INV_STP_WAREHOUSE", "INV_TRN_TRANSACTION_WAREHOUSE", "INV_STP_ITEM_MASTER", "DMS_STP_BRANCH", "PHTRNHST"), 0.24)
-    if tokens & {"surgery", "surgical", "operation", "operating", "عملية", "عمليات", "جراحة"}:
+    if has_any("surgery", "surgical", "operation", "operating", "عملية", "عمليات", "جراحة"):
         add(("RTOPRTRN", "RYOPRPRC", "RYOPRTYP"), 0.24)
     metrics = {str(m).upper().strip() for m in (pattern.get("keyMetrics") or []) if str(m).strip()}
     return table_boosts, metrics

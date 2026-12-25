@@ -849,6 +849,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <button onclick="downloadPdfPreview()">Download PDF</button>
+            <button id="exportExcelPreviewBtn" type="button" onclick="exportExcelPreview()">Export Excel (.xlsx)</button>
             <button id="pdfFullscreenBtn" type="button" onclick="togglePdfFullscreen()">Fullscreen</button>
             <span id="pdfPreviewStatus" class="muted"></span>
           </div>
@@ -1611,7 +1612,48 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       return cls === "java.lang.String" && /(?:^|_)time(?:$|_)|^(?:from_time|to_time|start_time|end_time)$/i.test(String(name || ""));
     }
 
-    function refreshPdfPreviewParams() {
+    window.__pdfParamOptionsCache = window.__pdfParamOptionsCache || {};
+    const _KNOWN_ORACLE_LOOKUP_PARAMS = new Set([
+      "hscd", "hospital", "hosp_code", "branch", "branch_code",
+      "dpcd", "dept", "dept_code", "department", "department_code",
+      "clinic", "clinic_code", "clcd",
+      "fin_cat", "fccd", "fin_cat_code", "financial_category",
+      "doctor", "doctor_code", "doc_code", "drcd",
+      "nationality", "nat_code", "nacd",
+      "patient_type", "iop"
+    ]);
+
+    async function _loadPdfParamOptions(names) {
+      const missing = names.filter(n => _KNOWN_ORACLE_LOOKUP_PARAMS.has(n.toLowerCase()) && !window.__pdfParamOptionsCache[n.toLowerCase()]);
+      if (!missing.length) return;
+      try {
+        const payload = { names: missing };
+        const jdbcEl = document.getElementById("dbJdbcUrl");
+        const userEl = document.getElementById("dbUsername");
+        const passEl = document.getElementById("dbPassword");
+        const jarEl = document.getElementById("dbDriverJar");
+        const clsEl = document.getElementById("dbDriverClass");
+        if (jdbcEl && jdbcEl.value.trim()) payload.jdbcUrl = jdbcEl.value.trim();
+        if (userEl && userEl.value.trim()) payload.username = userEl.value.trim();
+        if (passEl && passEl.value) payload.password = passEl.value;
+        if (jarEl && jarEl.value.trim()) payload.driverJar = jarEl.value.trim();
+        if (clsEl && clsEl.value.trim()) payload.driverClass = clsEl.value.trim();
+        const res = await fetch("/api/db/param-options", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (res.ok && data.ok && data.options) {
+          let updated = false;
+          Object.entries(data.options).forEach(([k, list]) => {
+            if (Array.isArray(list) && list.length) {
+              window.__pdfParamOptionsCache[k.toLowerCase()] = list;
+              updated = true;
+            }
+          });
+          if (updated) refreshPdfPreviewParams(true);
+        }
+      } catch (_) {}
+    }
+
+    function refreshPdfPreviewParams(skipFetch = false) {
       const bar = document.getElementById("pdfPreviewParamsBar");
       const dsEl = document.getElementById("pdfPreviewDataSource");
       if (!bar) return;
@@ -1622,7 +1664,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         return;
       }
       const existing = {};
-      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => { existing[inp.dataset.pdfParam] = inp.value; });
+      bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => { existing[inp.dataset.pdfParam] = inp.value; });
       bar.style.display = "block";
       bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;"><button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
         const val = existing[name] !== undefined ? existing[name] : "";
@@ -1632,14 +1674,25 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         if (_isTimeParam(name, cls)) {
           return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input type="time" data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" title="Pick a time or leave blank for All data" style="width:102px;padding:2px 5px;font-size:11px;" /></label>`;
         }
+        const lookupOpts = window.__pdfParamOptionsCache[name.toLowerCase()];
+        if (Array.isArray(lookupOpts) && lookupOpts.length) {
+          const optsHtml = `<option value="">All data</option>` + lookupOpts.map(o => {
+            const lbl = [o.code, o.labelEn, o.labelAr].filter(Boolean).join(" — ");
+            return `<option value="${escHtml(o.code)}" ${val === o.code ? "selected" : ""}>${escHtml(lbl)}</option>`;
+          }).join("");
+          return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><select data-pdf-param="${escHtml(name)}" style="max-width:210px;padding:2px 5px;font-size:11px;">${optsHtml}</select></label>`;
+        }
         return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" style="width:120px;padding:2px 5px;font-size:11px;" placeholder="All data" /></label>`;
       }).join("")}</div>`;
+      if (!skipFetch) {
+        _loadPdfParamOptions(paramsMeta.map(p => p.name));
+      }
     }
 
     function clearPdfPreviewParams() {
       const bar = document.getElementById("pdfPreviewParamsBar");
       if (!bar) return;
-      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => { inp.value = ""; });
+      bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => { inp.value = ""; });
       const st = document.getElementById("pdfPreviewStatus");
       if (st) st.textContent = "Parameters cleared (All data). Click Run PDF Preview to render.";
     }
@@ -1648,7 +1701,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const out = {};
       const bar = document.getElementById("pdfPreviewParamsBar");
       if (!bar) return out;
-      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => {
+      bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => {
         const v = String(inp.value || "").trim();
         if (v !== "") out[inp.dataset.pdfParam] = v;
       });
@@ -1788,6 +1841,66 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       document.body.appendChild(a);
       a.click();
       a.remove();
+    }
+
+    async function exportExcelPreview() {
+      const status = document.getElementById("pdfPreviewStatus");
+      if (!latestJrxml) { showToast("Generate the JRXML first", "error"); return; }
+      const lang = document.getElementById("pdfOpenLang").value || "L";
+      const dsEl = document.getElementById("pdfPreviewDataSource");
+      const requestedSource = dsEl ? dsEl.value : "auto";
+      const rowLimit = Math.max(1, Math.min(500, Number(document.getElementById("pdfPreviewRows").value || 25)));
+      if (status) status.textContent = `Exporting Excel (.xlsx) (${lang === "A" ? "Arabic" : "English"})…`;
+      try {
+        let previewRows = [];
+        if (requestedSource === "sample") {
+          const sample = await fetch("/api/sample-data/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ xml: latestJrxml, rows: rowLimit, reportName: (currentConfig.reportName || "report") }) });
+          const sd = await sample.json();
+          if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
+          previewRows = sd.rows;
+        }
+        const payload = {
+          xml: latestJrxml,
+          sampleData: previewRows,
+          dataSource: requestedSource,
+          rowLimit,
+          params: _collectPdfPreviewParams(),
+          lang,
+          includeXlsx: true,
+          reportName: (currentConfig.reportName || "report"),
+        };
+        if (requestedSource !== "sample") {
+          const jdbcEl = document.getElementById("dbJdbcUrl");
+          const userEl = document.getElementById("dbUsername");
+          const passEl = document.getElementById("dbPassword");
+          const jarEl = document.getElementById("dbDriverJar");
+          const clsEl = document.getElementById("dbDriverClass");
+          if (jdbcEl && jdbcEl.value.trim()) payload.jdbcUrl = jdbcEl.value.trim();
+          if (userEl && userEl.value.trim()) payload.username = userEl.value.trim();
+          if (passEl && passEl.value) payload.password = passEl.value;
+          if (jarEl && jarEl.value.trim()) payload.driverJar = jarEl.value.trim();
+          if (clsEl && clsEl.value.trim()) payload.driverClass = clsEl.value.trim();
+        }
+        const pr = await fetch("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const d = await pr.json();
+        if (!pr.ok || !d.ok) throw new Error(d.error || "Excel export failed");
+        const item = d.outputs && d.outputs[lang];
+        if (!item || !item.xlsxBase64) throw new Error("Excel output was not generated");
+        const bytes = Uint8Array.from(atob(item.xlsxBase64), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${currentConfig.reportName || "report"}_${lang}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        if (status) status.textContent = `Excel exported (${d.timings ? d.timings.totalMs : 0} ms)`;
+        showToast("Excel (.xlsx) downloaded", "success");
+      } catch (e) {
+        if (status) status.textContent = e.message || "Excel export failed";
+        showToast(e.message || "Excel export failed", "error");
+      }
     }
 
     function refreshFieldSuggestions() {

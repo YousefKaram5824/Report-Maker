@@ -480,6 +480,40 @@ class ProductionRagUpgradesTests(unittest.TestCase):
         for fname in ("THDATE", "birth_dt", "CODE", "clinicName"):
             self.assertIn(f'name="{fname}"', compiled_xml)
 
+    def test_compile_java_helper_caches_class_files_and_param_lookups(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        import hmis_jrxml_studio_5 as studio
+
+        with tempfile.TemporaryDirectory() as td_cache, tempfile.TemporaryDirectory() as td_run:
+            fake_rt = {"javac": "javac", "jasperJar": "jasper-5.6.0.jar", "classpath": "cp.jar", "jars": []}
+            def _fake_run(cmd, **kwargs):
+                java_path = Path(cmd[-1])
+                (java_path.parent / "DummyHelper.class").write_bytes(b"\xca\xfe\xba\xbe")
+                return mock.MagicMock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(studio, "WORK_DIR_OVERRIDE", td_cache), \
+                 mock.patch.object(studio.subprocess, "run", side_effect=_fake_run) as m_run:
+                r1 = studio._compile_java_helper("class DummyHelper {}", "DummyHelper", fake_rt, td_run)
+                r2 = studio._compile_java_helper("class DummyHelper {}", "DummyHelper", fake_rt, td_run)
+                self.assertTrue(r1["ok"])
+                self.assertFalse(r1["cached"])
+                self.assertTrue(r2["ok"])
+                self.assertTrue(r2["cached"])
+                self.assertEqual(m_run.call_count, 1)
+
+        studio._PARAM_OPTIONS_CACHE.clear()
+        fake_creds = {"jdbcUrl": "jdbc:oracle:thin:@127.0.0.1:1521:xe", "username": "HMIS", "password": "pw"}
+        with mock.patch.object(studio, "query_database", return_value={"ok": True, "rows": [{"CODE": "01", "LABEL_EN": "Main", "LABEL_AR": "الرئيسي"}]}) as m_q:
+            res1 = studio.fetch_param_lookup_options(["hscd", "patient_type", "unknown_xyz"], fake_creds)
+            res2 = studio.fetch_param_lookup_options(["hscd"], fake_creds)
+            self.assertTrue(res1["ok"])
+            self.assertEqual(res1["options"]["hscd"][0]["code"], "01")
+            self.assertEqual(len(res1["options"]["patient_type"]), 3)
+            self.assertNotIn("unknown_xyz", res1["options"])
+            self.assertEqual(res2["options"]["hscd"][0]["code"], "01")
+            self.assertEqual(m_q.call_count, 1)
+
     def test_api_preview_database_and_auto_fallback_modes(self):
         import io, json
         from unittest import mock
@@ -628,6 +662,20 @@ class RagRegressionFixTests(unittest.TestCase):
         self.assertIn("matchedPattern", plan)
         self.assertEqual(plan["matchedPattern"]["id"], "fin_revenue_by_department")
         self.assertTrue(plan.get("standardFilters"))
+
+    def test_arabic_normalized_pattern_boosts_promote_lookup_tables(self):
+        from hmis_jrxml_studio.rag.patterns import match_report_pattern, pattern_column_boosts
+        avail = {"AMPATACT", "AHTRNHST", "AMPATBIO", "AJDADMIT", "AMNRSSTN", "AMRABMST"}
+        p1 = match_report_pattern("المرضى بدون فاتورة نهائية", available_tables=avail)
+        self.assertIsNotNone(p1)
+        boosts1, _ = pattern_column_boosts(p1, "المرضى بدون فاتورة نهائية")
+        self.assertIn("AMPATBIO", boosts1)
+        self.assertIn("AHTRNHST", boosts1)
+        p2 = match_report_pattern("إشغال الأسرة حسب محطة التمريض", available_tables=avail)
+        self.assertIsNotNone(p2)
+        boosts2, _ = pattern_column_boosts(p2, "إشغال الأسرة حسب محطة التمريض")
+        self.assertIn("AMRABMST", boosts2)
+        self.assertIn("AMNRSSTN", boosts2)
 
 
 if __name__ == "__main__":

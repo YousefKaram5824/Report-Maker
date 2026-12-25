@@ -11,6 +11,7 @@ import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.data.*;
 import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.export.HtmlExporter;
+import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
 import net.sf.jasperreports.export.*;
 
 public class PreviewHelper {
@@ -63,8 +64,29 @@ public class PreviewHelper {
       Properties p=new Properties(); p.load(new InputStreamReader(new FileInputStream(paramsFile), StandardCharsets.UTF_8));
       for (String k : p.stringPropertyNames()) params.put(k, p.getProperty(k));
     }
+    String autoSubreportDir = params.containsKey("__studio_subreport_dir") ? String.valueOf(params.remove("__studio_subreport_dir")) : "";
     for (JRParameter parameter : report.getParameters()) {
       String name=parameter.getName(); Object raw=params.get(name);
+      if (name.equalsIgnoreCase("SUBREPORT_DIR") && (raw == null || String.valueOf(raw).isEmpty()) && !autoSubreportDir.isEmpty()) {
+        String dirVal = autoSubreportDir.endsWith(File.separator) ? autoSubreportDir : (autoSubreportDir + File.separator);
+        params.put(name, dirVal);
+        File dirObj = new File(dirVal);
+        if (dirObj.isDirectory()) {
+          File[] kids = dirObj.listFiles();
+          if (kids != null) {
+            for (File f : kids) {
+              if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".jrxml")) {
+                String jasperName = f.getName().substring(0, f.getName().length() - 6) + ".jasper";
+                File jasperOut = new File(dirObj, jasperName);
+                if (!jasperOut.exists()) {
+                  try { JasperCompileManager.compileReportToFile(f.getAbsolutePath(), jasperOut.getAbsolutePath()); } catch (Exception ignored) { }
+                }
+              }
+            }
+          }
+        }
+        continue;
+      }
       if (raw instanceof String && !((String)raw).isEmpty()) {
         try {
           String cls=parameter.getValueClassName(); params.put(name, coerce((String)raw, cls));
@@ -96,11 +118,26 @@ public class PreviewHelper {
       print=JasperFillManager.fillReport(report, params, json);
     }
     JasperExportManager.exportReportToPdfFile(print, pdfFile);
-    if (a.length > 6 && !a[6].isEmpty()) {
-      HtmlExporter html=new HtmlExporter();
-      html.setExporterInput(new SimpleExporterInput(print));
-      html.setExporterOutput(new SimpleHtmlExporterOutput(a[6]));
-      html.exportReport();
+    for (int extraIdx = 6; extraIdx < a.length; extraIdx++) {
+      String extraPath = a[extraIdx];
+      if (extraPath == null || extraPath.isEmpty()) continue;
+      if (extraPath.toLowerCase(Locale.ROOT).endsWith(".xlsx")) {
+        JRXlsxExporter xlsx = new JRXlsxExporter();
+        xlsx.setExporterInput(new SimpleExporterInput(print));
+        xlsx.setExporterOutput(new SimpleOutputStreamExporterOutput(extraPath));
+        SimpleXlsxReportConfiguration xcfg = new SimpleXlsxReportConfiguration();
+        xcfg.setOnePagePerSheet(false);
+        xcfg.setDetectCellType(true);
+        xcfg.setRemoveEmptySpaceBetweenRows(true);
+        xcfg.setWhitePageBackground(false);
+        xlsx.setConfiguration(xcfg);
+        xlsx.exportReport();
+      } else {
+        HtmlExporter html=new HtmlExporter();
+        html.setExporterInput(new SimpleExporterInput(print));
+        html.setExporterOutput(new SimpleHtmlExporterOutput(extraPath));
+        html.exportReport();
+      }
     }
     System.out.print("{\"pages\":" + print.getPages().size() + ",\"missingGlyphs\":null,\"warnings\":" + warningJson(warnings) + "}");
   }

@@ -83,9 +83,16 @@ def _apply_blueprint_recall(plan, retrieved, pattern, request, records=None):
         if not candidates:
             continue
         ordered = list(preferred.get(table, ()))
-        chosen = next((next((x for x in candidates if str(x.get("column", "")).upper() == col), None) for col in ordered if next((x for x in candidates if str(x.get("column", "")).upper() == col), None)), None)
-        if chosen is None and full_candidates is not candidates:
-            chosen = next((next((x for x in full_candidates if str(x.get("column", "")).upper() == col), None) for col in ordered if next((x for x in full_candidates if str(x.get("column", "")).upper() == col), None)), None)
+        chosen = None
+        for col in ordered:
+            if (table, col) in current_columns:
+                continue
+            hit = next((x for x in candidates if str(x.get("column", "")).upper() == col), None)
+            if hit is None and full_candidates is not candidates:
+                hit = next((x for x in full_candidates if str(x.get("column", "")).upper() == col), None)
+            if hit is not None:
+                chosen = hit
+                break
         chosen = chosen or next((x for x in candidates if str(x.get("column", "")).upper() in metrics), None) or candidates[0]
         key = (table, str(chosen.get("column", "")).upper())
         if key in current_columns:
