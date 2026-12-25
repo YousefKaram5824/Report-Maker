@@ -412,8 +412,73 @@ class ProductionRagUpgradesTests(unittest.TestCase):
 
         binds = studio._build_preview_test_binds(sql, declared, user_params={"hscd": "02"}, lang="A")
         self.assertEqual(binds["hscd"], {"class": "java.lang.String", "value": "02"})
-        self.assertEqual(binds["min_amt"], {"class": "java.math.BigDecimal", "value": "10.5"})
+        # Unspecified min_amt defaults to all data (SQL NULL + bare comparison relaxation)
+        self.assertEqual(binds["min_amt"], {"class": "java.math.BigDecimal", "value": ""})
         self.assertEqual(binds["lang"], {"class": "java.lang.String", "value": "A"})
+
+        binds2, relax2 = studio._build_preview_test_binds(sql, declared, user_params={"hscd": "02"}, lang="L", return_relax=True)
+        self.assertEqual(relax2, ["min_amt"])
+        relaxed = studio._relax_unspecified_preview_sql(sql, relax2)
+        self.assertIn("($P{min_amt} IS NULL OR AMT >= $P{min_amt})", relaxed)
+        self.assertIn("CLHSCD = $P{hscd}", relaxed)
+        self.assertNotIn("($P{hscd} IS NULL", relaxed)
+
+    def test_preview_unspecified_params_default_to_all_data_patterns(self):
+        import hmis_jrxml_studio_5 as studio
+
+        sql = (
+            "SELECT (SELECT USEPNL FROM TYUSRPRF WHERE USUSID = $P{user_id}) AS UNAME, T.THDATE "
+            "FROM AHTRNHST T "
+            "WHERE T.THHSCD = $P{hscd} "
+            "AND T.THFCCD LIKE $P{fin_cat} "
+            "AND ($P{dpcd} IS NULL OR T.THDPCD = $P{dpcd}) "
+            "AND T.THDATE BETWEEN $P{from_date} AND $P{to_date}"
+        )
+        declared = {
+            "user_id": {"class": "java.lang.String", "default": "ADMIN"},
+            "hscd": {"class": "java.lang.String", "default": "01"},
+            "fin_cat": {"class": "java.lang.String", "default": "01"},
+            "dpcd": {"class": "java.lang.String", "default": "05"},
+            "from_date": {"class": "java.util.Date", "default": ""},
+            "to_date": {"class": "java.util.Date", "default": ""},
+        }
+        binds, relax = studio._build_preview_test_binds(sql, declared, user_params={}, lang="L", return_relax=True)
+        self.assertEqual(binds["fin_cat"]["value"], "%")
+        self.assertEqual(binds["dpcd"]["value"], "")
+        self.assertEqual(binds["from_date"]["value"], "1900-01-01")
+        self.assertEqual(binds["to_date"]["value"], "2099-12-31")
+        self.assertEqual(binds["hscd"]["value"], "")
+        self.assertIn("hscd", relax)
+        self.assertNotIn("fin_cat", relax)
+        self.assertNotIn("dpcd", relax)
+        relaxed_sql = studio._relax_unspecified_preview_sql(sql, relax)
+        self.assertIn("($P{hscd} IS NULL OR T.THHSCD = $P{hscd})", relaxed_sql)
+        # Scalar subquery without aggregate must not be relaxed (avoids ORA-01427)
+        self.assertIn("WHERE USUSID = $P{user_id})", relaxed_sql)
+        self.assertNotIn("($P{user_id} IS NULL", relaxed_sql)
+
+    def test_normalize_preview_rows_converts_oracle_jdbc_timestamps(self):
+        import hmis_jrxml_studio_5 as studio
+
+        jrxml = """<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" name="t">
+  <field name="THDATE" class="java.sql.Timestamp"/>
+  <field name="birth_dt" class="java.util.Date"/>
+  <field name="CODE" class="java.lang.String"/>
+  <field name="clinicName" class="java.lang.String"/>
+</jasperReport>"""
+        rows = [{"THDATE": "2020-10-21 16:33:24.0", "BIRTH_DT": "2020-10-21", "CODE": "2020-10-21", "CLINICNAME": "Cardiology"}]
+        norm = studio._normalize_preview_rows(rows, jrxml)
+        self.assertEqual(norm[0]["THDATE"], "2020-10-21T16:33:24")
+        self.assertEqual(norm[0]["BIRTH_DT"], "2020-10-21T00:00:00")
+        self.assertEqual(norm[0]["birth_dt"], "2020-10-21T00:00:00")
+        self.assertEqual(norm[0]["clinicName"], "Cardiology")
+        # Non-date String field with bare YYYY-MM-DD stays untouched
+        self.assertEqual(norm[0]["CODE"], "2020-10-21")
+        # Runtime compile copy keeps all <field> elements untouched
+        compiled_xml = studio._jrxml_for_runtime_compile(jrxml)
+        for fname in ("THDATE", "birth_dt", "CODE", "clinicName"):
+            self.assertIn(f'name="{fname}"', compiled_xml)
 
     def test_api_preview_database_and_auto_fallback_modes(self):
         import io, json
@@ -446,24 +511,22 @@ class ProductionRagUpgradesTests(unittest.TestCase):
             handler._post_compute_routes("/api/preview", payload)
             return sent["code"], sent["body"]
 
-        fake_rows = [{"CLCLCD": "C1", "CLCLNL": "Cardiology"}, {"CLCLCD": "C2", "CLCLNL": "Pediatrics"}]
-        with mock.patch.object(studio, "query_database", return_value={"ok": True, "rows": fake_rows, "columns": ["CLCLCD", "CLCLNL"]}), \
-             mock.patch.object(studio, "preview_report", return_value={"ok": True, "outputs": {"L": {"pdfBase64": "QQ=="}}, "warnings": []}) as m_prev:
+        with mock.patch.object(studio, "preview_report_jdbc", return_value={"ok": True, "outputs": {"L": {"pdfBase64": "QQ==", "pageCount": 1}}, "warnings": []}) as m_jdbc:
             code, body = _call_preview({"xml": jrxml, "dataSource": "database", "rowLimit": 25, "lang": "L"})
             self.assertEqual(code, 200)
             self.assertTrue(body["ok"])
             self.assertEqual(body["dataSourceUsed"], "database")
-            self.assertEqual(body["rowCount"], 2)
-            self.assertEqual(m_prev.call_args[0][1], fake_rows)
+            self.assertEqual(body["fillMode"], "jdbc")
+            self.assertEqual(m_jdbc.call_count, 1)
 
-        with mock.patch.object(studio, "query_database", return_value={"ok": False, "status": 503, "error": "ORA-12541: TNS:no listener", "oraCode": 12541}):
+        with mock.patch.object(studio, "preview_report_jdbc", return_value={"ok": False, "status": 503, "error": "ORA-12541: TNS:no listener", "oraCode": 12541}):
             code, body = _call_preview({"xml": jrxml, "dataSource": "database", "lang": "L"})
             self.assertEqual(code, 503)
             self.assertFalse(body["ok"])
             self.assertEqual(body["dataSourceUsed"], "database")
             self.assertEqual(body["oraCode"], 12541)
 
-        with mock.patch.object(studio, "query_database", return_value={"ok": False, "error": "host unreachable"}), \
+        with mock.patch.object(studio, "preview_report_jdbc", return_value={"ok": False, "error": "host unreachable"}), \
              mock.patch.object(studio, "generate_sample_data", return_value={"ok": True, "rows": [{"CLCLCD": "S1", "CLCLNL": "Sample"}]}), \
              mock.patch.object(studio, "preview_report", return_value={"ok": True, "outputs": {"L": {"pdfBase64": "QQ=="}}, "warnings": []}):
             code, body = _call_preview({"xml": jrxml, "dataSource": "auto", "lang": "L"})

@@ -336,7 +336,13 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .toast { min-width: 240px; max-width: 400px; padding: 10px 13px; border-radius: 8px; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2); font-size: 12px; font-weight: 600; }
     #utilityBackdrop { position:fixed; inset:0; z-index:44; background:rgba(15,23,42,.24); opacity:0; visibility:hidden; pointer-events:none; transition:opacity .16s ease-out,visibility 0s linear .16s; }
     #utilityBackdrop.open { opacity:1; visibility:visible; pointer-events:auto; transition:opacity .16s ease-out; }
-    #utilityPanel { position:fixed; z-index:46; top:0; right:0; bottom:0; width:min(480px,94vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translate3d(100%,0,0); visibility:hidden; transition:transform .18s cubic-bezier(.2,.7,.25,1),visibility 0s linear .18s; overflow:auto; padding:14px; }
+    #utilityPanel { position:fixed; z-index:46; top:0; right:0; bottom:0; width:min(1180px,95vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translate3d(100%,0,0); visibility:hidden; transition:transform .18s cubic-bezier(.2,.7,.25,1),visibility 0s linear .16s; overflow:auto; padding:14px; }
+    #utilityPanel.pdf-fullscreen { width:100vw; }
+    .pdf-view-tabs { display:flex; align-items:center; gap:6px; margin-top:8px; }
+    .pdf-view-tabs button.active { background:var(--teal); color:#fff; border-color:var(--teal); }
+    .pdf-frame-wrap { background:#525659; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; }
+    .pdf-frame-head { display:flex; justify-content:space-between; align-items:center; padding:5px 10px; background:#334155; color:#f8fafc; font-size:11.5px; }
+    .pdf-iframe { width:100%; height:calc(100vh - 255px); min-height:600px; border:0; display:none; background:#525659; }
     #utilityPanel.is-animating { will-change:transform; }
     #utilityPanel.open { transform:translate3d(0,0,0); visibility:visible; transition:transform .18s cubic-bezier(.2,.7,.25,1),visibility 0s; }
     .utility-header { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding-bottom:10px; border-bottom:1px solid var(--line); }
@@ -407,7 +413,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       .tabs { align-items:flex-start; }
       .tab-group { flex-wrap:wrap; }
       #workflowDrawer { width:min(540px,96vw); }
-      #utilityPanel { width:min(480px,96vw); }
+      #utilityPanel { width:100vw; }
     }
   </style>
 </head>
@@ -839,16 +845,29 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             </select>
             <label style="margin:0;">Rows</label><input id="pdfPreviewRows" type="number" min="1" max="500" value="25" style="width:74px;">
             <select id="pdfPreviewLang" style="width:auto;"><option value="both">English + Arabic</option><option value="L">English</option><option value="A">Arabic</option></select>
-            <button onclick="generatePdfPreview()">Re-run PDF Preview</button>
+            <button id="runPdfPreviewBtn" class="primary" onclick="generatePdfPreview()">Run PDF Preview</button>
             <select id="pdfOpenLang" style="width:auto;"><option value="L">Open English PDF</option><option value="A">Open Arabic PDF</option></select>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
+            <button onclick="downloadPdfPreview()">Download PDF</button>
+            <button id="pdfFullscreenBtn" type="button" onclick="togglePdfFullscreen()">Fullscreen</button>
             <span id="pdfPreviewStatus" class="muted"></span>
           </div>
           <div id="pdfPreviewParamsBar" class="panel" style="display:none;margin-top:8px;padding:6px 8px;font-size:11px;"></div>
           <details id="pdfWarningDetails" style="margin-top:8px;"><summary>Preview and target warnings</summary><div id="pdfPreviewWarning" class="muted"></div></details>
-          <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px;">
-            <div><strong>English</strong><embed id="pdfPreviewL" type="application/pdf" style="width:100%;height:360px;border:1px solid #d8dee8;display:none;"></div>
-            <div><strong>Arabic</strong><embed id="pdfPreviewA" type="application/pdf" style="width:100%;height:360px;border:1px solid #d8dee8;display:none;"></div>
+          <div id="pdfViewModeBar" class="pdf-view-tabs" style="display:none;">
+            <button type="button" id="pdfViewTabL" class="active" onclick="setPdfViewMode('L')">English PDF</button>
+            <button type="button" id="pdfViewTabA" onclick="setPdfViewMode('A')">Arabic PDF</button>
+            <button type="button" id="pdfViewTabBoth" onclick="setPdfViewMode('both')">Side-by-Side</button>
+          </div>
+          <div id="pdfPreviewFrames" style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:8px;">
+            <div id="pdfCardL" class="pdf-frame-wrap" style="display:none;">
+              <div class="pdf-frame-head"><strong>English PDF</strong><span id="pdfPagesL"></span></div>
+              <iframe id="pdfPreviewL" class="pdf-iframe" title="English PDF preview"></iframe>
+            </div>
+            <div id="pdfCardA" class="pdf-frame-wrap" style="display:none;">
+              <div class="pdf-frame-head"><strong>Arabic PDF / معاينة عربية</strong><span id="pdfPagesA"></span></div>
+              <iframe id="pdfPreviewA" class="pdf-iframe" title="Arabic PDF preview"></iframe>
+            </div>
           </div>
         </div>
     </section>
@@ -1360,6 +1379,16 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if (dbSection) dbSection.hidden = !showDb;
       if (pdfTab) { pdfTab.classList.toggle("active", !showDb); pdfTab.setAttribute("aria-selected", String(!showDb)); }
       if (dbTab) { dbTab.classList.toggle("active", showDb); dbTab.setAttribute("aria-selected", String(showDb)); }
+      if (!showDb) {
+        refreshPdfPreviewParams();
+        const st = document.getElementById("pdfPreviewStatus");
+        const embL = document.getElementById("pdfPreviewL");
+        const embA = document.getElementById("pdfPreviewA");
+        const hasPdf = (embL && embL.style.display !== "none" && embL.getAttribute("src")) || (embA && embA.style.display !== "none" && embA.getAttribute("src"));
+        if (st && !hasPdf) {
+          st.textContent = latestJrxml ? "Set parameters (or leave blank for All data) and click Run PDF Preview." : "Generate the JRXML first.";
+        }
+      }
     }
 
     async function loadRuntimeStatus() {
@@ -1541,18 +1570,45 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       await generatePdfPreview(lastOracleRows);
     }
 
-    function _extractSqlParamNames(xmlText) {
-      const m = String(xmlText || "").match(/<queryString[^>]*>([\s\S]*?)<\/queryString>/i);
+    function _extractSqlParamsWithMeta(xmlText) {
+      const src = String(xmlText || "");
+      const m = src.match(/<queryString[^>]*>([\s\S]*?)<\/queryString>/i);
       if (!m) return [];
+      const classMap = {};
+      (currentConfig.parameters || []).forEach(p => {
+        if (p && p.name && p.class) classMap[String(p.name)] = String(p.class);
+      });
+      const paramTagRe = /<parameter\b([^>]*?)(?:\/>|>)/gi;
+      let pm;
+      while ((pm = paramTagRe.exec(src)) !== null) {
+        const attrs = pm[1] || "";
+        const nm = attrs.match(/\bname="([^"]+)"/i);
+        if (!nm) continue;
+        const cm = attrs.match(/\bclass="([^"]+)"/i);
+        classMap[nm[1]] = cm ? cm[1] : (classMap[nm[1]] || "java.lang.String");
+      }
       const sql = m[1].replace(/<!\[CDATA\[|\]\]>/g, "");
       const found = [];
+      const seen = new Set();
       const re = /\$P\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
       let match;
       while ((match = re.exec(sql)) !== null) {
         const name = match[1];
-        if (name.toLowerCase() !== "lang" && !found.includes(name)) found.push(name);
+        if (name.toLowerCase() !== "lang" && !seen.has(name)) {
+          seen.add(name);
+          found.push({ name, cls: classMap[name] || "java.lang.String" });
+        }
       }
       return found;
+    }
+
+    function _isDateParam(name, cls) {
+      if (cls === "java.util.Date" || cls === "java.sql.Date" || cls === "java.sql.Timestamp") return true;
+      return /(?:^|_)(?:date|dt)(?:$|_)|^(?:from_date|to_date|start_date|end_date|date_from|date_to|as_of_date|birth_date|trans_date|visit_date)$/i.test(String(name || ""));
+    }
+
+    function _isTimeParam(name, cls) {
+      return cls === "java.lang.String" && /(?:^|_)time(?:$|_)|^(?:from_time|to_time|start_time|end_time)$/i.test(String(name || ""));
     }
 
     function refreshPdfPreviewParams() {
@@ -1560,20 +1616,32 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const dsEl = document.getElementById("pdfPreviewDataSource");
       if (!bar) return;
       const mode = dsEl ? dsEl.value : "auto";
-      const names = _extractSqlParamNames(latestJrxml || "");
-      if (mode === "sample" || !names.length) {
+      const paramsMeta = _extractSqlParamsWithMeta(latestJrxml || "");
+      if (mode === "sample" || !paramsMeta.length) {
         bar.style.display = "none";
         return;
       }
       const existing = {};
       bar.querySelectorAll("input[data-pdf-param]").forEach(inp => { existing[inp.dataset.pdfParam] = inp.value; });
-      const defaults = {};
-      (currentConfig.parameters || []).forEach(p => { if (p && p.name) defaults[p.name] = String(p.defaultValue || "").replace(/^"|"$/g, ""); });
       bar.style.display = "block";
-      bar.innerHTML = `<strong style="font-size:11px;">Live DB query parameters</strong><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">${names.map(name => {
-        const val = existing[name] !== undefined ? existing[name] : (defaults[name] || (name.toLowerCase() === "hscd" ? "01" : ""));
-        return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" style="width:120px;padding:2px 5px;font-size:11px;" placeholder="value" /></label>`;
+      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;"><button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
+        const val = existing[name] !== undefined ? existing[name] : "";
+        if (_isDateParam(name, cls)) {
+          return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input type="date" data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" title="Pick a date or leave blank for All data" style="width:138px;padding:2px 5px;font-size:11px;" /></label>`;
+        }
+        if (_isTimeParam(name, cls)) {
+          return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input type="time" data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" title="Pick a time or leave blank for All data" style="width:102px;padding:2px 5px;font-size:11px;" /></label>`;
+        }
+        return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" style="width:120px;padding:2px 5px;font-size:11px;" placeholder="All data" /></label>`;
       }).join("")}</div>`;
+    }
+
+    function clearPdfPreviewParams() {
+      const bar = document.getElementById("pdfPreviewParamsBar");
+      if (!bar) return;
+      bar.querySelectorAll("input[data-pdf-param]").forEach(inp => { inp.value = ""; });
+      const st = document.getElementById("pdfPreviewStatus");
+      if (st) st.textContent = "Parameters cleared (All data). Click Run PDF Preview to render.";
     }
 
     function _collectPdfPreviewParams() {
@@ -1581,7 +1649,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const bar = document.getElementById("pdfPreviewParamsBar");
       if (!bar) return out;
       bar.querySelectorAll("input[data-pdf-param]").forEach(inp => {
-        if (inp.value !== "") out[inp.dataset.pdfParam] = inp.value;
+        const v = String(inp.value || "").trim();
+        if (v !== "") out[inp.dataset.pdfParam] = v;
       });
       return out;
     }
@@ -1613,8 +1682,14 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         }
         const previewXml = latestJrxml;
         const pageSize = document.getElementById("pdfPageSize").value;
-        const dims = pageSize === "A3" ? (currentConfig.orientation === "Landscape" ? [1191,842] : [842,1191]) : (currentConfig.orientation === "Landscape" ? [842,595] : [595,842]);
-        const resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
+        let resizedXml = previewXml;
+        if (pageSize === "A3") {
+          const wm = previewXml.match(/\bpageWidth="(\d+)"/);
+          const hm = previewXml.match(/\bpageHeight="(\d+)"/);
+          const isLand = (wm && hm) ? (Number(wm[1]) > Number(hm[1])) : (currentConfig.orientation === "Landscape");
+          const dims = isLand ? [1191, 842] : [842, 1191];
+          resizedXml = previewXml.replace(/\bpageWidth="\d+"/, `pageWidth="${dims[0]}"`).replace(/\bpageHeight="\d+"/, `pageHeight="${dims[1]}"`);
+        }
         const payload = {
           xml: resizedXml,
           sampleData: previewRows,
@@ -1640,17 +1715,79 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         const d = await pr.json();
         if (requestId !== pdfPreviewGenerationId) return;
         if (!pr.ok || !d.ok) throw new Error(d.error || "Preview runtime unavailable");
-        ["L","A"].forEach(k => { const el=document.getElementById("pdfPreview"+k); const item=d.outputs && d.outputs[k]; if(item){el.src="data:application/pdf;base64,"+item.pdfBase64;el.style.display="block";} else {el.removeAttribute("src");el.style.display="none";} });
+        window.__pdfBlobUrls = window.__pdfBlobUrls || {};
+        ["L","A"].forEach(k => {
+          const el = document.getElementById("pdfPreview" + k);
+          const card = document.getElementById("pdfCard" + k);
+          const pagesEl = document.getElementById("pdfPages" + k);
+          if (window.__pdfBlobUrls[k]) { try { URL.revokeObjectURL(window.__pdfBlobUrls[k]); } catch (_) {} delete window.__pdfBlobUrls[k]; }
+          const item = d.outputs && d.outputs[k];
+          if (item && item.pdfBase64) {
+            const bytes = Uint8Array.from(atob(item.pdfBase64), c => c.charCodeAt(0));
+            const blobUrl = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+            window.__pdfBlobUrls[k] = blobUrl;
+            el.src = blobUrl + "#view=FitH&toolbar=1&navpanes=0";
+            el.style.display = "block";
+            if (card) card.style.display = "block";
+            if (pagesEl) pagesEl.textContent = item.pageCount ? `${item.pageCount} page(s)` : "";
+          } else {
+            el.removeAttribute("src");
+            el.style.display = "none";
+            if (card) card.style.display = "none";
+            if (pagesEl) pagesEl.textContent = "";
+          }
+        });
+        const hasL = Boolean(window.__pdfBlobUrls.L);
+        const hasA = Boolean(window.__pdfBlobUrls.A);
+        const modeBar = document.getElementById("pdfViewModeBar");
+        if (modeBar) modeBar.style.display = (hasL && hasA) ? "flex" : "none";
+        setPdfViewMode(hasL && hasA ? (window.__pdfViewMode || "L") : (hasL ? "L" : "A"));
         const arabic = d.outputs && d.outputs.A;
         if (warning) { const messages=(d.warnings||[]).concat(d.targetWarnings||[]).map(x=>typeof x==="string"?x:(x.message||JSON.stringify(x))); if(arabic&&arabic.missingGlyphs===true)messages.push("Arabic preview reports missing glyphs / square characters; verify DejaVu Sans and Identity-H in the runtime."); warning.textContent=[...new Set(messages)].join("\n")||"No preview or target warnings."; }
         else if (warning && arabic && arabic.missingGlyphs === null) warning.textContent = "Arabic glyph status is unknown; inspect extracted text if square characters appear and verify DejaVu Sans / Identity-H.";
         const usedDb = useRealRows || d.dataSourceUsed === "database";
-        const countUsed = useRealRows ? overrideRows.length : Number(d.rowCount || 0);
+        const pagesCount = (d.outputs && ((d.outputs.L && d.outputs.L.pageCount) || (d.outputs.A && d.outputs.A.pageCount))) || 0;
         const sourceLabel = usedDb
-          ? `${countUsed} real Oracle row(s) — local DB`
+          ? (d.fillMode === "jdbc" ? `Live Oracle JDBC (${pagesCount} page(s), max ${d.rowLimit || rowLimit} rows)` : `${useRealRows ? overrideRows.length : Number(d.rowCount || 0)} real Oracle row(s) — local DB`)
           : (d.dbFallbackError ? "synthetic sample data (DB fallback)" : "synthetic sample data");
         if (status) status.textContent = `Done (${d.timings ? d.timings.totalMs : 0} ms) · ${sourceLabel}`;
       } catch (e) { if (requestId === pdfPreviewGenerationId && status) status.textContent = e.message || "Preview failed"; }
+    }
+
+    function setPdfViewMode(mode) {
+      window.__pdfViewMode = mode;
+      const frames = document.getElementById("pdfPreviewFrames");
+      const cardL = document.getElementById("pdfCardL");
+      const cardA = document.getElementById("pdfCardA");
+      const hasL = Boolean(window.__pdfBlobUrls && window.__pdfBlobUrls.L);
+      const hasA = Boolean(window.__pdfBlobUrls && window.__pdfBlobUrls.A);
+      ["L", "A", "Both"].forEach(k => {
+        const btn = document.getElementById("pdfViewTab" + k);
+        if (btn) btn.classList.toggle("active", (k === "Both" ? "both" : k) === mode);
+      });
+      if (frames) frames.style.gridTemplateColumns = (mode === "both" && hasL && hasA) ? "1fr 1fr" : "1fr";
+      if (cardL) cardL.style.display = (hasL && (mode === "L" || mode === "both")) ? "block" : "none";
+      if (cardA) cardA.style.display = (hasA && (mode === "A" || mode === "both")) ? "block" : "none";
+    }
+
+    function togglePdfFullscreen() {
+      const panel = document.getElementById("utilityPanel");
+      const btn = document.getElementById("pdfFullscreenBtn");
+      if (!panel) return;
+      const on = panel.classList.toggle("pdf-fullscreen");
+      if (btn) btn.textContent = on ? "Restore Width" : "Fullscreen";
+    }
+
+    function downloadPdfPreview() {
+      const lang = document.getElementById("pdfOpenLang").value;
+      const url = window.__pdfBlobUrls && window.__pdfBlobUrls[lang];
+      if (!url) { showToast("Run PDF Preview first", "info"); return; }
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${currentConfig.reportName || "report"}_${lang}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
 
     function refreshFieldSuggestions() {
@@ -3362,7 +3499,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     function acceptArchetypeCandidate(){if(!archetypeCandidate)return;currentConfig=archetypeCandidate;archetypeCandidate=null;loadConfigToForm(currentConfig);document.getElementById("archetypeReview").style.display="none";generateJrxml();}
     function dismissArchetypeCandidate(){archetypeCandidate=null;document.getElementById("archetypeReview").style.display="none";}
     async function draftSqlFromDescription(){try{const d=await round5Fetch("/api/sql-draft","POST",{request:document.getElementById("ragRequest").value,groups:currentConfig.groups||[],fields:currentConfig.fields||[],parameters:currentConfig.parameters||[],schemaRows});document.getElementById("sqlDraftOutput").value=d.sql||"";document.getElementById("sqlAliases").textContent="Aliases: "+JSON.stringify(d.aliases||{});document.getElementById("sqlStatus").textContent=d.confidence+" "+(d.joinNotes||[]).join("; ")+" "+(d.findings||[]).map(x=>x.message).join(" ");}catch(e){showToast(e.message,"error");}}
-    async function openPdfPreviewTab(){const lang=document.getElementById("pdfOpenLang").value;let el=document.getElementById("pdfPreview"+lang);if(!el.src){await generatePdfPreview();el=document.getElementById("pdfPreview"+lang);}if(el&&el.src){const bytes=Uint8Array.from(atob(el.src.split(",")[1]),c=>c.charCodeAt(0));window.open(URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),"_blank","noopener");}}
+    async function openPdfPreviewTab(){const lang=document.getElementById("pdfOpenLang").value;if(!window.__pdfBlobUrls||!window.__pdfBlobUrls[lang]){await generatePdfPreview();}const url=window.__pdfBlobUrls&&window.__pdfBlobUrls[lang];if(url)window.open(url,"_blank","noopener");}
     async function loadRound5Metadata(){try{const [a,p,g,rt,dict,used,fr,mem]=await Promise.all([round5Fetch("/api/archetypes"),round5Fetch("/api/project/list"),round5Fetch("/api/glossary"),round5Fetch("/api/runtime"),round5Fetch("/api/params-dict"),round5Fetch("/api/params-dict/used-by"),round5Fetch("/api/fragments"),round5Fetch("/api/rag-memory")]);round5HistoryLimit=Number(rt.historyLimit)||100;ragMemoryRows=mem.mappings||[];renderRagMemory();document.getElementById("archetypeSelect").innerHTML='<option value="">New from archetype…</option>'+(a.archetypes||[]).map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}</option>`).join("");glossaryRows=g.terms||[];savedGlossaryRows=JSON.parse(JSON.stringify(glossaryRows));dictionaryRows=Object.entries(dict.dictionary||{}).map(([name,v])=>({name,...v}));savedDictionaryRows=JSON.parse(JSON.stringify(dict.dictionary||{}));dictionaryUsedBy=used.usedBy||{};document.getElementById("glossaryEditor").value=JSON.stringify(glossaryRows,null,2);document.getElementById("paramsDictEditor").value=JSON.stringify(dict.dictionary||{},null,2);document.getElementById("paramsUsedBy").textContent="Used by: "+JSON.stringify(dictionaryUsedBy);renderGlossaryTable();renderDictionaryTable();updateDictionarySaveState();document.getElementById("fragmentStatus").innerHTML='<div>Folder: '+escHtml(fr.folder||"")+'</div>'+Object.entries(fr.raw||{}).map(([n,raw])=>`<details><summary>${escHtml(n)} — ${(fr.rejected||[]).some(x=>x.name===n)?"rejected":"loaded / inactive unless enabled"}</summary><pre>${escHtml(raw)}</pre></details>`).join("")+(fr.rejected||[]).map(x=>`<div class="audit-item">Rejected ${escHtml(x.name||"")}: ${escHtml(x.ruleId||x.reason||"")}</div>`).join("");const banner=document.getElementById("round5Banner");round5ReadOnly=Boolean(rt.readOnly);applyReadOnlyMode();document.getElementById("logoutButton").style.display=rt.authRequired?"inline-block":"none";document.getElementById("runtimeStatus").textContent=`Queue: ${JSON.stringify(rt.queue||{})} · autosave ${rt.autosaveKey?"available":"not available"}`;if(rt.authRequired||rt.https||rt.readOnly){banner.textContent=rt.readOnly?"READ-ONLY MODE — writes are disabled.":(rt.https?"HTTPS enabled.":"Authenticated session.");banner.style.display="block";}const presets=[];for(const s of ["A4","A3"])for(const o of ["portrait","landscape"])for(const m of ["narrow","normal","wide"])presets.push(`${s}-${o}-${m}`);document.getElementById("pagePresetSelect").innerHTML='<option value="">Page preset (unchanged)</option>'+presets.map(x=>`<option value="${x}">${x}</option>`).join("");}catch(e){}}
     document.getElementById("pagePresetSelect").addEventListener("change",e=>{if(e.target.value){currentConfig.pagePreset=e.target.value;markActiveAndSchedule();}});
     document.getElementById("excelFriendlyToggle").addEventListener("change",e=>{currentConfig.excelFriendly=e.target.checked;markActiveAndSchedule();});

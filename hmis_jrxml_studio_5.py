@@ -1228,7 +1228,13 @@ def detect_jasper_runtime(jasper_home: str = "") -> dict:
     for root in roots:
         if root and os.path.isdir(root): candidates.extend(str(p) for p in Path(root).rglob("*.jar"))
     candidates=list(dict.fromkeys(candidates))
-    jasper_jars=[x for x in candidates if Path(x).name.lower().startswith("jasperreports") and Path(x).suffix.lower()==".jar"]
+    # Only deduplicate core jasperreports(-<version>).jar; keep companion extension JARs
+    # such as jasperreports-fonts-5.6.0.jar, jasperreports-functions-5.6.0.jar, and chart themes
+    # so PDF font metrics and Arabic glyphs match iReport 5.6.0.
+    jasper_jars=[
+        x for x in candidates
+        if re.fullmatch(r"jasperreports(?:-\d+(?:\.\d+)*)?\.jar", Path(x).name, re.I)
+    ]
     warnings=[]
     jasper_jar=None
     jasper_version=None
@@ -1245,6 +1251,12 @@ def detect_jasper_runtime(jasper_home: str = "") -> dict:
         match=re.search(r"jasperreports-(\d+(?:\.\d+)*)",Path(jasper_jar).name,re.I)
         jasper_version=match.group(1) if match else None
     jars = sorted(set(candidates))
+    font_dirs = []
+    for root in roots:
+        if root:
+            fdir = Path(root) / "ireport" / "fonts"
+            if fdir.is_dir() and str(fdir) not in font_dirs:
+                font_dirs.append(str(fdir))
     java_major=None
     if javac:
         try:
@@ -1254,7 +1266,10 @@ def detect_jasper_runtime(jasper_home: str = "") -> dict:
             if version_result.returncode==0 and match: java_major=int(match.group(1))
         except (OSError,subprocess.SubprocessError):
             pass
-    result={"javac":javac,"java":java,"jars":jars,"classpath":_build_jasper_classpath(jars),"warnings":warnings,"available":bool(javac and java and candidates),"jasperVersion":jasper_version,"jasperJar":jasper_jar,"javaMajor":java_major}
+    cp_str = _build_jasper_classpath(jars)
+    if font_dirs:
+        cp_str = os.pathsep.join(font_dirs + ([cp_str] if cp_str else []))
+    result={"javac":javac,"java":java,"jars":jars,"classpath":cp_str,"warnings":warnings,"available":bool(javac and java and candidates),"jasperVersion":jasper_version,"jasperJar":jasper_jar,"javaMajor":java_major}
     _RUNTIME_CACHE[fast_key]=(time.time(),result,tuple(key_parts))
     return dict(result)
 
@@ -1511,12 +1526,130 @@ def _extract_jrxml_query_and_params(xml_text: str) -> tuple:
     return query_text, declared
 
 
-def _build_preview_test_binds(query: str, declared_params: dict, user_params=None, explicit_test_bind=None, lang: str = "L") -> dict:
-    """Build typed $P{...} binds for live Oracle preview execution."""
+def _default_all_data_bind_value(name: str, cls: str, query: str) -> tuple:
+    """Return (value, should_relax_bare_comparisons) so an unspecified parameter matches all data."""
+    q = str(query or "")
+    esc = re.escape(name)
+    lower = name.lower()
+
+    # Time range parameters (e.g. from_time / to_time)
+    if "time" in lower and cls == "java.lang.String":
+        if any(k in lower for k in ("from", "start", "begin")):
+            return "00:00", False
+        if any(k in lower for k in ("to", "end")):
+            return "23:59", False
+
+    # Date / Timestamp range parameters -> wide bounds [1900-01-01 .. 2099-12-31]
+    is_date_cls = cls in ("java.util.Date", "java.sql.Date", "java.sql.Timestamp")
+    is_date_name = bool(re.search(r"(?:^|_)(?:date|dt)(?:$|_)", lower)) or lower in ("from_date", "to_date", "start_date", "end_date")
+    if is_date_cls or is_date_name:
+        is_from = (
+            any(k in lower for k in ("from", "start", "begin", "min"))
+            or bool(re.search(r"(?:>=|>)\s*\$P\{" + esc + r"\}", q, re.IGNORECASE))
+            or bool(re.search(r"\bBETWEEN\s+\$P\{" + esc + r"\}\s+AND\b", q, re.IGNORECASE))
+        )
+        is_to = (
+            any(k in lower for k in ("to", "end", "until", "max"))
+            or bool(re.search(r"(?:<=|<)\s*\$P\{" + esc + r"\}", q, re.IGNORECASE))
+            or bool(re.search(r"\bBETWEEN\s+\S+\s+AND\s+\$P\{" + esc + r"\}", q, re.IGNORECASE))
+        )
+        if is_from and not is_to:
+            return "1900-01-01", False
+        if is_to and not is_from:
+            return "2099-12-31", False
+        if re.search(r"\b(?:IS\s+NULL|NVL\s*\(\s*\$P\{" + esc + r"\}|COALESCE\s*\(\s*\$P\{" + esc + r"\})", q, re.IGNORECASE):
+            return "", False
+        return "", True
+
+    # SQL already handles NULL via IS NULL / NVL / COALESCE -> bind SQL NULL
+    if re.search(r"\$P\{" + esc + r"\}\s+IS\s+NULL|\b(?:NVL|COALESCE)\s*\(\s*\$P\{" + esc + r"\}", q, re.IGNORECASE):
+        return "", False
+
+    # SQL uses LIKE $P{p} or $P{p} = '%' -> bind wildcard '%'
+    if re.search(r"\bLIKE\s+\$P\{" + esc + r"\}|\$P\{" + esc + r"\}\s*=\s*'%'|'%'?\s*=\s*\$P\{" + esc + r"\}", q, re.IGNORECASE):
+        if re.search(r"\bLIKE\s+\$P\{" + esc + r"\}|\$P\{" + esc + r"\}\s*=\s*'%'|'%'\s*=\s*\$P\{" + esc + r"\}", q, re.IGNORECASE):
+            return "%", False
+
+    # SQL uses $P{p} = 'ALL' -> bind 'ALL'
+    if re.search(r"\$P\{" + esc + r"\}\s*=\s*'ALL'|'ALL'\s*=\s*\$P\{" + esc + r"\}", q, re.IGNORECASE):
+        return "ALL", False
+
+    # Bare comparison (e.g. col = $P{hscd}) -> bind SQL NULL and relax bare comparisons in preview SQL
+    return "", True
+
+
+def _inside_unaggregated_select_subquery(sql: str, pos: int) -> bool:
+    """Return True if pos lies inside a parenthesized (SELECT ...) scalar subquery without an aggregate/ROWNUM."""
+    depth = 0
+    open_idx = -1
+    for i in range(pos - 1, -1, -1):
+        ch = sql[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            if depth == 0:
+                open_idx = i
+                break
+            depth -= 1
+    if open_idx < 0:
+        return False
+    head = sql[open_idx + 1:pos].lstrip()
+    if not re.match(r"SELECT\b", head, re.IGNORECASE):
+        return False
+    # Find matching closing paren to inspect full subquery text
+    depth = 1
+    close_idx = len(sql)
+    for j in range(open_idx + 1, len(sql)):
+        if sql[j] == "(":
+            depth += 1
+        elif sql[j] == ")":
+            depth -= 1
+            if depth == 0:
+                close_idx = j
+                break
+    subq = sql[open_idx + 1:close_idx]
+    if re.search(r"\b(?:MAX|MIN|COUNT|SUM|AVG)\s*\(|\bROWNUM\b", subq, re.IGNORECASE):
+        return False
+    # Only consider it a scalar subquery if preceded by SELECT / , / AS / = / ( rather than FROM / JOIN / IN / EXISTS
+    before = sql[:open_idx].rstrip()
+    if re.search(r"\b(?:FROM|JOIN|IN|EXISTS|UNION|ALL)\s*$", before, re.IGNORECASE):
+        return False
+    return True
+
+
+def _relax_unspecified_preview_sql(query: str, relax_params) -> str:
+    """Rewrite bare unguarded comparisons on unspecified (blank) parameters to ($P{p} IS NULL OR ...) for live preview only."""
+    sql = str(query or "")
+    names = [str(n) for n in (relax_params or ()) if n]
+    if not sql or not names:
+        return sql
+    ident_atom = r'(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$#]*)'
+    col_expr = r'(?:[A-Za-z_][A-Za-z0-9_]*\s*\(\s*' + ident_atom + r'(?:\s*\.\s*' + ident_atom + r')*\s*\)|' + ident_atom + r'(?:\s*\.\s*' + ident_atom + r')*)'
+    for name in names:
+        esc = re.escape(name)
+        param_expr = r'(?:[A-Za-z_][A-Za-z0-9_]*\s*\(\s*\$P\{' + esc + r'\}\s*\)|\$P\{' + esc + r'\})'
+        # Match <col_expr> (=|>=|<=|>|<) <param_expr>
+        pat = re.compile(r'(' + col_expr + r')\s*(=|>=|<=|>|<)\s*(' + param_expr + r')', re.IGNORECASE)
+
+        def _repl(m):
+            if _inside_unaggregated_select_subquery(sql, m.start()):
+                return m.group(0)
+            return "($P{%s} IS NULL OR %s)" % (name, m.group(0))
+
+        sql = pat.sub(_repl, sql)
+    return sql
+
+
+def _build_preview_test_binds(query: str, declared_params: dict, user_params=None, explicit_test_bind=None, lang: str = "L", return_relax: bool = False):
+    """Build typed $P{...} binds for live Oracle preview execution.
+
+    Any parameter not explicitly entered by the user defaults to matching all data.
+    """
     user_params = user_params if isinstance(user_params, dict) else {}
     explicit = explicit_test_bind if isinstance(explicit_test_bind, dict) else {}
     declared = declared_params if isinstance(declared_params, dict) else {}
     binds = {}
+    relax_params = []
     referenced = list(dict.fromkeys(re.findall(r"\$P\{([A-Za-z_][A-Za-z0-9_]*)\}", str(query or ""))))
     for name in referenced:
         if name in explicit:
@@ -1533,16 +1666,65 @@ def _build_preview_test_binds(query: str, declared_params: dict, user_params=Non
                 }
             continue
         cls = str(declared.get(name, {}).get("class") or "java.lang.String")
-        if name in user_params and user_params[name] is not None and str(user_params[name]) != "":
-            val = str(user_params[name])
+        if name in user_params and user_params[name] is not None and str(user_params[name]).strip() != "":
+            val = str(user_params[name]).strip()
         elif name.lower() == "lang":
             val = "A" if str(lang or "").upper() == "A" else "L"
-        elif declared.get(name, {}).get("default", "") != "":
-            val = str(declared[name]["default"])
         else:
-            val = ""
+            val, should_relax = _default_all_data_bind_value(name, cls, query)
+            if should_relax:
+                relax_params.append(name)
         binds[name] = {"class": cls, "value": val}
+    if return_relax:
+        return binds, relax_params
     return binds
+
+
+_JDBC_TS_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.\d+)?$")
+_JDBC_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})$")
+
+
+def _normalize_preview_rows(rows, xml_text: str):
+    """Normalize Oracle JDBC timestamp/date strings to yyyy-MM-dd'T'HH:mm:ss for JasperReports JsonDataSource."""
+    if not isinstance(rows, list) or not rows:
+        return rows
+    date_fields = set()
+    field_case_map = {}
+    if xml_text:
+        try:
+            root = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", xml_text, count=1))
+            for elem in root.iter():
+                tag = elem.tag.split("}", 1)[-1] if "}" in elem.tag else elem.tag
+                if tag == "field":
+                    fname = str(elem.attrib.get("name") or "").strip()
+                    fcls = str(elem.attrib.get("class") or "").strip()
+                    if fname:
+                        field_case_map.setdefault(fname.upper(), []).append(fname)
+                    if fname and fcls in ("java.util.Date", "java.sql.Date", "java.sql.Timestamp"):
+                        date_fields.add(fname)
+        except Exception:
+            pass
+    normalized = []
+    for row in rows:
+        if not isinstance(row, dict):
+            normalized.append(row)
+            continue
+        out = {}
+        for k, v in row.items():
+            if isinstance(v, str):
+                m = _JDBC_TS_RE.match(v)
+                if m:
+                    v = f"{m.group(1)}T{m.group(2)}"
+                elif k in date_fields or any(fn in date_fields for fn in field_case_map.get(str(k).upper(), ())):
+                    m2 = _JDBC_DATE_RE.match(v)
+                    if m2:
+                        v = f"{m2.group(1)}T00:00:00"
+            out[k] = v
+            for exact_name in field_case_map.get(str(k).upper(), ()):
+                if exact_name not in out:
+                    out[exact_name] = v
+        normalized.append(out)
+    return normalized
 
 
 def _compile_java_helper(source: str, class_name: str, runtime: dict, td: str) -> dict:
@@ -1605,6 +1787,135 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
             item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
             if want_html and html.is_file(): item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
             outputs[language] = item
+    return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
+
+
+def _replace_jrxml_query_for_preview(xml_text: str, new_sql: str) -> str:
+    """Replace the first <queryString> body on a temporary preview copy (never mutates saved JRXML)."""
+    if not xml_text or not new_sql:
+        return xml_text
+    safe_sql = str(new_sql).replace("]]>", "]]]]><![CDATA[>")
+    return re.sub(
+        r"(<queryString\b[^>]*>)([\s\S]*?)(</queryString\s*>)",
+        lambda m: f"{m.group(1)}<![CDATA[{safe_sql}]]>{m.group(3)}",
+        xml_text,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+
+def preview_report_jdbc(
+    xml_text: str,
+    jdbc_url: str,
+    user: str,
+    password: str,
+    sql_text: str,
+    preview_binds: dict,
+    params=None,
+    lang="both",
+    row_limit=50,
+    driver_jar="",
+    driver_class="",
+    jasper_home="",
+    target_jasper_version="auto",
+    allow_external_driver_jar=False,
+) -> dict:
+    """Fill and export a JRXML directly against a read-only Oracle JDBC Connection (identical to iReport 5.6.0)."""
+    if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
+        return {"ok": False, "status": 400, "error": "JDBC URL is not allowed."}
+    _, _, validation_error = _prepare_jdbc_query(sql_text, preview_binds)
+    if validation_error:
+        return validation_error
+    runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
+    target_warnings = check_target_against_runtime(target_jasper_version, runtime)
+    if not runtime.get("available"):
+        return {"ok": False, "error": "runtime unavailable: Java and a JasperReports runtime are required.", "runtime": runtime, "targetWarnings": target_warnings}
+    jars = _allowed_jdbc_jars(jasper_home)
+    if driver_jar:
+        requested = Path(driver_jar).expanduser()
+        if requested.is_absolute() and allow_external_driver_jar and requested.suffix.lower() == ".jar" and requested.is_file():
+            jars = [str(requested.resolve())]
+        else:
+            exact = [x for x in jars if Path(x).resolve() == requested.resolve()]
+            jars = exact or [x for x in jars if Path(x).name == requested.name]
+    if not jars:
+        return {"ok": False, "error": "runtime unavailable: allowlisted JDBC driver JAR not found.", "runtime": runtime, "targetWarnings": target_warnings}
+    try:
+        limit = max(1, min(int(row_limit or 50), 500))
+    except (TypeError, ValueError):
+        limit = 50
+    languages = [lang] if lang in ("L", "A") else ["L", "A"]
+    merged_params = {}
+    if isinstance(params, dict):
+        for k, v in params.items():
+            if k != "lang" and v is not None and str(v) != "":
+                merged_params[k] = str(v)
+    for k, entry in (preview_binds or {}).items():
+        if k.lower() == "lang":
+            continue
+        val = entry.get("value", "") if isinstance(entry, dict) else ("" if entry is None else str(entry))
+        if val != "" and k not in merged_params:
+            merged_params[k] = str(val)
+    started = time.time()
+    outputs = {}
+    compile_xml = _jrxml_for_runtime_compile(_replace_jrxml_query_for_preview(xml_text, sql_text))
+    with tempfile.TemporaryDirectory() as td:
+        jrxml = Path(td) / "report.jrxml"
+        prop_file = Path(td) / "params.properties"
+        write_xml_utf8(jrxml, compile_xml)
+        prop_file.write_text(
+            "\n".join("%s=%s" % (k, str(v).replace("\\", "\\\\").replace("\n", " ")) for k, v in merged_params.items() if k != "lang"),
+            encoding="utf-8",
+        )
+        compiled = _compile_java_helper(PREVIEW_HELPER_JAVA, "PreviewHelper", runtime, td)
+        if not compiled.get("ok"):
+            return {"ok": False, "error": compiled.get("error", "runtime unavailable"), "runtime": runtime, "targetWarnings": target_warnings}
+        cp = os.pathsep.join([compiled["classpath"]] + jars)
+        jdbc_stdin = "\n".join([str(jdbc_url or ""), str(user or ""), str(password or ""), str(driver_class or ""), str(limit)]) + "\n"
+        for language in languages:
+            pdf = Path(td) / (language + ".pdf")
+            args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "PreviewHelper", str(jrxml), "", "jdbc", language, str(prop_file), str(pdf)]
+            try:
+                run = subprocess.run(args, input=jdbc_stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
+            except OSError as exc:
+                return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
+            if run.returncode != 0:
+                info = classify_helper_error(run.stderr, password)
+                raw_err = (run.stderr or run.stdout or "").strip()
+                if info.get("oraCode") is not None:
+                    failure = {"ok": False, "error": "database operation failed" + (": " + info["detail"] if info.get("detail") else ""), "runtime": runtime, "targetWarnings": target_warnings}
+                    for key in ("oraCode", "meaning", "hint"):
+                        if info.get(key) is not None:
+                            failure[key] = info[key]
+                    return failure
+                err_lines = raw_err.splitlines()
+                detail = ""
+                for idx_ln, ln in enumerate(err_lines):
+                    if "Caused by:" in ln or "JRException:" in ln or "JRValidationException:" in ln or "Exception:" in ln:
+                        parts = [ln.strip()]
+                        for follow in err_lines[idx_ln + 1: idx_ln + 4]:
+                            s_follow = follow.strip()
+                            if s_follow and not s_follow.startswith("at "):
+                                parts.append(s_follow)
+                            else:
+                                break
+                        detail = " ".join(parts)
+                if not detail and err_lines:
+                    detail = err_lines[-1].strip()
+                err_msg = ("preview generation failed: " + detail[:320]) if detail else "preview generation failed"
+                return {"ok": False, "error": err_msg, "runtime": runtime, "targetWarnings": target_warnings}
+            try:
+                meta = json.loads(run.stdout or "{}")
+            except json.JSONDecodeError:
+                meta = {"pages": 0, "warnings": ["Preview helper returned invalid metadata."]}
+            outputs[language] = {
+                "pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"),
+                "pageCount": meta.get("pages", 0),
+                "missingGlyphs": meta.get("missingGlyphs", None),
+                "warnings": meta.get("warnings", []),
+            }
     return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
 
 
@@ -5437,16 +5748,34 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 elif not creds.get("jdbcUrl") or not creds.get("username"):
                     db_res = {"ok": False, "status": 400, "error": "Oracle JDBC URL and username are not configured. Set them in Oracle Data or studio_data/db_config.local.json."}
                 else:
-                    preview_binds = _build_preview_test_binds(
+                    preview_binds, relax_params = _build_preview_test_binds(
                         sql_text, declared_params, user_params=params,
-                        explicit_test_bind=data.get("testBind"), lang=lang,
+                        explicit_test_bind=data.get("testBind"), lang=lang, return_relax=True,
                     )
-                    db_res = query_database(
-                        "sample-rows",
+                    exec_sql = _relax_unspecified_preview_sql(sql_text, relax_params) if relax_params else sql_text
+                    jdbc_res = preview_report_jdbc(
+                        xml_text,
                         creds["jdbcUrl"], creds["username"], creds["password"],
-                        sql_text, row_limit, creds["driverJar"], creds["driverClass"],
-                        jasper_home, preview_binds, allow_external_driver_jar=local_peer,
+                        exec_sql, preview_binds, params=params, lang=lang, row_limit=row_limit,
+                        driver_jar=creds["driverJar"], driver_class=creds["driverClass"],
+                        jasper_home=jasper_home, target_jasper_version=target_ver,
+                        allow_external_driver_jar=local_peer,
                     )
+                    if jdbc_res.get("ok"):
+                        jdbc_res["dataSourceUsed"] = "database"
+                        jdbc_res["fillMode"] = "jdbc"
+                        jdbc_res["rowLimit"] = row_limit
+                        self._send_json(jdbc_res, 200)
+                        return True
+                    if "Unknown column name" in str(jdbc_res.get("error") or ""):
+                        db_res = query_database(
+                            "sample-rows",
+                            creds["jdbcUrl"], creds["username"], creds["password"],
+                            exec_sql, row_limit, creds["driverJar"], creds["driverClass"],
+                            jasper_home, preview_binds, allow_external_driver_jar=local_peer,
+                        )
+                    else:
+                        db_res = jdbc_res
                 if db_res.get("ok"):
                     raw_sample = db_res.get("rows", [])
                     query_columns = db_res.get("columns", [])
@@ -5469,6 +5798,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                         gen = generate_sample_data(xml_text, min(row_limit, 50), data.get("reportName", "report"), None, getattr(self.server, "work_dir", WORK_DIR_OVERRIDE))
                         if gen.get("ok"):
                             raw_sample = gen.get("rows", [])
+            if isinstance(raw_sample, list):
+                raw_sample = _normalize_preview_rows(raw_sample, xml_text)
             encoded_sample = json.dumps(raw_sample, ensure_ascii=False).encode("utf-8") if not isinstance(raw_sample, str) else raw_sample.encode("utf-8")
             if len(encoded_sample) > PREVIEW_MAX_BYTES:
                 self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
