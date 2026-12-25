@@ -274,6 +274,45 @@ class ReportQueueTests(unittest.TestCase):
         self.assertEqual(res["message"], "Delivery timeout")
 
 
+class ProductionRagUpgradesTests(unittest.TestCase):
+    def test_oracle_catalog_multischema_query_and_owner_normalization(self):
+        from hmis_jrxml_studio.rag import oracle_catalog
+
+        default_sql, default_binds, _ = oracle_catalog.oracle_catalog_page_query(0, 100)
+        self.assertIn("USER_TAB_COLUMNS", default_sql)
+        self.assertNotIn("ALL_TAB_COLUMNS", default_sql)
+        self.assertEqual(set(default_binds.keys()), {"catalog_start", "catalog_end"})
+
+        multi_sql, multi_binds, _ = oracle_catalog.oracle_catalog_page_query(0, 100, schemas=["HMIS", "fmis", "HMIS"])
+        self.assertIn("ALL_TAB_COLUMNS", multi_sql)
+        self.assertIn("WHERE c.OWNER IN ($P{catalog_owner_0}, $P{catalog_owner_1})", multi_sql)
+        self.assertEqual(multi_binds["catalog_owner_0"]["value"], "HMIS")
+        self.assertEqual(multi_binds["catalog_owner_1"]["value"], "FMIS")
+
+        with self.assertRaises(ValueError):
+            oracle_catalog.oracle_catalog_page_query(0, 100, schemas=["HMIS; DROP TABLE X"])
+
+        row = oracle_catalog._normalize_metadata_row(
+            {"OWNER": "FMIS", "TABLE_NAME": "INV_STP_WAREHOUSE", "COLUMN_NAME": "WAREHOUSE_ID", "DATA_TYPE": "NUMBER"}
+        )
+        self.assertEqual(row["OWNER"], "FMIS")
+        self.assertEqual(row["TABLE_NAME"], "INV_STP_WAREHOUSE")
+
+    def test_report_exemplars_and_expanded_blueprints(self):
+        from hmis_jrxml_studio.rag import patterns
+
+        loaded_patterns = patterns.load_report_patterns()
+        pattern_ids = {p["id"] for p in loaded_patterns}
+        self.assertGreaterEqual(len(loaded_patterns), 22)
+        self.assertTrue({"outpat_clinic_booking_list", "fin_credit_list", "pcy_returned_drugs", "inp_admission_and_discharge"}.issubset(pattern_ids))
+
+        exemplars = patterns.load_report_exemplars()
+        self.assertGreaterEqual(len(exemplars), 40)
+        hits = patterns.match_report_exemplars("Clinic Booking List appointments", exemplars=exemplars, limit=3)
+        self.assertTrue(hits)
+        self.assertGreaterEqual(hits[0]["matchedTokenCount"], 2)
+
+
 class GlossaryAndEncodingTests(unittest.TestCase):
     def test_glossary_store_translation_and_csv_roundtrip(self):
         with tempfile.TemporaryDirectory() as td:

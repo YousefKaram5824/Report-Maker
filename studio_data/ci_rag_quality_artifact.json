@@ -16,12 +16,12 @@
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.1587,
+          "precision": 0.1548,
           "recall": 0.4167
         }
       },
       "passed": 0,
-      "precision": 0.128,
+      "precision": 0.126,
       "recall": 0.3333,
       "tableAccuracy": 0.8889
     }

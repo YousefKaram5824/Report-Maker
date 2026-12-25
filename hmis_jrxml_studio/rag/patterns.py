@@ -6,6 +6,7 @@ from pathlib import Path
 from .text import normalize_text
 
 DEFAULT_PATTERNS_PATH = Path(__file__).with_name("report_patterns.json")
+DEFAULT_EXEMPLARS_PATH = Path(__file__).with_name("report_exemplars.json")
 _PARAM_RE = re.compile(r"\$P!?\{")
 _TABLE_COL_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9_$#]*)\.([A-Za-z][A-Za-z0-9_$#]*)\b")
 
@@ -21,6 +22,45 @@ def load_report_patterns(path=None):
         return []
     patterns = payload.get("patterns", []) if isinstance(payload, dict) else []
     return [p for p in patterns if isinstance(p, dict) and p.get("id") and p.get("baseTable")]
+
+
+def load_report_exemplars(path=None):
+    """Load metadata-only production report exemplars from JSON."""
+    source = Path(path) if path else DEFAULT_EXEMPLARS_PATH
+    if not source.is_file():
+        return []
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return []
+    items = payload.get("exemplars", []) if isinstance(payload, dict) else []
+    return [e for e in items if isinstance(e, dict) and e.get("id") and e.get("tables")]
+
+
+def match_report_exemplars(request, exemplars=None, available_tables=None, limit=3):
+    """Return the top matching production report exemplars for ``request``."""
+    req_tokens = set(normalize_text(str(request or "")))
+    if not req_tokens:
+        return []
+    allowed = {str(t).upper().strip() for t in available_tables} if available_tables is not None else None
+    scored = []
+    for ex in (exemplars if exemplars is not None else load_report_exemplars()):
+        ex_tables = [str(t).upper().strip() for t in (ex.get("tables") or []) if str(t).strip()]
+        if allowed is not None and not any(t in allowed for t in ex_tables):
+            continue
+        text = " ".join((
+            str(ex.get("titleEn") or ""),
+            str(ex.get("titleAr") or ""),
+            str(ex.get("domain") or "").replace("_", " "),
+            str(ex.get("id") or "").replace("_", " "),
+        ))
+        ex_tokens = set(normalize_text(text))
+        overlap = req_tokens & ex_tokens
+        if len(overlap) >= 2:
+            score = len(overlap) / float(max(1, len(req_tokens)))
+            scored.append((len(overlap), score, ex))
+    scored.sort(key=lambda item: (-item[0], -item[1], item[2].get("id", "")))
+    return [dict(item[2], matchedTokenCount=item[0]) for item in scored[:max(1, int(limit))]]
 
 
 def match_report_pattern(request, patterns=None, available_tables=None, min_matches=2):
@@ -101,6 +141,16 @@ def pattern_column_boosts(pattern, request=""):
         add(("BYAPNSTS",), 0.22)
     if tokens & {"clinic", "عيادة"}:
         add(("TYCLINIC",), 0.2)
+    if tokens & {"resource", "resources", "مورد", "موارد"}:
+        add(("BMPHYSICALRES", "BMRSCMST"), 0.22)
+    if tokens & {"credit", "insurance", "payer", "ائتمان", "تأمين", "فئة"}:
+        add(("AMFINCAT", "INSURANCE_COMPANY_VIEW"), 0.22)
+    if tokens & {"bed", "beds", "occupancy", "census", "سرير", "أسرة", "إشغال", "مقيمين"}:
+        add(("AMRABMST", "AMNRSSTN", "AJDADMIT"), 0.24)
+    if tokens & {"warehouse", "stock", "inventory", "transfer", "expired", "expiry", "مخزون", "مخزن", "مستودع", "نقل", "صلاحية"}:
+        add(("INV_STP_WAREHOUSE", "INV_TRN_TRANSACTION_WAREHOUSE", "INV_STP_ITEM_MASTER", "DMS_STP_BRANCH", "PHTRNHST"), 0.24)
+    if tokens & {"surgery", "surgical", "operation", "operating", "عملية", "عمليات", "جراحة"}:
+        add(("RTOPRTRN", "RYOPRPRC", "RYOPRTYP"), 0.24)
     metrics = {str(m).upper().strip() for m in (pattern.get("keyMetrics") or []) if str(m).strip()}
     return table_boosts, metrics
 

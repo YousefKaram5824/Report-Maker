@@ -361,6 +361,336 @@
         "PARAM_NAME_EN",
         "PARAM_NAME_AR"
       ]
+    },
+    {
+      "id": "outpat_clinic_booking_list",
+      "domain": "outpatient",
+      "titleEn": "Clinic Booking List",
+      "titleAr": "كشف حجز العيادات",
+      "keywords": [
+        "clinic",
+        "booking",
+        "list",
+        "appointments",
+        "resource",
+        "كشف",
+        "حجز",
+        "العيادات"
+      ],
+      "baseTable": "BMAPNBOK",
+      "tables": [
+        "BMAPNBOK",
+        "AMPATBIO",
+        "AMDOCMST",
+        "AMFINCAT",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "BMAPNBOK.ABHSCD = $P{hscd}",
+        "BMAPNBOK.ABDATE >= $P{from_date}",
+        "BMAPNBOK.ABDATE <= $P{to_date}"
+      ],
+      "keyMetrics": [
+        "ABNMBR"
+      ]
+    },
+    {
+      "id": "outpat_referral_status",
+      "domain": "outpatient",
+      "titleEn": "Referral Appointment Status",
+      "titleAr": "حالة حجوزات التحويل",
+      "keywords": [
+        "referral",
+        "appointment",
+        "status",
+        "clinic",
+        "تحويل",
+        "إحالة",
+        "حالة",
+        "حجوزات"
+      ],
+      "baseTable": "BMAPNBOK",
+      "tables": [
+        "BMAPNBOK",
+        "AMPATBIO",
+        "AMFINCAT",
+        "BMRSCMST",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "BMAPNBOK.ABHSCD = $P{hscd}",
+        "BMAPNBOK.ABDATE >= $P{from_date}",
+        "BMAPNBOK.ABDATE <= $P{to_date}"
+      ],
+      "keyMetrics": [
+        "ABNMBR"
+      ]
+    },
+    {
+      "id": "outpat_price_list",
+      "domain": "patient_accounting",
+      "titleEn": "Outpatient Price List",
+      "titleAr": "قائمة الأسعار",
+      "keywords": [
+        "price",
+        "list",
+        "charge",
+        "tariff",
+        "أسعار",
+        "قائمة",
+        "الأسعار"
+      ],
+      "baseTable": "AMCHARGE",
+      "tables": [
+        "AMCHARGE",
+        "TYDEPART",
+        "AMFACSTP",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AMCHARGE.CHHSCD = $P{hscd}",
+        "AMCHARGE.CHACTV = 'Y'"
+      ],
+      "keyMetrics": [
+        "CHUTPR"
+      ]
+    },
+    {
+      "id": "outpat_total_charges_by_clinic",
+      "domain": "outpatient",
+      "titleEn": "Total Charges by Clinic",
+      "titleAr": "إجمالي الرسوم حسب العيادة",
+      "keywords": [
+        "charges",
+        "clinic",
+        "resource",
+        "total",
+        "رسوم",
+        "العيادة",
+        "المورد"
+      ],
+      "baseTable": "AHTRNHST",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "BMPHYSICALRES",
+        "TYCLINIC",
+        "TYDEPART",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AHTRNHST.THHSCD = $P{hscd}",
+        "AHTRNHST.THCNLD IS NULL",
+        "AHTRNHST.THDATE >= $P{from_date}",
+        "AHTRNHST.THDATE <= $P{to_date}"
+      ],
+      "keyMetrics": [
+        "THTTAM",
+        "THPTAM",
+        "THHSLT"
+      ]
+    },
+    {
+      "id": "fin_credit_list",
+      "domain": "patient_accounting",
+      "titleEn": "Credit List Report",
+      "titleAr": "تقرير قائمة الائتمان",
+      "keywords": [
+        "credit",
+        "list",
+        "insurance",
+        "nationality",
+        "ائتمان",
+        "آجل",
+        "قائمة"
+      ],
+      "baseTable": "AHTRNHST",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "TYNATION",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AHTRNHST.THHSCD = $P{hscd}",
+        "AHTRNHST.THCNLD IS NULL",
+        "AHTRNHST.THDATE >= $P{from_date}",
+        "AHTRNHST.THDATE <= $P{to_date}"
+      ],
+      "keyMetrics": [
+        "THTTAM",
+        "THPTAM",
+        "THHSLT"
+      ]
+    },
+    {
+      "id": "fin_deposit_receipt",
+      "domain": "patient_accounting",
+      "titleEn": "Deposit Payment Receipt & Voucher",
+      "titleAr": "إيصال إيداع أمانة",
+      "keywords": [
+        "deposit",
+        "receipt",
+        "voucher",
+        "payment",
+        "أمانة",
+        "إيصال",
+        "أذن دفع"
+      ],
+      "baseTable": "AHTRNHST",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "TYSEXCOD",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AHTRNHST.THHSCD = $P{hscd}",
+        "AHTRNHST.THCNLD IS NULL"
+      ],
+      "keyMetrics": [
+        "THTTAM",
+        "THPTAM"
+      ]
+    },
+    {
+      "id": "fin_cancelled_bills",
+      "domain": "patient_accounting",
+      "titleEn": "Cancelled Bills and Payment Details",
+      "titleAr": "الفواتير الملغاة وتفاصيل الدفع",
+      "keywords": [
+        "cancelled",
+        "bills",
+        "payment",
+        "receipt",
+        "ملغاة",
+        "الفواتير",
+        "الدفع"
+      ],
+      "baseTable": "AHPAYDTL",
+      "tables": [
+        "AHPAYDTL",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AHPAYDTL.PDHSCD = $P{hscd}"
+      ],
+      "keyMetrics": [
+        "PDAMNT"
+      ]
+    },
+    {
+      "id": "pcy_returned_drugs",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Returned Drugs Report",
+      "titleAr": "الأدوية المرتجعة",
+      "keywords": [
+        "returned",
+        "return",
+        "drugs",
+        "pharmacy",
+        "مرتجع",
+        "المرتجعة",
+        "الأدوية"
+      ],
+      "baseTable": "PHTRNHST",
+      "tables": [
+        "PHTRNHST",
+        "PMDRGMST",
+        "AMPATBIO",
+        "AMCHARGE",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "PHTRNHST.PTHSCD = $P{hscd}",
+        "PHTRNHST.PTDATE >= $P{from_date}",
+        "PHTRNHST.PTDATE <= $P{to_date}"
+      ],
+      "keyMetrics": [
+        "PTQTY"
+      ]
+    },
+    {
+      "id": "pcy_warehouse_stock_and_transfer",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Pharmacy Warehouse Stock & Drug Transfer",
+      "titleAr": "مخازن الصيدلية ونقل الأدوية",
+      "keywords": [
+        "warehouse",
+        "stock",
+        "transfer",
+        "inventory",
+        "pharmacy",
+        "مخازن",
+        "مستودع",
+        "نقل",
+        "الدواء"
+      ],
+      "baseTable": "PMDRGMST",
+      "tables": [
+        "PMDRGMST",
+        "AMCHARGE",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE",
+        "INV_STP_ITEM_MASTER",
+        "INV_STP_UNITS",
+        "DMS_STP_BRANCH",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "PMDRGMST.DUHSCD = $P{hscd}"
+      ],
+      "keyMetrics": [
+        "QUANTITY_ON_HAND",
+        "ACTUAL_COST"
+      ]
+    },
+    {
+      "id": "inp_admission_and_discharge",
+      "domain": "inpatient",
+      "titleEn": "Inpatient Admission & Discharge Summary",
+      "titleAr": "استمارة دخول وخروج المرضى",
+      "keywords": [
+        "admission",
+        "discharge",
+        "form",
+        "inpatient",
+        "diagnosis",
+        "دخول",
+        "خروج",
+        "استمارة",
+        "نموذج"
+      ],
+      "baseTable": "AMCASDTA",
+      "tables": [
+        "AMCASDTA",
+        "AJDADMIT",
+        "AMPATBIO",
+        "AMPATACT",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMNRSSTN",
+        "TYDSCHRG",
+        "TYDGNCOD",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AMCASDTA.CSHSCD = $P{hscd}",
+        "AMCASDTA.CSIOFG = 'I'"
+      ],
+      "keyMetrics": [
+        "CSCASN"
+      ]
     }
   ]
 }

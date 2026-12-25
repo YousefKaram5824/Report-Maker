@@ -1,0 +1,385 @@
+[
+  {
+    "id": "bed_occupancy_grouped",
+    "request": "Inpatient Census Statement",
+    "expected_tables": [
+      "AJDADMIT",
+      "AMCASDTA"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "chem_clnc_j",
+    "request": "Chemical Clinics List",
+    "expected_tables": [
+      "AMDOCMST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "clinic_book_j",
+    "request": "كشف حجز العيادات",
+    "expected_tables": [
+      "AMDOCMST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "disfrm_j",
+    "request": "Discharge Form",
+    "expected_tables": [
+      "AMCASDTA",
+      "AMDOCMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_crdt_lst_nat_j",
+    "request": "Credit List Report - HMIS",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "adm_frm_j",
+    "request": "Admission Form",
+    "expected_tables": [
+      "AJDADMIT",
+      "AMCASDTA"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "monthly_bed_occupancy",
+    "request": "Monthly Bed Occupancy",
+    "expected_tables": [
+      "AJDADMIT",
+      "AMNRSSTN"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "monthly_pharmacy_sales",
+    "request": "Monthly Pharmacy Sales Report",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_appn_sts_sum_j",
+    "request": "Appointment Status Summary",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_inpat_bio_j",
+    "request": "Patients Information",
+    "expected_tables": [
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_prc_lst_j",
+    "request": "Price List",
+    "expected_tables": [
+      "AMCHARGE",
+      "AMFACSTP"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_revnu_j",
+    "request": "Patient Revenue Report",
+    "expected_tables": [
+      "AHTRNHST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_revnu_o_j",
+    "request": "Outpatient Revenue",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMDOCMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_apnt_res_rep_j",
+    "request": "Resources",
+    "expected_tables": [
+      "AMFINCAT",
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_apnt_stat_sum_j",
+    "request": "Appointment Status Summary",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_app_day_j",
+    "request": "Appointments for Clinics Per Day",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_canc_bills_j",
+    "request": "Cancelled Bills",
+    "expected_tables": [
+      "AHPAYDTL"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_clnc_lst_det_sts_j",
+    "request": "Clinic Appointments Detail",
+    "expected_tables": [
+      "AMDOCMST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_daily_apnt_j",
+    "request": "Daily Appointments",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_dly_stat_clnc_j",
+    "request": "Daily Statistics per Clinic",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_doctr_appnt_j",
+    "request": "Doctor Appointments",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_fut_appn_j",
+    "request": "Future Appointments",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_ref_appn_sts_j",
+    "request": "Referral Appointment Status",
+    "expected_tables": [
+      "AMFINCAT",
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_sum_clnc_stat_j",
+    "request": "Clinics Statistics Summary",
+    "expected_tables": [
+      "AMDOCMST",
+      "BMAPNBOK"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_tot_chg_clnc_dtl_j",
+    "request": "Total Charges by Clinic - Details",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_tot_chg_clnc_sum_j",
+    "request": "Total Charges for Resource - Summary",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "outpat_wk_act_doc_pat_j",
+    "request": "Booking List Report",
+    "expected_tables": [
+      "AMDOCMST",
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_doc_inc_srv_j",
+    "request": "Doctor Income Service Report",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_doc_inc_sts_j",
+    "request": "Doctor Income Analysis Report - HMIS",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMDOCMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_pat_wthout_fb_j",
+    "request": "Patients Without Final Bill",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMFINCAT"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_rev_dep_j",
+    "request": "Patient Revenue By Department (Summary)",
+    "expected_tables": [
+      "AMCHARGE",
+      "TYDEPART"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "fin_tmp_srv_j",
+    "request": "Temporary Account Services",
+    "expected_tables": [
+      "AMCHARGE",
+      "AMDOCMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "reset_depositep_j",
+    "request": "Deposit Payment — Receipt",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_addition_pharmacy",
+    "request": "Pharmacy Transactions",
+    "expected_tables": [
+      "AMCHARGE",
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_char_disp",
+    "request": "Total Dispense For Charge Item",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMNRSSTN"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_drg_loc_j",
+    "request": "Pharmacy Inventory Sheet",
+    "expected_tables": [
+      "AMCHARGE",
+      "PMDRGMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_drg_trnsf_dptk_j",
+    "request": "Drug Transfer Report",
+    "expected_tables": [
+      "PMDRGMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_dsp_drg_j",
+    "request": "Dispensed Drugs to Warehouse",
+    "expected_tables": [
+      "AMCHARGE",
+      "PHTRNHST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_expry_drg_j",
+    "request": "Expired Drug Stock Inquiry",
+    "expected_tables": [
+      "AMCHARGE",
+      "PMDRGMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_near_expr_j",
+    "request": "Expired Drug Stock Inquiry 2",
+    "expected_tables": [
+      "AMCHARGE",
+      "PMDRGMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "pcy_ret_drug_j",
+    "request": "Returned Drugs",
+    "expected_tables": [
+      "AMCHARGE",
+      "AMPATBIO"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "regest_j",
+    "request": "Patient Booking Slip",
+    "expected_tables": [
+      "AMCHARGE",
+      "AMDOCMST"
+    ],
+    "expected_columns": []
+  },
+  {
+    "id": "reset_depositep_j_ge",
+    "request": "Deposit Payment — Receipt",
+    "expected_tables": [
+      "AHTRNHST",
+      "AMCHARGE"
+    ],
+    "expected_columns": []
+  }
+]

@@ -12,7 +12,7 @@ from .text import load_synonyms
 from ..authoring import draft_sql_for_plan
 from .llm import request_report_plan, semantic_scores, validate_plan_identifiers
 from .memory import mapping_boosts
-from .patterns import match_report_pattern, pattern_column_boosts, split_standard_filters
+from .patterns import match_report_exemplars, match_report_pattern, pattern_column_boosts, split_standard_filters
 
 
 def _mapping_get(value: object, key: str, default: Any = "") -> Any:
@@ -54,6 +54,17 @@ def _apply_blueprint_recall(plan, retrieved, pattern, request):
         "BMAPNBOK": ("ABNMBR", "ABDATE"),
         "BYAPNSTS": ("ASASCD", "ASASNL"),
         "TYCLINIC": ("CLCLNL", "CLCLNA"),
+        "AMFINCAT": ("FCFCCD", "FCFCNL", "FCFCNA"),
+        "AMRABMST": ("RBRMCD", "RBBDCD", "RBNRCD"),
+        "BMPHYSICALRES": ("PRRSCD", "PRRSNL", "PRRSNA"),
+        "BMRSCMST": ("RMRSCD", "RMRSNL", "RMRSNA"),
+        "PHTRNHST": ("PTDRCD", "PTQTY", "PTDATE"),
+        "AHPAYDTL": ("PDAMNT", "PDDATE", "PDBILN"),
+        "TYNATION": ("NTNTCD", "NTNTNL", "NTNTNA"),
+        "TYDSCHRG": ("DSDSCD", "DSDSNL", "DSDSNA"),
+        "TYDGNCOD": ("DGDGCD", "DGDGNL", "DGDGNA"),
+        "RTOPRTRN": ("OTOPDT", "OTPRCD", "OTMEDN"),
+        "RYOPRPRC": ("OPPRCD", "OPPRNL", "OPPRNA"),
     }
     records = [x for x in retrieved if x.get("table") in table_boosts] + [x for x in retrieved if x.get("table") not in table_boosts]
     for table in table_boosts:
@@ -213,11 +224,33 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     boosts = mapping_boosts(request, rag_memory or [])
     available_tables = {str(r.get("table") or "").upper() for r in records if r.get("table")}
     matched_pattern = match_report_pattern(request, available_tables=available_tables)
+    matched_exemplars = match_report_exemplars(request, available_tables=available_tables, limit=3)
     p_boosts = pattern_column_boosts(matched_pattern, request) if matched_pattern else None
+    if p_boosts is None and matched_exemplars:
+        top_ex = matched_exemplars[0]
+        ex_tables = [
+            str(t).upper()
+            for t in (top_ex.get("tables") or [])
+            if str(t).upper() not in {"TYHSPTAL", "DATE_FORMAT_MASK", "TYUSRPRF"} and str(t).upper() in available_tables
+        ]
+        if ex_tables:
+            p_boosts = ({t: 0.24 for t in ex_tables[:5]}, set())
     retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts, pattern_boosts=p_boosts)
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
     def _attach_blueprint(target_plan):
         _apply_blueprint_recall(target_plan, retrieved, matched_pattern, request)
+        if matched_exemplars:
+            target_plan["matchedExemplars"] = [
+                {
+                    "id": ex.get("id", ""),
+                    "domain": ex.get("domain", ""),
+                    "titleEn": ex.get("titleEn", ""),
+                    "titleAr": ex.get("titleAr", ""),
+                    "tables": list(ex.get("tables") or []),
+                    "matchedTokenCount": ex.get("matchedTokenCount", 0),
+                }
+                for ex in matched_exemplars
+            ]
         if matched_pattern:
             auto_guards, param_guards = split_standard_filters(matched_pattern)
             target_plan["matchedPattern"] = {
