@@ -488,6 +488,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <div id="ragWarningsGrouped" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
             <div id="ragProfileDiagnostics" class="panel" style="display:none;margin-bottom:7px;font-size:11px;" role="status" aria-live="polite"></div>
             <div id="ragQuestions" style="margin-bottom:7px;"></div>
+            <div id="ragExemplars" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
             <div id="ragBlueprintFilters" class="panel" style="display:none;margin-bottom:7px;font-size:11px;"></div>
             <div id="ragPlanChips"></div>
             <div class="field" style="margin-top:8px;">
@@ -2511,7 +2512,25 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       if(diagnostics){const conflictText=conflicts.map(x=>`${x.table}: ${(x.conflicts||[]).join("; ")}`).join(" | ");const confidenceText=Object.keys(profiles).slice(0,6).map(table=>`${table} ${profiles[table].profileConfidence||"unknown"}`).join(" | ");const evidenceText=evidence.slice(0,4).join(" | ");diagnostics.innerHTML=(confidenceText?`<div><strong>Profile confidence:</strong> ${escHtml(confidenceText)}</div>`:"")+(conflictText?`<div style="color:var(--warn,#92400e);"><strong>Profile warnings:</strong> ${escHtml(conflictText)}</div>`:"")+(evidenceText?`<div class="muted"><strong>Join evidence:</strong> ${escHtml(evidenceText)}</div>`:"");diagnostics.style.display=(confidenceText||conflictText||evidenceText)?"block":"none";}
       const sqlBox=document.getElementById("ragSql");sqlBox.value=p.sql||"";sqlBox.readOnly=!!p.fallback_template;
       const fallback=!!p.fallback_template;document.getElementById("ragAddSearch").disabled=fallback;document.getElementById("ragAddRole").disabled=fallback;document.getElementById("ragChangeRequest").disabled=fallback;document.querySelector("#ragPlanCard button[onclick=\"applyRagFollowup()\"]").disabled=fallback;
-      ragLintHasErrors=false;renderRagQuestions();renderRagBlueprintFilters();renderRagChips();renderRagAddResults();updateRagCreateButton();queueRagSqlLint();
+      ragLintHasErrors=false;renderRagQuestions();renderRagExemplars();renderRagBlueprintFilters();renderRagChips();renderRagAddResults();updateRagCreateButton();queueRagSqlLint();
+    }
+    function renderRagExemplars(){
+      const root=document.getElementById("ragExemplars");if(!root)return;
+      const p=ragCurrentPlan||{},list=Array.isArray(p.matchedExemplars)?p.matchedExemplars:[];
+      window._ragMatchedExemplars=list;
+      if(!list.length||p.fallback_template){root.style.display="none";root.innerHTML="";return;}
+      root.style.display="block";
+      root.innerHTML=`<strong style="font-size:11px;">Closest production reports</strong><div style="display:grid;gap:4px;margin-top:4px;">${list.map((ex,i)=>{
+        const title=ex.titleEn||ex.id||"Report";
+        const tbls=(ex.tables||[]).slice(0,5).map(t=>`<code>${escHtml(t)}</code>`).join(", ");
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;"><span><strong>${escHtml(title)}</strong>${ex.domain?` <span class="muted">(${escHtml(ex.domain)})</span>`:""}${tbls?` — ${tbls}`:""}</span><button type="button" style="padding:2px 6px;font-size:10px;" onclick="useRagExemplar(${i})">Use as prompt</button></div>`;
+      }).join("")}</div>`;
+    }
+    function useRagExemplar(index){
+      const ex=(window._ragMatchedExemplars||[])[index];if(!ex)return;
+      const inp=document.getElementById("ragRequest");if(!inp)return;
+      const title=String(ex.titleEn||ex.id||"").replace(/[\uFFFD]+/g," ").trim();
+      if(title){inp.value=title;showRagPlan();}
     }
     function _parseBlueprintSuggestedFilters(rawList){
       const out=[],byCol={};

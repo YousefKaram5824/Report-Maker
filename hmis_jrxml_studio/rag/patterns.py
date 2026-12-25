@@ -117,29 +117,29 @@ def pattern_column_boosts(pattern, request=""):
             if table in tables:
                 table_boosts[table] = max(table_boosts.get(table, 0.0), boost)
 
-    if tokens & {"department", "dept", "قسم", "القسم"}:
+    if tokens & {"department", "dept", "قسم", "القسم", "أقسام", "اقسام", "الأقسام", "الاقسام"}:
         add(("TYDEPART",))
-    if tokens & {"doctor", "physician", "طبيب", "اطباء", "أطباء"}:
+    if tokens & {"doctor", "physician", "طبيب", "اطباء", "أطباء", "الأطباء", "الاطباء"}:
         add(("AMDOCMST",))
-    if tokens & {"service", "services", "خدمة", "خدمات"}:
+    if tokens & {"service", "services", "خدمة", "خدمات", "الخدمات"}:
         add(("AMCHARGE",))
-    if tokens & {"patient", "patients", "مريض", "مرضى", "المرضى"}:
+    if tokens & {"patient", "patients", "مريض", "مرضى", "المريض", "المرضى"}:
         add(("AMPATBIO", "PATIENT"), 0.2)
-    if tokens & {"bill", "cost", "tax", "فاتورة", "ضريبة"}:
-        add(("BILL_DATA",), 0.2)
+    if tokens & {"bill", "cost", "tax", "final", "فاتورة", "فواتير", "الفاتورة", "الفواتير", "نهائية", "ضريبة"}:
+        add(("BILL_DATA", "AHTRNHST", "AMPATACT"), 0.2)
     if tokens & {"admission", "discharge", "admit", "inpatient", "دخول", "خروج", "تنويم"}:
         add(("AMCASDTA", "AJDADMIT"), 0.24)
     if tokens & {"nursing", "station", "ward", "تمريض", "محطة", "جناح"}:
         add(("AMNRSSTN", "AJDADMIT"), 0.24)
-    if tokens & {"drug", "drugs", "medicine", "pharmacy", "دواء", "ادويه", "أدوية", "صيدلية"}:
+    if tokens & {"drug", "drugs", "medicine", "pharmacy", "دواء", "ادويه", "أدوية", "الأدوية", "الادوية", "صيدلية", "الصيدلية"}:
         add(("PMDRGMST",), 0.24)
     if tokens & {"route", "routes", "administration", "طريق", "طرق", "اعطاء", "إعطاء"}:
         add(("PYADMROT", "PMDRGMST"), 0.24)
-    if tokens & {"appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "حجز", "عيادة"}:
+    if tokens & {"appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "المواعيد", "حجز", "عيادة", "العيادة", "عيادات", "العيادات"}:
         add(("BMAPNBOK",), 0.28)
-    if tokens & {"status", "حالة"}:
+    if tokens & {"status", "حالة", "الحالة"}:
         add(("BYAPNSTS",), 0.22)
-    if tokens & {"clinic", "عيادة"}:
+    if tokens & {"clinic", "عيادة", "العيادة", "عيادات", "العيادات"}:
         add(("TYCLINIC",), 0.2)
     if tokens & {"resource", "resources", "مورد", "موارد"}:
         add(("BMPHYSICALRES", "BMRSCMST"), 0.22)

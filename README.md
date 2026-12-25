@@ -179,3 +179,4 @@ On web-app startup, the Studio loads optional connection settings from gitignore
    ```
 4. **Automatic first-run cache:** On first start when `studio_data/oracle_catalog.csv` is absent, the Studio connects once over a single JDBC session, saves `oracle_catalog.csv` and `oracle_relationships.csv` locally (both gitignored), and auto-applies portable annotations from `hmis_jrxml_studio/rag/hmis_seed_knowledge.json`. Subsequent starts load directly from CSV without re-fetching schema metadata.
 5. **Non-destructive refresh:** Running with `--refresh-db-catalog` re-syncs Oracle metadata while preserving curated `TABLE_DOMAIN`, `TABLE_PURPOSE`, `COLUMN_PURPOSE`, `RAG_PRIORITY`, and `RAG_ENABLED` edits.
+6. **Cross-schema refresh:** Pass `--db-schemas HMIS,FMIS` alongside `--refresh-db-catalog` to query `ALL_TAB_COLUMNS` across allowlisted schemas (for example `INV_*`, `DMS_*`, and `ACR_*` tables) while preserving each table's `OWNER`.

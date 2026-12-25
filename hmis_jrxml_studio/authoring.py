@@ -1,9 +1,36 @@
 """Opt-in page layout and catalog-grounded authoring helpers."""
 import copy
+import json
 import math
+from pathlib import Path
 import re
 
 from .rag.identifiers import normalize_catalog_identifier, sql_identifier
+
+_SEED_REL_CACHE = None
+
+
+def _load_seed_relationships():
+    global _SEED_REL_CACHE
+    if _SEED_REL_CACHE is not None:
+        return _SEED_REL_CACHE
+    seed_path = Path(__file__).resolve().parent / "rag" / "hmis_seed_knowledge.json"
+    rels = []
+    try:
+        payload = json.loads(seed_path.read_text(encoding="utf-8"))
+        for item in (payload.get("relationships") or []):
+            if not isinstance(item, dict):
+                continue
+            t = _safe_ident(item.get("TABLE_NAME"))
+            c = _safe_ident(item.get("COLUMN_NAME"))
+            rt = _safe_ident(item.get("REFERENCED_TABLE"))
+            rc = _safe_ident(item.get("REFERENCED_COLUMN"))
+            if t and c and rt and rc:
+                rels.append((t, c, rt, rc, "seed production join"))
+    except (OSError, ValueError, TypeError):
+        rels = []
+    _SEED_REL_CACHE = tuple(rels)
+    return _SEED_REL_CACHE
 
 PAGE_PRESETS = {}
 for size, dims in (("A4", (595, 842)), ("A3", (842, 1191))):
@@ -211,6 +238,21 @@ def _draft_plan_sql(plan, catalog_rows, lint=None, semantic_records=None):
                     target_column = _safe_ident(ref.get("column") or ref.get("COLUMN_NAME") or ref.get("referenced_column"))
                     if target_table and target_column:
                         hints.append((table, column, target_table, target_column))
+    existing_hint_edges = {
+        (h[0], h[1], h[2], h[3]) for h in hints if len(h) >= 4
+    } | {
+        (h[2], h[3], h[0], h[1]) for h in hints if len(h) >= 4
+    }
+    for t, c, rt, rc, reason in _load_seed_relationships():
+        if (
+            t in columns_by_table
+            and rt in columns_by_table
+            and c in columns_by_table[t]
+            and rc in columns_by_table[rt]
+            and (t, c, rt, rc) not in existing_hint_edges
+        ):
+            hints.append((t, c, rt, rc, reason))
+            existing_hint_edges.add((t, c, rt, rc))
     wanted = []
     for item in list(plan.get("columns", [])) + list(plan.get("groups", [])) + list(plan.get("measures", [])) + list(plan.get("filters", [])):
         table = _safe_ident(item.get("table"))

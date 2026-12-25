@@ -312,6 +312,39 @@ class ProductionRagUpgradesTests(unittest.TestCase):
         self.assertTrue(hits)
         self.assertGreaterEqual(hits[0]["matchedTokenCount"], 2)
 
+    def test_seed_production_joins_used_in_draft_sql_for_plan(self):
+        from hmis_jrxml_studio.authoring import draft_sql_for_plan
+
+        rows = [
+            {"TABLE_NAME": "BMAPNBOK", "COLUMN_NAME": "ABNMBR", "DATA_TYPE": "NUMBER"},
+            {"TABLE_NAME": "BMAPNBOK", "COLUMN_NAME": "ABCLCD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "BMAPNBOK", "COLUMN_NAME": "ABHSCD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "TYCLINIC", "COLUMN_NAME": "CLCLCD", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "TYCLINIC", "COLUMN_NAME": "CLCLNL", "DATA_TYPE": "VARCHAR2"},
+            {"TABLE_NAME": "TYCLINIC", "COLUMN_NAME": "CLHSCD", "DATA_TYPE": "VARCHAR2"},
+        ]
+        plan = {
+            "columns": [
+                {"table": "BMAPNBOK", "column": "ABNMBR", "field": "ABNMBR"},
+                {"table": "TYCLINIC", "column": "CLCLNL", "field": "CLCLNL"},
+            ],
+            "groups": [],
+            "measures": [],
+            "filters": [],
+        }
+        draft = draft_sql_for_plan(plan, rows)
+        self.assertIn("JOIN TYCLINIC", draft["sql"])
+        self.assertIn("ABCLCD", draft["sql"])
+        self.assertIn("CLCLCD", draft["sql"])
+        self.assertTrue(any("seed production join" in n for n in draft["joinNotes"]))
+
+    def test_parse_db_schemas_helper(self):
+        import hmis_jrxml_studio_5 as studio
+
+        self.assertEqual(studio._parse_db_schemas("hmis, FMIS , hmis"), ["HMIS", "FMIS"])
+        self.assertEqual(studio._parse_db_schemas(["HMIS", "FMIS"]), ["HMIS", "FMIS"])
+        self.assertEqual(studio._parse_db_schemas(""), [])
+
 
 class GlossaryAndEncodingTests(unittest.TestCase):
     def test_glossary_store_translation_and_csv_roundtrip(self):

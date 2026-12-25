@@ -33,6 +33,7 @@ def main() -> int:
     parser.add_argument("--artifact-out", default="studio_data/ci_rag_quality_artifact.json", help="Destination path for aggregate quality artifact JSON.")
     parser.add_argument("--threshold", action="append", default=[], help="Repeatable METRIC=VALUE threshold passed to --rag-quality-threshold.")
     parser.add_argument("--baseline", default="", help="Optional baseline quality artifact JSON for Phase 12 --rag-quality-compare.")
+    parser.add_argument("--skip-production-eval", action="store_true", help="Skip the 43-case production benchmark gate.")
     args = parser.parse_args()
 
     py = sys.executable
@@ -72,6 +73,21 @@ def main() -> int:
     rc = run_step("Phase 11 Quality-artifact provenance & policy verification", verify_cmd)
     if rc != 0:
         return rc
+
+    prod_corpus = ROOT / "examples" / "rag_eval_production.json"
+    if not args.skip_production_eval and schema_path.is_file() and prod_corpus.is_file():
+        prod_artifact = ROOT / "studio_data" / "ci_rag_production_artifact.json"
+        prod_cmd = [
+            py, str(APP),
+            "--rag-eval", str(prod_corpus),
+            "--no-auto-db",
+            "--schema", str(schema_path),
+            "--rag-quality-json-out", str(prod_artifact),
+            "--rag-quality-threshold", "tableAccuracy=0.45",
+        ]
+        rc = run_step("Production 43-report RAG benchmark gate", prod_cmd)
+        if rc != 0:
+            return rc
 
     if args.baseline:
         baseline_path = Path(args.baseline)

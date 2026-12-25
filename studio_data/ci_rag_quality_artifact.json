@@ -9,21 +9,21 @@
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.0972,
-          "recall": 0.25
+          "precision": 0.2555,
+          "recall": 0.5833
         },
         "en": {
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.1548,
-          "recall": 0.4167
+          "precision": 0.3353,
+          "recall": 0.8333
         }
       },
       "passed": 0,
-      "precision": 0.126,
-      "recall": 0.3333,
-      "tableAccuracy": 0.8889
+      "precision": 0.2954,
+      "recall": 0.7083,
+      "tableAccuracy": 0.9444
     }
   },
   "provenance": {
@@ -42,7 +42,7 @@
       {
         "baseline": null,
         "metric": "recall",
-        "observed": 0.3333,
+        "observed": 0.7083,
         "passed": true,
         "reason": "meets threshold",
         "regression": false,
@@ -51,7 +51,7 @@
       {
         "baseline": null,
         "metric": "tableAccuracy",
-        "observed": 0.8889,
+        "observed": 0.9444,
         "passed": true,
         "reason": "meets threshold",
         "regression": false,

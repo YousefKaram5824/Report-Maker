@@ -1751,6 +1751,19 @@ def _fetch_oracle_relationships_single_session(jdbc_url: str, user: str, passwor
     return {"ok": True, "rows": raw_rows, "relationshipCount": len(raw_rows)}
 
 
+def _parse_db_schemas(raw) -> list:
+    """Parse a comma-separated string or list of Oracle schema names."""
+    if not raw:
+        return []
+    items = raw if isinstance(raw, (list, tuple)) else str(raw).split(",")
+    out = []
+    for item in items:
+        val = str(item or "").strip().upper()
+        if val and val not in out:
+            out.append(val)
+    return out
+
+
 def _fetch_oracle_catalog_single_session(jdbc_url: str, user: str, password: str, driver_jar="", driver_class="", jasper_home="", allow_external_driver_jar=True, max_rows=60000) -> dict:
     """Fetch all USER_TAB_COLUMNS metadata over one read-only JDBC session (fast path)."""
     if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
@@ -1928,17 +1941,34 @@ def _startup_db_connect_and_cache_catalog(server, args=None) -> dict:
     print("[OK] Connected to Oracle database (%s as %s)." % (db_config["jdbcUrl"], db_config["username"]))
 
     refresh = bool(getattr(args, "refresh_db_catalog", False)) if args is not None else False
+    db_schemas = _parse_db_schemas(getattr(args, "db_schemas", "")) if args is not None else []
+    server.db_schemas = list(db_schemas)
     if not csv_path.is_file() or refresh:
-        print("[INFO] %s not found (or refresh requested); fetching Oracle tables and columns once over a single session..." % csv_path.name)
-        fetched = _fetch_oracle_catalog_single_session(
-            db_config["jdbcUrl"],
-            db_config["username"],
-            db_config["password"],
-            driver_jar,
-            db_config["driverClass"],
-            getattr(server, "jasper_home_override", ""),
-            allow_external_driver_jar=True,
-        )
+        if db_schemas:
+            print("[INFO] %s not found (or refresh requested); fetching Oracle tables and columns for schemas %s..." % (csv_path.name, ", ".join(db_schemas)))
+            def _read_startup_page(_offset, page_size, sql, binds):
+                return query_database(
+                    "sample-rows", db_config["jdbcUrl"],
+                    db_config["username"], db_config["password"],
+                    sql, page_size, driver_jar, db_config["driverClass"],
+                    getattr(server, "jasper_home_override", ""), binds,
+                    allow_external_driver_jar=True,
+                )
+            try:
+                fetched = fetch_oracle_catalog(_read_startup_page, schemas=db_schemas)
+            except ValueError as exc:
+                fetched = {"ok": False, "error": str(exc)}
+        else:
+            print("[INFO] %s not found (or refresh requested); fetching Oracle tables and columns once over a single session..." % csv_path.name)
+            fetched = _fetch_oracle_catalog_single_session(
+                db_config["jdbcUrl"],
+                db_config["username"],
+                db_config["password"],
+                driver_jar,
+                db_config["driverClass"],
+                getattr(server, "jasper_home_override", ""),
+                allow_external_driver_jar=True,
+            )
         if fetched.get("ok"):
             saved = save_oracle_catalog(work_dir, fetched["rows"], jdbc_url=db_config["jdbcUrl"])
             invalidate_builtin_catalog_cache()
@@ -5285,6 +5315,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     }, 200)
                     return True
             creds = _resolve_db_request_credentials(data, self.server, local_peer)
+            req_schemas = _parse_db_schemas(data.get("schemas")) if "schemas" in data else list(getattr(self.server, "db_schemas", []) or [])
             def read_page(_offset, page_size, sql, binds):
                 return query_database(
                     "sample-rows", creds["jdbcUrl"],
@@ -5293,7 +5324,11 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     getattr(self.server, "jasper_home_override", ""), binds,
                     allow_external_driver_jar=local_peer,
                 )
-            result = fetch_oracle_catalog(read_page)
+            try:
+                result = fetch_oracle_catalog(read_page, schemas=req_schemas or None)
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+                return True
             if result.get("ok") and work_dir and not bool(getattr(self.server, "read_only", False)):
                 try:
                     saved = save_oracle_catalog(work_dir, result["rows"], jdbc_url=creds["jdbcUrl"])
@@ -5569,6 +5604,7 @@ def main():
     parser.add_argument("--driver-class", default="", help="JDBC driver class for --db-check (default: auto)")
     parser.add_argument("--no-auto-db", action="store_true", help="Skip automatic local Oracle connection and one-time catalog caching on startup")
     parser.add_argument("--refresh-db-catalog", action="store_true", help="Re-fetch and overwrite the cached Oracle tables/columns catalog on startup")
+    parser.add_argument("--db-schemas", default="", help="Comma-separated Oracle schema names to include in catalog refresh (e.g. HMIS,FMIS); omit to query USER_TAB_COLUMNS")
     parser.add_argument("--audit-only", metavar="FILE", help="Audit a JRXML file without generating output")
     parser.add_argument("--target-jasper-version", default="auto", help="JRXML compatibility target: auto, 6.x, 6.20.6, 7.x, or 7.0.x")
     parser.add_argument("--queue", action="store_true", help="Write a serialized queue summary for --batch-dir")

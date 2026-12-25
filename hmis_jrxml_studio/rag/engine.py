@@ -20,7 +20,7 @@ def _mapping_get(value: object, key: str, default: Any = "") -> Any:
     return value.get(key, default) if isinstance(value, Mapping) else default
 
 
-def _apply_blueprint_recall(plan, retrieved, pattern, request):
+def _apply_blueprint_recall(plan, retrieved, pattern, request, records=None):
     """Carry high-confidence blueprint dimensions into the explainable plan.
 
     Lookup tables can be absent from lexical top-k results at planning time,
@@ -42,6 +42,8 @@ def _apply_blueprint_recall(plan, retrieved, pattern, request):
         "FINALBILL_DETAILS": ("DTLVALUE", "DTLTAXVALUE"),
         "BILL_DATA": ("BILL_DATE", "COST"),
         "REPORTPARAMETERS": ("PARAM_KEY", "PARAM_NAME_EN", "PARAM_NAME_AR"),
+        "AHTRNHST": ("THTTAM", "THPTAM", "THHSLT"),
+        "AMPATACT": ("PAFNBF", "PAACTN"),
         "TYDEPART": ("DPDPNL", "DPDPNA", "SHORT_LATIN_NAME", "SHORT_ARABIC_NAME"),
         "AMDOCMST": ("DMDRNL", "DMDRNA"),
         "AMCHARGE": ("CHITNL", "CHITNA", "CHCHIT"),
@@ -66,13 +68,24 @@ def _apply_blueprint_recall(plan, retrieved, pattern, request):
         "RTOPRTRN": ("OTOPDT", "OTPRCD", "OTMEDN"),
         "RYOPRPRC": ("OPPRCD", "OPPRNL", "OPPRNA"),
     }
-    records = [x for x in retrieved if x.get("table") in table_boosts] + [x for x in retrieved if x.get("table") not in table_boosts]
+    catalog_pool = [x for x in retrieved if x.get("table") in table_boosts] + [x for x in retrieved if x.get("table") not in table_boosts]
+    full_by_table = {}
+    if records:
+        for rec in records:
+            tbl_name = str(rec.get("table", "")).upper()
+            if tbl_name in table_boosts:
+                full_by_table.setdefault(tbl_name, []).append(rec)
     for table in table_boosts:
-        candidates = [x for x in records if str(x.get("table", "")).upper() == table]
+        candidates = [x for x in catalog_pool if str(x.get("table", "")).upper() == table]
+        full_candidates = full_by_table.get(table) or candidates
+        if not candidates:
+            candidates = full_candidates
         if not candidates:
             continue
         ordered = list(preferred.get(table, ()))
         chosen = next((next((x for x in candidates if str(x.get("column", "")).upper() == col), None) for col in ordered if next((x for x in candidates if str(x.get("column", "")).upper() == col), None)), None)
+        if chosen is None and full_candidates is not candidates:
+            chosen = next((next((x for x in full_candidates if str(x.get("column", "")).upper() == col), None) for col in ordered if next((x for x in full_candidates if str(x.get("column", "")).upper() == col), None)), None)
         chosen = chosen or next((x for x in candidates if str(x.get("column", "")).upper() in metrics), None) or candidates[0]
         key = (table, str(chosen.get("column", "")).upper())
         if key in current_columns:
@@ -238,7 +251,7 @@ def prepare_rag_state(request, config=None, schema_rows=None, glossary_terms=Non
     retrieved = retrieve_catalog(request, records, synonyms, terms, memory_boosts=boosts, pattern_boosts=p_boosts)
     plan = build_report_plan(request, retrieved, terms, records, synonyms)
     def _attach_blueprint(target_plan):
-        _apply_blueprint_recall(target_plan, retrieved, matched_pattern, request)
+        _apply_blueprint_recall(target_plan, retrieved, matched_pattern, request, records=records)
         if matched_exemplars:
             target_plan["matchedExemplars"] = [
                 {

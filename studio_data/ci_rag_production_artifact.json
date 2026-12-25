@@ -1,0 +1,57 @@
+{
+  "evaluation": {
+    "offline": {
+      "cases": 43,
+      "errors": 0,
+      "failed": 43,
+      "languageBreakdown": {
+        "ar": {
+          "cases": 1,
+          "failed": 1,
+          "passed": 0,
+          "precision": 0.0,
+          "recall": 1.0
+        },
+        "en": {
+          "cases": 42,
+          "failed": 42,
+          "passed": 0,
+          "precision": 0.0,
+          "recall": 1.0
+        }
+      },
+      "passed": 0,
+      "precision": 0.0,
+      "recall": 1.0,
+      "tableAccuracy": 0.593
+    }
+  },
+  "provenance": {
+    "caseCount": 43,
+    "contractVersion": 1,
+    "corpusFile": "rag_eval_production.json",
+    "corpusSha256": "a376c388296325aef15a492d4a6c83436e94c667d138cb68791acae8be1c0536",
+    "thresholds": {
+      "tableAccuracy": 0.45
+    }
+  },
+  "quality": {
+    "baseline": null,
+    "gates": [
+      {
+        "baseline": null,
+        "metric": "tableAccuracy",
+        "observed": 0.593,
+        "passed": true,
+        "reason": "meets threshold",
+        "regression": false,
+        "threshold": 0.45
+      }
+    ],
+    "passed": true,
+    "run": {
+      "id": "current",
+      "name": "Current evaluation"
+    }
+  }
+}

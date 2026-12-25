@@ -3,8 +3,8 @@
     "id": "bed_occupancy_grouped",
     "request": "Inpatient Census Statement",
     "expected_tables": [
-      "AJDADMIT",
-      "AMCASDTA"
+      "AMCASDTA",
+      "AJDADMIT"
     ],
     "expected_columns": []
   },
@@ -12,8 +12,8 @@
     "id": "chem_clnc_j",
     "request": "Chemical Clinics List",
     "expected_tables": [
-      "AMDOCMST",
-      "AMFINCAT"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -21,8 +21,8 @@
     "id": "clinic_book_j",
     "request": "كشف حجز العيادات",
     "expected_tables": [
-      "AMDOCMST",
-      "AMFINCAT"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -31,7 +31,7 @@
     "request": "Discharge Form",
     "expected_tables": [
       "AMCASDTA",
-      "AMDOCMST"
+      "AMPATACT"
     ],
     "expected_columns": []
   },
@@ -48,8 +48,8 @@
     "id": "adm_frm_j",
     "request": "Admission Form",
     "expected_tables": [
-      "AJDADMIT",
-      "AMCASDTA"
+      "AMCASDTA",
+      "AJDADMIT"
     ],
     "expected_columns": []
   },
@@ -58,7 +58,7 @@
     "request": "Monthly Bed Occupancy",
     "expected_tables": [
       "AJDADMIT",
-      "AMNRSSTN"
+      "AMRABMST"
     ],
     "expected_columns": []
   },
@@ -67,7 +67,7 @@
     "request": "Monthly Pharmacy Sales Report",
     "expected_tables": [
       "AHTRNHST",
-      "AMFINCAT"
+      "PHTRNHST"
     ],
     "expected_columns": []
   },
@@ -75,8 +75,8 @@
     "id": "outpat_appn_sts_sum_j",
     "request": "Appointment Status Summary",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMRSCMST"
     ],
     "expected_columns": []
   },
@@ -93,7 +93,7 @@
     "request": "Price List",
     "expected_tables": [
       "AMCHARGE",
-      "AMFACSTP"
+      "TYDEPART"
     ],
     "expected_columns": []
   },
@@ -110,7 +110,7 @@
     "request": "Outpatient Revenue",
     "expected_tables": [
       "AHTRNHST",
-      "AMDOCMST"
+      "AMPATACT"
     ],
     "expected_columns": []
   },
@@ -118,8 +118,8 @@
     "id": "outpat_apnt_res_rep_j",
     "request": "Resources",
     "expected_tables": [
-      "AMFINCAT",
-      "AMPATBIO"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -127,8 +127,8 @@
     "id": "outpat_apnt_stat_sum_j",
     "request": "Appointment Status Summary",
     "expected_tables": [
-      "AHTRNHST",
-      "AMFINCAT"
+      "BMAPNBOK",
+      "AHTRNHST"
     ],
     "expected_columns": []
   },
@@ -136,8 +136,8 @@
     "id": "outpat_app_day_j",
     "request": "Appointments for Clinics Per Day",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -153,8 +153,8 @@
     "id": "outpat_clnc_lst_det_sts_j",
     "request": "Clinic Appointments Detail",
     "expected_tables": [
-      "AMDOCMST",
-      "AMFINCAT"
+      "BMAPNBOK",
+      "AMPATACT"
     ],
     "expected_columns": []
   },
@@ -162,8 +162,8 @@
     "id": "outpat_daily_apnt_j",
     "request": "Daily Appointments",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -171,8 +171,8 @@
     "id": "outpat_dly_stat_clnc_j",
     "request": "Daily Statistics per Clinic",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -180,8 +180,8 @@
     "id": "outpat_doctr_appnt_j",
     "request": "Doctor Appointments",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -189,8 +189,8 @@
     "id": "outpat_fut_appn_j",
     "request": "Future Appointments",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -198,8 +198,8 @@
     "id": "outpat_ref_appn_sts_j",
     "request": "Referral Appointment Status",
     "expected_tables": [
-      "AMFINCAT",
-      "AMPATBIO"
+      "BMAPNBOK",
+      "BMRSCMST"
     ],
     "expected_columns": []
   },
@@ -207,8 +207,8 @@
     "id": "outpat_sum_clnc_stat_j",
     "request": "Clinics Statistics Summary",
     "expected_tables": [
-      "AMDOCMST",
-      "BMAPNBOK"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -234,8 +234,8 @@
     "id": "outpat_wk_act_doc_pat_j",
     "request": "Booking List Report",
     "expected_tables": [
-      "AMDOCMST",
-      "AMPATBIO"
+      "BMAPNBOK",
+      "BMPHYSICALRES"
     ],
     "expected_columns": []
   },
@@ -262,7 +262,7 @@
     "request": "Patients Without Final Bill",
     "expected_tables": [
       "AHTRNHST",
-      "AMFINCAT"
+      "AMPATACT"
     ],
     "expected_columns": []
   },
@@ -280,7 +280,7 @@
     "request": "Temporary Account Services",
     "expected_tables": [
       "AMCHARGE",
-      "AMDOCMST"
+      "AMPATBIO"
     ],
     "expected_columns": []
   },
@@ -297,8 +297,8 @@
     "id": "pcy_addition_pharmacy",
     "request": "Pharmacy Transactions",
     "expected_tables": [
-      "AMCHARGE",
-      "AMPATBIO"
+      "PHTRNHST",
+      "PMDRGMST"
     ],
     "expected_columns": []
   },
@@ -307,7 +307,7 @@
     "request": "Total Dispense For Charge Item",
     "expected_tables": [
       "AHTRNHST",
-      "AMNRSSTN"
+      "PHTRNHST"
     ],
     "expected_columns": []
   },
@@ -315,8 +315,8 @@
     "id": "pcy_drg_loc_j",
     "request": "Pharmacy Inventory Sheet",
     "expected_tables": [
-      "AMCHARGE",
-      "PMDRGMST"
+      "PMDRGMST",
+      "AMCHARGE"
     ],
     "expected_columns": []
   },
@@ -332,8 +332,8 @@
     "id": "pcy_dsp_drg_j",
     "request": "Dispensed Drugs to Warehouse",
     "expected_tables": [
-      "AMCHARGE",
-      "PHTRNHST"
+      "PHTRNHST",
+      "PMDRGMST"
     ],
     "expected_columns": []
   },
@@ -341,8 +341,8 @@
     "id": "pcy_expry_drg_j",
     "request": "Expired Drug Stock Inquiry",
     "expected_tables": [
-      "AMCHARGE",
-      "PMDRGMST"
+      "PMDRGMST",
+      "AMCHARGE"
     ],
     "expected_columns": []
   },
@@ -350,8 +350,8 @@
     "id": "pcy_near_expr_j",
     "request": "Expired Drug Stock Inquiry 2",
     "expected_tables": [
-      "AMCHARGE",
-      "PMDRGMST"
+      "PMDRGMST",
+      "AMCHARGE"
     ],
     "expected_columns": []
   },
@@ -359,8 +359,8 @@
     "id": "pcy_ret_drug_j",
     "request": "Returned Drugs",
     "expected_tables": [
-      "AMCHARGE",
-      "AMPATBIO"
+      "PHTRNHST",
+      "PMDRGMST"
     ],
     "expected_columns": []
   },
@@ -368,8 +368,8 @@
     "id": "regest_j",
     "request": "Patient Booking Slip",
     "expected_tables": [
-      "AMCHARGE",
-      "AMDOCMST"
+      "BMAPNBOK",
+      "AMCHARGE"
     ],
     "expected_columns": []
   },
