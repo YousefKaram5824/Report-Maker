@@ -1,0 +1,48 @@
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 14731)
+----------------------------------------
+Exception occurred during processing of request from ('127.0.0.1', 14732)
+Traceback (most recent call last):
+Traceback (most recent call last):
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 697, in process_request_thread
+    self.finish_request(request, client_address)
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 362, in finish_request
+    self.RequestHandlerClass(request, client_address, self)
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4771, in __init__
+    super().__init__(*args, **kwargs)
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4776, in handle_one_request
+    super().handle_one_request()
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4771, in __init__
+    super().__init__(*args, **kwargs)
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 766, in __init__
+    self.handle()
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 436, in handle
+    self.handle_one_request()
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 424, in handle_one_request
+    method()
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4887, in do_GET
+    self.wfile.write(rendered_html)
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4776, in handle_one_request
+    super().handle_one_request()
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\http\server.py", line 424, in handle_one_request
+    method()
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+  File "C:\Users\Yousef Karam\Report-Maker\hmis_jrxml_studio_5.py", line 4887, in do_GET
+    self.wfile.write(rendered_html)
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+  File "C:\Users\Yousef Karam\AppData\Local\Programs\Python\Python312\Lib\socketserver.py", line 845, in write
+    self._sock.sendall(b)
+----------------------------------------
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+----------------------------------------
+Invalid request on /api/parse-jrxml: no element found: line 1, column 0
+Invalid request on /api/sample-data/generate: no element found: line 1, column 0

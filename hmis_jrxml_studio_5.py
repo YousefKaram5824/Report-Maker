@@ -1264,29 +1264,58 @@ def _jrxml_for_runtime_compile(xml_text: str) -> str:
         ):
             removable.add(name)
     if not removable:
-        return xml_text
+        removable = set()
 
-    pattern = re.compile(r"<variable\b[^>]*>.*?</variable\s*>", re.S)
     spans = []
-    for match in pattern.finditer(xml_text):
+    if removable:
+        pattern = re.compile(r"<variable\b[^>]*>.*?</variable\s*>", re.S)
+        for match in pattern.finditer(xml_text):
+            block = match.group(0)
+            try:
+                element = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", block, count=1))
+            except ET.ParseError:
+                continue
+            if element.tag == "variable" and element.attrib.get("name") in removable:
+                start, end = match.span()
+                line_start = xml_text.rfind("\n", 0, start) + 1
+                if not xml_text[line_start:start].strip():
+                    start = line_start
+                while end < len(xml_text) and xml_text[end] in " \t":
+                    end += 1
+                if end < len(xml_text) and xml_text[end] == "\r":
+                    end += 1
+                if end < len(xml_text) and xml_text[end] == "\n":
+                    end += 1
+                spans.append((start, end))
+
+    # Also strip duplicate <parameter name="..."> declarations on the compile copy
+    # so legacy JRXML files with repeated parameter tags compile cleanly in JasperReports.
+    seen_params = set()
+    param_pattern = re.compile(r"<parameter\b[^>]*?(?:/>|>.*?</parameter\s*>)", re.S)
+    for match in param_pattern.finditer(xml_text):
         block = match.group(0)
         try:
             element = ET.fromstring(re.sub(r'\sxmlns="[^"]+"', "", block, count=1))
         except ET.ParseError:
             continue
-        if element.tag == "variable" and element.attrib.get("name") in removable:
-            start, end = match.span()
-            line_start = xml_text.rfind("\n", 0, start) + 1
-            if not xml_text[line_start:start].strip():
-                start = line_start
-            while end < len(xml_text) and xml_text[end] in " \t":
-                end += 1
-            if end < len(xml_text) and xml_text[end] == "\r":
-                end += 1
-            if end < len(xml_text) and xml_text[end] == "\n":
-                end += 1
-            spans.append((start, end))
-    for start, end in reversed(spans):
+        if element.tag == "parameter":
+            pname = element.attrib.get("name", "")
+            if pname and pname in seen_params:
+                start, end = match.span()
+                line_start = xml_text.rfind("\n", 0, start) + 1
+                if not xml_text[line_start:start].strip():
+                    start = line_start
+                while end < len(xml_text) and xml_text[end] in " \t":
+                    end += 1
+                if end < len(xml_text) and xml_text[end] == "\r":
+                    end += 1
+                if end < len(xml_text) and xml_text[end] == "\n":
+                    end += 1
+                spans.append((start, end))
+            elif pname:
+                seen_params.add(pname)
+
+    for start, end in sorted(spans, reverse=True):
         xml_text = xml_text[:start] + xml_text[end:]
     return xml_text
 
@@ -1426,7 +1455,24 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
                 run = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
             except OSError as exc: return {"ok": False, "error": "preview runtime could not start: %s" % exc, "runtime": runtime, "targetWarnings": target_warnings}
-            if run.returncode != 0: return {"ok": False, "error": "preview generation failed", "runtime": runtime, "targetWarnings": target_warnings}
+            if run.returncode != 0:
+                raw_err = (run.stderr or run.stdout or "").strip()
+                err_lines = raw_err.splitlines()
+                detail = ""
+                for idx_ln, ln in enumerate(err_lines):
+                    if "Caused by:" in ln or "JRException:" in ln or "JRValidationException:" in ln or "Exception:" in ln:
+                        parts = [ln.strip()]
+                        for follow in err_lines[idx_ln + 1: idx_ln + 4]:
+                            s_follow = follow.strip()
+                            if s_follow and not s_follow.startswith("at "):
+                                parts.append(s_follow)
+                            else:
+                                break
+                        detail = " ".join(parts)
+                if not detail and err_lines:
+                    detail = err_lines[-1].strip()
+                err_msg = ("preview generation failed: " + detail[:320]) if detail else "preview generation failed"
+                return {"ok": False, "error": err_msg, "runtime": runtime, "targetWarnings": target_warnings}
             try: meta = json.loads(run.stdout or "{}")
             except json.JSONDecodeError: meta = {"pages": 0, "warnings": ["Preview helper returned invalid metadata."]}
             item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
@@ -2992,7 +3038,15 @@ def build_jrxml(config: dict) -> str:
     query_string = (
         config.get("queryString") or ""
     ).strip() or "SELECT 1 AS DUMMY FROM DUAL"
-    parameters = list(config.get("parameters", []))
+    parameters = []
+    _seen_param_names = set()
+    for _p in config.get("parameters", []):
+        _pname = (_p.get("name") or "") if isinstance(_p, dict) else ""
+        if _pname and _pname in _seen_param_names:
+            continue
+        if _pname:
+            _seen_param_names.add(_pname)
+        parameters.append(_p)
     fields = list(config.get("fields", []))
     declared_field_names = {str(f.get("name", "")).upper() for f in fields}
     hosp_en_ref = f"$F{{{hosp_en_field}}}" if hosp_en_field.upper() in declared_field_names else "$P{hscd}"
@@ -4885,6 +4939,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(rendered_html)
+        elif path == "/favicon.ico":
+            self.send_response(204)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif path == "/api/catalog":
             qs = parse_qs(urlparse(self.path).query)
             query = qs.get("q", [""])[0]

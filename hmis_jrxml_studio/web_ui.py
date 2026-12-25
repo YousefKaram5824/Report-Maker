@@ -6,6 +6,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HMIS JRXML Studio — Python Backend (Spec v9)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F6E7A'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='16' font-weight='700' fill='%23FFFFFF'%3EJR%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --teal: #0F6E7A;
@@ -64,8 +65,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       color: var(--teal-dark);
       font-size: 11px;
       font-weight: 700;
+      max-width: 210px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-    .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .toolbar-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; flex-shrink: 0; }
     button {
       cursor: pointer;
       border: 1px solid var(--line);
@@ -1136,8 +1141,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const checks=audit&&audit.checks||[];
       const checkWarnings=checks.filter(c=>!c.passed && String(c.severity||"").toLowerCase()==="warning").length;
       const checkErrors=checks.filter(c=>!c.passed && String(c.severity||"").toLowerCase()!=="warning").length;
-      const warnings=Number.isFinite(Number(audit&&audit.warnings))?Number(audit.warnings):checkWarnings;
-      const errors=Number.isFinite(Number(audit&&audit.errors))?Number(audit.errors):checkErrors;
+      const warnings=(audit && audit.warnings !== null && audit.warnings !== undefined && audit.warnings !== "" && Number.isFinite(Number(audit.warnings)))?Number(audit.warnings):checkWarnings;
+      const errors=(audit && audit.errors !== null && audit.errors !== undefined && audit.errors !== "" && Number.isFinite(Number(audit.errors)))?Number(audit.errors):checkErrors;
       return {errors,warnings};
     }
     function auditStatusLabel(audit) {
@@ -1379,10 +1384,13 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
         }
         const cat = dbState.catalog || {};
         if (cat.cached) {
+          window.__cachedOracleCatalogAvailable = true;
           const schemaStatusEl = document.getElementById("schemaStatus");
           if (schemaStatusEl && (!Array.isArray(schemaRows) || !schemaRows.length)) {
             schemaStatusEl.textContent = `Cached Oracle schema: ${cat.tableCount} tables / ${cat.columnCount} columns (saved locally)`;
           }
+          const noSchemaEl = document.getElementById("ragNoSchema");
+          if (noSchemaEl) noSchemaEl.style.display = "none";
           const btn = document.getElementById("browseOracleSchemaBtn");
           if (btn) btn.textContent = "Refresh saved HMIS schema";
         }
@@ -2380,7 +2388,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       while(ragExampleRequests.length<4&&firstTable)ragExampleRequests.push(`Show relevant fields from ${firstTable}`);
       ragExampleRequests=ragExampleRequests.slice(0,4);
       box.innerHTML=ragExampleRequests.map((x,i)=>`<button type="button" onclick="useRagExample(${i})">${escHtml(x)}</button>`).join("");
-      if(noSchema)noSchema.style.display=schemaRows.length?"none":"block";
+      if(noSchema)noSchema.style.display=(schemaRows.length || window.__cachedOracleCatalogAvailable)?"none":"block";
     }
     function useRagExample(index){if(ragExampleRequests[index]){const input=document.getElementById("ragRequest");input.value=ragExampleRequests[index];input.dispatchEvent(new Event("input",{bubbles:true}));}}
     function useCurrentReportFields(){
