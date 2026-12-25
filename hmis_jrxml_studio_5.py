@@ -1797,6 +1797,76 @@ def _resolve_subreport_dir_for_xml(xml_text: str, current_dir: str = "", work_di
     return base_dir
 
 
+def _strip_missing_subreports(xml_text: str, subreport_dir: str = "") -> tuple:
+    """Remove <subreport> elements whose referenced .jasper/.jrxml does not exist on disk (preview only)."""
+    if not xml_text or "<subreport" not in xml_text:
+        return xml_text, []
+    warnings = []
+    base = Path(subreport_dir) if subreport_dir else None
+
+    def _check_block(match):
+        block = match.group(0)
+        refs = re.findall(r'([A-Za-z0-9_.\-]+\.jasper)\b', block, re.IGNORECASE)
+        if not refs:
+            return block
+        ref = refs[0]
+        stem = ref[:-7] + ".jrxml"
+        if base and ((base / ref).is_file() or (base / stem).is_file()):
+            return block
+        warnings.append(f"Omitted missing subreport during preview: {ref}")
+        return ""
+
+    cleaned = re.sub(r"<subreport\b[^>]*>.*?</subreport>", _check_block, xml_text, flags=re.S | re.IGNORECASE)
+    return cleaned, warnings
+
+
+def _local_reports_root() -> Path:
+    return (Path(__file__).resolve().parent / "reports new version").resolve()
+
+
+def list_local_reports() -> dict:
+    root = _local_reports_root()
+    items = []
+    if root.is_dir():
+        for path in sorted(root.rglob("*.jrxml"), key=lambda p: str(p).lower()):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            folder = path.parent.relative_to(root).as_posix() if path.parent != root else ""
+            try:
+                size = path.stat().st_size
+            except OSError:
+                size = 0
+            items.append({
+                "path": rel,
+                "name": path.name,
+                "folder": folder or "(root)",
+                "size": size,
+            })
+    return {"root": root.name, "count": len(items), "reports": items}
+
+
+def load_local_report(rel_path: str) -> dict:
+    root = _local_reports_root()
+    clean = str(rel_path or "").strip().replace("\\", "/")
+    if not clean or not clean.lower().endswith(".jrxml"):
+        raise ValueError("Invalid report path")
+    target = (root / clean).resolve()
+    try:
+        target.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Report path outside reports folder") from exc
+    if not target.is_file():
+        raise ValueError("Report file not found")
+    xml_text = decode_xml_bytes(target.read_bytes(), target.name)
+    parsed = parse_existing_jrxml(xml_text)
+    parsed["sourceXml"] = xml_text
+    parsed["fileName"] = target.name
+    parsed["localPath"] = target.relative_to(root).as_posix()
+    parsed["sourceDir"] = str(target.parent) + os.sep
+    return parsed
+
+
 def _patch_missing_logo_paths(xml_text: str, work_dir: str = "") -> str:
     """Fix unescaped Windows backslash logo paths and substitute a local copy if QRLOGO.png is missing on disk."""
     if not xml_text:
@@ -2042,7 +2112,13 @@ def preview_report_jdbc(
             merged_params["__studio_subreport_dir"] = resolved_sub_dir
     started = time.time()
     outputs = {}
-    compile_xml = _jrxml_for_runtime_compile(_patch_missing_logo_paths(_replace_jrxml_query_for_preview(xml_text, sql_text), WORK_DIR_OVERRIDE))
+    preview_xml, missing_sub_warnings = _strip_missing_subreports(
+        _patch_missing_logo_paths(_replace_jrxml_query_for_preview(xml_text, sql_text), WORK_DIR_OVERRIDE),
+        resolved_sub_dir,
+    )
+    if missing_sub_warnings:
+        target_warnings = list(target_warnings) + missing_sub_warnings
+    compile_xml = _jrxml_for_runtime_compile(preview_xml)
     with tempfile.TemporaryDirectory() as td:
         jrxml = Path(td) / "report.jrxml"
         prop_file = Path(td) / "params.properties"
@@ -5641,6 +5717,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"tableName": table_name, "relations": catalog_table_relations(table_name)})
         elif path == "/api/db/status":
             self._send_json(_public_db_status(self.server))
+        elif path == "/api/local-reports":
+            self._send_json(list_local_reports())
         elif path == "/api/runtime":
             runtime = dict(detect_jasper_runtime(getattr(self.server, "jasper_home_override", "")))
             runtime["jdbcJars"] = _allowed_jdbc_jars(getattr(self.server, "jasper_home_override", "")) if runtime.get("available") else []
@@ -6127,6 +6205,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(parsed)
             else:
                 self._send_json(parse_existing_jrxml(data.get("xml", "")))
+        elif path == "/api/local-reports/load":
+            self._send_json(load_local_report(data.get("path", "")))
         else:
             return False
         return True

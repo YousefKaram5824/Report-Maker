@@ -9,19 +9,19 @@
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.3046,
+          "precision": 0.2809,
           "recall": 0.8333
         },
         "en": {
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.3185,
+          "precision": 0.2976,
           "recall": 0.9167
         }
       },
       "passed": 0,
-      "precision": 0.3115,
+      "precision": 0.2893,
       "recall": 0.875,
       "tableAccuracy": 1.0
     }

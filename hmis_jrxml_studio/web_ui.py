@@ -355,12 +355,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     .utility-section .row-3 { grid-template-columns:minmax(0,1fr); gap:8px; }
     @keyframes utility-enter { from { opacity:0; } to { opacity:1; } }
     @media (prefers-reduced-motion: reduce) { *,*::before,*::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
-    #drawerBackdrop { position:fixed; inset:0; z-index:39; background:rgba(15,23,42,.28); display:none; }
-    #workflowDrawer { position:fixed; z-index:40; top:0; right:0; bottom:0; width:min(540px,92vw); background:var(--app); box-shadow:-8px 0 30px rgba(15,23,42,.18); transform:translateX(105%); transition:transform .18s ease; overflow:auto; padding:14px; }
-    #workflowDrawer.open { transform:translateX(0); }
-    #workflowDrawer .drawer-nav { display:flex; gap:5px; flex-wrap:wrap; position:sticky; top:0; padding:8px 0; background:var(--app); z-index:2; }
-    #workflowDrawer .drawer-nav button.active { background:var(--teal); color:white; }
-    #round5Panel { margin:0 !important; max-height:none !important; overflow:visible !important; }
     #runtimePopover { position:fixed; z-index:41; right:14px; top:58px; max-width:350px; background:white; color:var(--ink); border:1px solid var(--border); padding:12px; border-radius:8px; box-shadow:0 8px 24px #0f172a33; display:none; }
     #recoveryBanner, #archetypeReview { background:#FFFBEB; border:1px solid #FCD34D; padding:10px; border-radius:8px; margin:8px 0; }
     #generateBtn.busy { opacity:.8; }
@@ -412,7 +406,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       body.mobile-preview .workspace { display:flex; height:100%; }
       .tabs { align-items:flex-start; }
       .tab-group { flex-wrap:wrap; }
-      #workflowDrawer { width:min(540px,96vw); }
       #utilityPanel { width:100vw; }
     }
   </style>
@@ -523,6 +516,19 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <details id="sidebarSection1" class="panel">
         <summary>2. Import Reports &amp; Dictionaries</summary>
         <div class="section-body">
+          <div id="localReportsBrowser" class="panel" style="margin-bottom:8px;padding:7px 8px;background:var(--zebra);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">
+              <strong style="font-size:11.5px;color:var(--teal-dark);">Local Reports Library</strong>
+              <span id="localReportsCount" class="muted" style="font-size:10.5px;">Loading…</span>
+            </div>
+            <div style="display:flex;gap:5px;margin-bottom:5px;">
+              <input id="localReportSearch" type="search" placeholder="Search local .jrxml reports…" oninput="renderLocalReportsList()" style="flex:1;" />
+              <select id="localReportFolderFilter" aria-label="Filter by folder" onchange="renderLocalReportsList()" style="width:auto;max-width:130px;">
+                <option value="">All folders</option>
+              </select>
+            </div>
+            <div id="localReportsList" style="max-height:165px;overflow:auto;display:grid;gap:3px;"></div>
+          </div>
           <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
             <button onclick="loadSampleReport()" style="padding:3px 8px;font-size:11px;">Load Sample</button>
             <span class="muted" style="font-size:10.5px;">Or drop files anywhere on the window.</span>
@@ -755,11 +761,23 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
               <span id="reportQueryMeta" class="muted" style="margin-left:8px;font-size:11px;"></span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="toggleEditSqlBtn" type="button" onclick="toggleEditReportQuerySql()">Edit SQL</button>
+              <button id="formatSqlBtn" type="button" onclick="formatReportQuerySql()" style="display:none;">Format SQL</button>
+              <button id="applySqlBtn" type="button" class="primary-btn" onclick="applyEditedReportQuerySql()" style="display:none;">Sync &amp; Apply</button>
+              <button type="button" onclick="testCurrentQueryTopRows()">Test Query (Top 25)</button>
               <button type="button" onclick="copyReportQuerySql()">Copy SQL</button>
               <button type="button" onclick="openCurrentQueryInOracleData()">Run in Oracle Data</button>
             </div>
           </div>
           <pre id="reportQuerySqlOutput" class="code-box" style="max-height:360px;overflow:auto;white-space:pre-wrap;margin:0;">No report loaded.</pre>
+          <textarea id="reportQuerySqlEditor" class="code-box" rows="14" spellcheck="false" style="display:none;width:100%;font-family:Consolas,monospace;white-space:pre;margin:0;background:#0F172A;color:#E2E8F0;border:1px solid var(--teal);"></textarea>
+          <div id="reportQueryTestWrap" style="display:none;margin-top:10px;border-top:1px solid var(--line);padding-top:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:12px;color:var(--teal-dark);">Live Query Test Results</strong>
+              <span id="reportQueryTestStatus" class="muted" style="font-size:11px;"></span>
+            </div>
+            <div id="reportQueryTestOutput" class="data-table-wrap" style="max-height:260px;"></div>
+          </div>
         </div>
         <div class="panel" style="max-width:1100px;margin:0 auto;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
@@ -970,28 +988,6 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       setTimeout(() => item.remove(), 3500);
     }
 
-    function openWorkflowDrawer(section, opener, fromNav = false) {
-      const drawer = document.getElementById("workflowDrawer");
-      if (!drawer) return;
-      if (!fromNav && opener) workflowDrawerOpener = opener;
-      workflowDrawerSection = section || "project";
-      drawer.inert = false; drawer.classList.add("open"); drawer.setAttribute("aria-hidden", "false");
-      const bd = document.getElementById("drawerBackdrop"); if (bd) bd.style.display = "block";
-      document.querySelectorAll("[data-drawer-section]").forEach(el => { el.style.display = el.dataset.drawerSection === workflowDrawerSection ? "" : "none"; });
-      document.querySelectorAll("[data-drawer-tab]").forEach(el => {const active=el.dataset.drawerTab===workflowDrawerSection;el.classList.toggle("active",active);el.setAttribute("role","tab");el.setAttribute("aria-selected",String(active));el.tabIndex=active?0:-1;});
-      const drawerPanel=document.getElementById("round5Panel"),activeDrawerTab=document.querySelector(`[data-drawer-tab="${workflowDrawerSection}"]`);if(drawerPanel&&activeDrawerTab)drawerPanel.setAttribute("aria-labelledby",activeDrawerTab.id);
-      const chooser = document.getElementById("projectChooser");
-      if (chooser) chooser.style.display = "none";
-      const first = drawer.querySelector(`[data-drawer-section="${workflowDrawerSection}"] button, [data-drawer-section="${workflowDrawerSection}"] input, [data-drawer-section="${workflowDrawerSection}"] select`);
-      (first || drawer.querySelector("[data-drawer-tab]")).focus({preventScroll:true});
-    }
-    function closeWorkflowDrawer() {
-      const drawer = document.getElementById("workflowDrawer");
-      if (!drawer || !drawer.classList.contains("open")) return;
-      drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true"); drawer.inert = true;
-      const bd = document.getElementById("drawerBackdrop"); if (bd) bd.style.display = "none";
-      if (workflowDrawerOpener && document.contains(workflowDrawerOpener)) workflowDrawerOpener.focus();
-    }
     function toggleRuntimePopover() {
       const pop = document.getElementById("runtimePopover");
       pop.style.display = pop.style.display === "block" ? "none" : "block";
@@ -1052,19 +1048,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const chosen=document.getElementById("chosenReportsBox");
       if(chosen)document.getElementById("activeReportStrip").appendChild(chosen);
       initializeSidebarSections();
-      const pair = document.querySelector("#round5Panel > .row");
-      if(pair) Array.from(pair.children).forEach((el,i)=>el.dataset.drawerSection=i===0?"glossary":"parameters");
-      const projectName = document.getElementById("projectName"); if(projectName)projectName.title="Project name";
-      const chooser=document.getElementById("projectChooser"); if(chooser)chooser.dataset.drawerSection="project";
-      const review=document.getElementById("archetypeReview"); if(review)review.dataset.drawerSection="authoring";
-      const panel=document.getElementById("round5Panel");
-      const runtime=document.getElementById("runtimeStatus"); if(runtime)runtime.dataset.drawerSection="project";
-      const queue=document.getElementById("queueOutput"); if(queue)queue.dataset.drawerSection="queue";
-      const history=document.getElementById("versionHistoryPanel"); if(history)history.dataset.drawerSection="project";
-      if (panel) panel.querySelectorAll("[data-drawer-section]").forEach(el=>el.style.display=el.dataset.drawerSection===workflowDrawerSection?"":"none");
       const notice=document.getElementById("featureNotice");
       if(notice && (currentConfig.useFragments || currentConfig.kpiLayout && currentConfig.kpiLayout!=="cards" || currentConfig.arabicIndicDigits || (currentConfig.charts||[]).length)) notice.hidden=false;
       renderRagExamples();
+      loadLocalReportsList();
     }
     function reportConfigEditTarget(target) {
       if (!target || !target.closest(".sidebar")) return false;
@@ -1100,8 +1087,8 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     }
     function applyReadOnlyMode() {
       if (!round5ReadOnly) return;
-      document.querySelectorAll(".sidebar button,.sidebar input,.sidebar select,.sidebar textarea,#workflowDrawer button,#workflowDrawer input,#workflowDrawer select,#workflowDrawer textarea,#recoveryBanner button").forEach(el=>{
-        if (el.hasAttribute("data-readonly-safe") || el.closest(".drawer-nav") || el.dataset.tab || el.dataset.dpane || el.onclick && String(el.onclick).includes("openWorkflowDrawer")) return;
+      document.querySelectorAll(".sidebar button,.sidebar input,.sidebar select,.sidebar textarea,#recoveryBanner button").forEach(el=>{
+        if (el.hasAttribute("data-readonly-safe") || el.dataset.tab || el.dataset.dpane) return;
         el.disabled=true; el.title="Read-only mode — this control cannot change data";
       });
       syncToolbarState();
@@ -3648,18 +3635,187 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
 
     function copyReportQuerySql() {
       const sqlOut = document.getElementById("reportQuerySqlOutput");
-      const text = sqlOut ? sqlOut.textContent.trim() : "";
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      const text = (sqlEd && sqlEd.style.display !== "none" ? sqlEd.value : (sqlOut ? sqlOut.textContent : "")).trim();
       if (!text || !hasActiveReport) { showToast("No SQL query to copy", "info"); return; }
       navigator.clipboard.writeText(text);
       showToast("SQL query copied to clipboard", "success");
     }
 
+    function toggleEditReportQuerySql(forceEdit) {
+      const sqlOut = document.getElementById("reportQuerySqlOutput");
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      const toggleBtn = document.getElementById("toggleEditSqlBtn");
+      const fmtBtn = document.getElementById("formatSqlBtn");
+      const applyBtn = document.getElementById("applySqlBtn");
+      if (!sqlOut || !sqlEd) return;
+      if (!hasActiveReport) { showToast("Load a report first to edit its SQL", "info"); return; }
+      const editing = typeof forceEdit === "boolean" ? forceEdit : (sqlEd.style.display === "none");
+      if (editing) {
+        sqlEd.value = sqlOut.textContent.startsWith("-- This report has no SQL") ? "" : sqlOut.textContent;
+        sqlOut.style.display = "none";
+        sqlEd.style.display = "block";
+        if (toggleBtn) toggleBtn.textContent = "Cancel Edit";
+        if (fmtBtn) fmtBtn.style.display = "inline-block";
+        if (applyBtn) applyBtn.style.display = "inline-block";
+        sqlEd.focus();
+      } else {
+        sqlEd.style.display = "none";
+        sqlOut.style.display = "block";
+        if (toggleBtn) toggleBtn.textContent = "Edit SQL";
+        if (fmtBtn) fmtBtn.style.display = "none";
+        if (applyBtn) applyBtn.style.display = "none";
+      }
+    }
+
+    function formatReportQuerySql() {
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      if (!sqlEd) return;
+      let s = String(sqlEd.value || "").replace(/\r\n/g, "\n").trim();
+      if (!s) return;
+      s = s.replace(/[ \t]+/g, " ");
+      const clauses = ["SELECT", "FROM", "LEFT OUTER JOIN", "RIGHT OUTER JOIN", "INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "JOIN", "WHERE", "GROUP BY", "HAVING", "ORDER BY", "UNION ALL", "UNION"];
+      clauses.forEach(cl => {
+        const re = new RegExp("\\s+(" + cl.replace(/ /g, "\\s+") + ")\\b", "gi");
+        s = s.replace(re, "\n" + cl);
+      });
+      s = s.replace(/\s+(AND|OR)\s+/gi, (m, kw) => "\n  " + kw.toUpperCase() + " ");
+      sqlEd.value = s.trim();
+      showToast("SQL formatted", "success");
+    }
+
+    async function applyEditedReportQuerySql() {
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      if (!sqlEd || !hasActiveReport) return;
+      const updated = sqlEd.value.trim();
+      const qInput = document.getElementById("queryString");
+      if (qInput) qInput.value = updated;
+      if (currentConfig) currentConfig.queryString = updated;
+      toggleEditReportQuerySql(false);
+      await parseSql();
+      markActiveAndSchedule();
+      renderReportQueryAndParams();
+      showToast("SQL updated and parameters synced", "success");
+    }
+
+    async function testCurrentQueryTopRows() {
+      if (!hasActiveReport) { showToast("Load a report first", "info"); return; }
+      const sqlOut = document.getElementById("reportQuerySqlOutput");
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      const sqlText = (sqlEd && sqlEd.style.display !== "none" ? sqlEd.value : (sqlOut ? sqlOut.textContent : "")).trim();
+      if (!sqlText || sqlText.startsWith("-- This report has no SQL")) { showToast("No SQL query to test", "warning"); return; }
+      const wrap = document.getElementById("reportQueryTestWrap");
+      const statusEl = document.getElementById("reportQueryTestStatus");
+      const outEl = document.getElementById("reportQueryTestOutput");
+      if (wrap) wrap.style.display = "block";
+      if (statusEl) statusEl.textContent = "Running top 25 rows against Oracle…";
+      if (outEl) outEl.innerHTML = '<div class="muted" style="padding:8px;">Executing read-only query…</div>';
+      try {
+        const payload = typeof dbPayload === "function" ? dbPayload() : {};
+        payload.sql = sqlText;
+        payload.rowLimit = 25;
+        const res = await fetch("/api/db/query", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (statusEl) statusEl.textContent = "Query failed";
+          if (outEl) outEl.innerHTML = `<div class="audit-item fail" style="margin:6px;">${escHtml(data.error || "Database query failed")}</div>`;
+          return;
+        }
+        const cols = data.columns || [];
+        const rows = data.rows || [];
+        if (statusEl) statusEl.textContent = `${rows.length} row(s) returned · ${cols.length} column(s)`;
+        if (!rows.length) {
+          if (outEl) outEl.innerHTML = '<div class="muted" style="padding:8px;">Query executed successfully and returned 0 rows.</div>';
+          return;
+        }
+        if (outEl) {
+          outEl.innerHTML = `<table class="data-table"><thead><tr>${cols.map(c => `<th>${escHtml(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${escHtml(r[c] == null ? "" : String(r[c]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+        }
+      } catch (e) {
+        if (statusEl) statusEl.textContent = "Error";
+        if (outEl) outEl.innerHTML = `<div class="audit-item fail" style="margin:6px;">${escHtml(e.message || "Request failed")}</div>`;
+      }
+    }
+
     function openCurrentQueryInOracleData() {
       const sqlOut = document.getElementById("reportQuerySqlOutput");
-      const text = sqlOut ? sqlOut.textContent.trim() : "";
-      const dbSql = document.getElementById("dbSqlQuery");
+      const sqlEd = document.getElementById("reportQuerySqlEditor");
+      const text = (sqlEd && sqlEd.style.display !== "none" ? sqlEd.value : (sqlOut ? sqlOut.textContent : "")).trim();
+      const dbSql = document.getElementById("dbSql") || document.getElementById("dbSqlQuery");
       if (dbSql && text && hasActiveReport) dbSql.value = text;
       openUtilityPanel("db");
+    }
+
+    let localReportsCatalog = [];
+    async function loadLocalReportsList() {
+      const countEl = document.getElementById("localReportsCount");
+      const listEl = document.getElementById("localReportsList");
+      const folderSel = document.getElementById("localReportFolderFilter");
+      if (!listEl) return;
+      try {
+        const res = await fetch("/api/local-reports");
+        const data = await res.json();
+        localReportsCatalog = Array.isArray(data.reports) ? data.reports : [];
+        if (countEl) countEl.textContent = `${localReportsCatalog.length} report(s)`;
+        if (folderSel) {
+          const folders = Array.from(new Set(localReportsCatalog.map(r => r.folder || "(root)"))).sort();
+          folderSel.innerHTML = '<option value="">All folders</option>' + folders.map(f => `<option value="${escHtml(f)}">${escHtml(f)}</option>`).join("");
+        }
+        renderLocalReportsList();
+      } catch (e) {
+        if (countEl) countEl.textContent = "Unavailable";
+      }
+    }
+
+    function renderLocalReportsList() {
+      const listEl = document.getElementById("localReportsList");
+      if (!listEl) return;
+      const q = String(document.getElementById("localReportSearch")?.value || "").trim().toLowerCase();
+      const folder = String(document.getElementById("localReportFolderFilter")?.value || "");
+      const filtered = localReportsCatalog.filter(r => {
+        if (folder && (r.folder || "(root)") !== folder) return false;
+        if (q && !(r.name.toLowerCase().includes(q) || r.path.toLowerCase().includes(q))) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        listEl.innerHTML = '<div class="muted" style="font-size:11px;padding:4px;">No matching local reports.</div>';
+        return;
+      }
+      listEl.innerHTML = filtered.map(r => `<button type="button" data-local-report="${escHtml(r.path)}" onclick="openLocalReport(this.dataset.localReport)" style="display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;padding:4px 7px;background:#fff;border:1px solid var(--line);border-radius:6px;cursor:pointer;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--ink);">${escHtml(r.name)}</span><span class="muted" style="font-size:10px;flex-shrink:0;">${escHtml(r.folder)}</span></button>`).join("");
+    }
+
+    async function openLocalReport(relPath) {
+      if (!relPath) return;
+      try {
+        const res = await fetch("/api/local-reports/load", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: relPath }),
+        });
+        const parsed = await res.json();
+        if (!res.ok || parsed.error) { showToast(parsed.error || "Could not load report", "error"); return; }
+        const existingIdx = loadedReports.findIndex(r => r.localPath === parsed.localPath);
+        if (existingIdx >= 0) {
+          selectLoadedReport(existingIdx);
+          showToast(`Switched to ${parsed.fileName}`, "info");
+          return;
+        }
+        loadedReports.push({
+          fileName: parsed.fileName || relPath.split("/").pop(),
+          localPath: parsed.localPath || relPath,
+          sourceDir: parsed.sourceDir || "",
+          sourceJrxml: parsed.sourceXml || "",
+          config: parsed.config || {},
+          jrxml: parsed.sourceXml || "",
+          audit: null,
+          diff: null,
+        });
+        renderChosenReportsList();
+        selectLoadedReport(loadedReports.length - 1);
+        showToast(`Loaded ${parsed.fileName}`, "success");
+      } catch (e) {
+        showToast(e.message || "Failed to load local report", "error");
+      }
     }
 
     function copyXml() {

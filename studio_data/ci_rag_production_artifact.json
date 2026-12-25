@@ -23,7 +23,7 @@
       "passed": 0,
       "precision": 0.0,
       "recall": 1.0,
-      "tableAccuracy": 0.7674
+      "tableAccuracy": 0.9651
     }
   },
   "provenance": {
@@ -41,7 +41,7 @@
       {
         "baseline": null,
         "metric": "tableAccuracy",
-        "observed": 0.7674,
+        "observed": 0.9651,
         "passed": true,
         "reason": "meets threshold",
         "regression": false,
