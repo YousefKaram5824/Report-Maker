@@ -1,0 +1,2853 @@
+{
+  "schemaVersion": 1,
+  "exemplars": [
+    {
+      "id": "bed_occupancy_grouped",
+      "file": "Bed_Occupancy_Grouped.jrxml",
+      "domain": "inpatient",
+      "titleEn": "Inpatient Census Statement",
+      "titleAr": "بيان بعدد المرضى المقيمين",
+      "tables": [
+        "AJDADMIT",
+        "AMCASDTA",
+        "AMNRSSTN",
+        "AMPATACT",
+        "AMRABMST",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "ACCOUNTS.CSHSCD = AJDADMIT.DAHSCD",
+        "ACCOUNTS.CSMEDN = AJDADMIT.DAMEDN",
+        "ACCOUNTS.PAACTN = AJDADMIT.DAACTN",
+        "AMNRSSTN.NSHSCD = PARAMS.H",
+        "AMPATACT.PACASN = CAPACITY.CSCASN",
+        "AMPATACT.PAHSCD = CAPACITY.CSHSCD",
+        "AMPATACT.PAMEDN = CAPACITY.CSMEDN",
+        "AMRABMST.RBBDCD = KEYS_.BED_CODE",
+        "AMRABMST.RBHSCD = PARAMS.H",
+        "AMRABMST.RBNSCD = KEYS_.STATION_CODE"
+      ],
+      "filters": [
+        "c.csiofg='I'",
+        "c.csmedn>0",
+        "c.cscasn IS NOT NULL",
+        "c.csdhdt IS NULL",
+        "p.pamedn=",
+        "p.pacasn=",
+        "p.paiofg='I'",
+        "p.paactn>0"
+      ],
+      "groups": [
+        "DepartmentGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "date",
+        "from_time",
+        "nursing_manager"
+      ],
+      "outputFields": [
+        "GROUP_ORDER",
+        "STATION_CODE",
+        "DEPARTMENT_NAME",
+        "TOTAL_BEDS",
+        "TOTAL_CASES",
+        "OCCUPIED_BEDS",
+        "CONFLICT_BEDS",
+        "UNMATCHED_BEDS",
+        "OCCUPANCY_RATE",
+        "REPORT_DATETIME",
+        "DEPARTMENT_NAME_L",
+        "HSHSNL",
+        "HSHSNA"
+      ]
+    },
+    {
+      "id": "chem_clnc_j",
+      "file": "chem_clnc_j.jrxml",
+      "domain": "outpatient_or",
+      "titleEn": "Chemical Clinics List",
+      "titleAr": "كشف غرف الكيماوى",
+      "tables": [
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMAPNCMT",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMPATBIO_EXTEN.PBMEDN = BMAPNBOK.ABMEDN",
+        "BMAPNBOK.ABHSCD = BMAPNCMT.ACHSCD",
+        "BMAPNBOK.ABNMBR = BMAPNCMT.ACNMBR"
+      ],
+      "filters": [
+        "bmapnbok.abmedn =",
+        "bmapnbok.abnmbr ="
+      ],
+      "groups": [
+        "ABRSCDK"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "lang",
+        "resource_code",
+        "from_time",
+        "to_time",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABRSCD",
+        "ABDRN",
+        "ABMEDN",
+        "ABFCCD",
+        "ABBKDT",
+        "ABDATE",
+        "RMRCNM",
+        "RMRCNA",
+        "DMDRNL",
+        "DMDRNA",
+        "PBPTNL",
+        "PBPTNA",
+        "FCFCNL",
+        "FCFCNA",
+        "HSHSNL",
+        "HSHSNA",
+        "PBOLDM",
+        "PBIDNO",
+        "ABNMBR",
+        "ACCMNT"
+      ]
+    },
+    {
+      "id": "clinic_book_j",
+      "file": "clinic_book_j.jrxml",
+      "domain": "outpatient_or",
+      "titleEn": "كشف حجز العيادات",
+      "titleAr": "Clinic List",
+      "tables": [
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "MMARCHIVE",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMPATBIO.PBMEDN = MMARCHIVE.MR",
+        "AMPATBIO_EXTEN.PBMEDN = BMAPNBOK.ABMEDN"
+      ],
+      "filters": [
+        "m.MR =",
+        "bmapnbok.abmedn ="
+      ],
+      "groups": [
+        "ABRSCDK"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "lang",
+        "resource_code",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABRSCD",
+        "ABDRN",
+        "ABMEDN",
+        "ABFCCD",
+        "ABDATE",
+        "ABBKDT",
+        "ABUSID",
+        "RMRCNM",
+        "RMRCNA",
+        "DMDRNL",
+        "DMDRNA",
+        "PBPTNL",
+        "PBIDN",
+        "PBMOBILE",
+        "PBPTNA",
+        "FCFCNL",
+        "FCFCNA",
+        "HSHSNL",
+        "HSHSNA",
+        "ABBGTM"
+      ]
+    },
+    {
+      "id": "disfrm_j",
+      "file": "disfrm_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Discharge Form",
+      "titleAr": "نموذج خروج",
+      "tables": [
+        "AMCASDTA",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATACT",
+        "AMPATBIO",
+        "MJBAKBON",
+        "TYDGNCOD",
+        "TYDSCHRG",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMCASDTA.CSCASN = AMPATACT.PACASN",
+        "AMCASDTA.CSCASN = MJBAKBON.BBCASN",
+        "AMCASDTA.CSDHCD = TYDSCHRG.DHDHCD",
+        "AMCASDTA.CSDRN = AMDOCMST.DMDRN",
+        "AMCASDTA.CSHSCD = AMPATACT.PAHSCD",
+        "AMCASDTA.CSHSCD = MJBAKBON.BBHSCD",
+        "AMCASDTA.CSHSCD = TYHSPTAL.HSHSCD",
+        "AMCASDTA.CSMEDN = AMPATACT.PAMEDN",
+        "AMCASDTA.CSMEDN = AMPATBIO.PBMEDN",
+        "AMCASDTA.CSMEDN = MJBAKBON.BBMEDN"
+      ],
+      "filters": [
+        "amcasdta.csdrn =",
+        "amcasdta.csdhcd =",
+        "amcasdta.csmedn =",
+        "AMPATACT.pafccd =",
+        "AMPATACT.PAMEDN =",
+        "AMPATACT.PAcasn =",
+        "mjbakbon.bbkey1 =",
+        "amcasdta.cscasn ="
+      ],
+      "groups": [],
+      "parameters": [
+        "lang",
+        "hscd",
+        "medical_no",
+        "casn"
+      ],
+      "outputFields": [
+        "PBPTNL",
+        "PBPTNA",
+        "DHDHNL",
+        "DHDHNA",
+        "DMDRNL",
+        "DMDRNA",
+        "FCFCNL",
+        "FCFCNA",
+        "CSADDT",
+        "CSADTM",
+        "CSDHDT",
+        "CSDHTM",
+        "CSMEDN",
+        "CSCASN",
+        "HSHSNL",
+        "HSHSNA",
+        "BBKEY1",
+        "BBKEY5",
+        "DGDGNL",
+        "DGDGNA"
+      ]
+    },
+    {
+      "id": "fin_crdt_lst_nat_j",
+      "file": "fin_crdt_lst_nat_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Credit List Report - HMIS",
+      "titleAr": "تقرير قائمة الائتمان - نظام إدارة المستشفيات",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "TYHSPTAL",
+        "TYNATION",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AMPATBIO_EXTEN.PBNTCD = TYNATION.NANTCD"
+      ],
+      "filters": [
+        "PE.PBMEDN =",
+        "F.FCFCCD =",
+        "F.FCIOFG =",
+        "PE.PBNTCD =",
+        "PX.PBMEDN ="
+      ],
+      "groups": [],
+      "parameters": [
+        "hscd",
+        "fin_cat",
+        "user_code",
+        "from_date",
+        "to_date",
+        "nationality_code",
+        "patient_type",
+        "lang",
+        "USER_ID"
+      ],
+      "outputFields": [
+        "THHSCD",
+        "THMEDN",
+        "THFCCD",
+        "THTTAM",
+        "THPTAM",
+        "THCRTM",
+        "THUSIP",
+        "THWSID",
+        "PBPTNL",
+        "PBPTNA",
+        "THOHLD",
+        "THACTN",
+        "THDATE",
+        "THPTDS",
+        "THCHVO",
+        "THCHRC",
+        "USEPNL",
+        "USEPNA",
+        "THDPCD",
+        "THHSLT"
+      ]
+    },
+    {
+      "id": "adm_frm_j",
+      "file": "inpatient management/ADM_FRM_j.jrxml",
+      "domain": "inpatient",
+      "titleEn": "Admission Form",
+      "titleAr": "استمارة دخول",
+      "tables": [
+        "AJDADMIT",
+        "AMCASDTA",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMNRSSTN",
+        "AMPATACT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "AMRABCNS",
+        "DATE_FORMAT_MASK",
+        "MJBAKBON",
+        "RTOPRTRN",
+        "RYOPRPRC",
+        "RYOPRTYP",
+        "TYACOMOD",
+        "TYADMITT",
+        "TYAGECOD",
+        "TYDGNCOD",
+        "TYHSPTAL",
+        "TYIDNTYP",
+        "TYMARTAL",
+        "TYMEDSRV",
+        "TYNATION",
+        "TYOCUPTN",
+        "TYRELIGN",
+        "TYSEXCOD",
+        "TYTRNHOS",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AJDADMIT.DAACCD = TYACOMOD.ACACCD",
+        "AMPATBIO.PBSXCD = TYSEXCOD.SXSXCD",
+        "AMPATBIO_EXTEN.PBIDTP = TYIDNTYP.ITIDTP",
+        "AMPATBIO_EXTEN.PBNTCD = TYNATION.NANTCD",
+        "AMPATBIO_EXTEN.PBRECD = TYRELIGN.RERECD"
+      ],
+      "filters": [
+        "ampatbio_exten.pbidtp =",
+        "ampatbio_exten.pbntcd =",
+        "ajdadmit.daaccd =",
+        "ampatbio.pbsxcd =",
+        "ampatbio_exten.pbrecd ="
+      ],
+      "groups": [],
+      "parameters": [
+        "lang",
+        "hscd",
+        "medical_no",
+        "casn"
+      ],
+      "outputFields": [
+        "PBMEDN",
+        "PBMOBILE",
+        "CSDRN",
+        "PBIDNO",
+        "PBPTNL",
+        "PBPTNA",
+        "PBPTAD",
+        "PBPTTL",
+        "PBPDOB",
+        "PBBLGR",
+        "PBBLRH",
+        "PBSXCD",
+        "PBNTCD",
+        "PBFCCD",
+        "PBSECN",
+        "PBPLCY",
+        "PBIDTP",
+        "PBIDN",
+        "PBIDCT",
+        "PBIDRD"
+      ]
+    },
+    {
+      "id": "monthly_bed_occupancy",
+      "file": "inpatient management/Monthly_Bed_Occupancy.jrxml",
+      "domain": "inpatient",
+      "titleEn": "Monthly Bed Occupancy",
+      "titleAr": "الإشغال الشهري للأسرّة",
+      "tables": [
+        "AJDADMIT",
+        "AMNRSSTN",
+        "AMRABMST",
+        "EVENTS",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMNRSSTN.NSHSCD = PARAMS.H",
+        "AMNRSSTN.NSNSCD = SLOTS.CODE",
+        "BED_DAYS.BED = EVENTS.BED",
+        "BED_DAYS.H = EVENTS.H",
+        "BED_DAYS.RBHSCD = PARAMS.H",
+        "BED_DAYS.ROOM_ = EVENTS.ROOM_",
+        "BED_DAYS.STATION = EVENTS.STATION",
+        "DAILY.CENSUS = DAYS.CENSUS",
+        "DAILY.STATION = SLOTS.CODE",
+        "DAYS.DAHSCD = PARAMS.H"
+      ],
+      "filters": [
+        "n.NSNSCD=",
+        "d.DAACTN>0",
+        "d.DAMEDN>0",
+        "d.DASTUS='S'",
+        "s.DAACTN=",
+        "s.DAMEDN=",
+        "s.DASTUS='S'",
+        "s.DANSCD="
+      ],
+      "groups": [],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "nurse_st_1",
+        "nurse_st_2",
+        "nurse_st_3",
+        "nurse_st_4"
+      ],
+      "outputFields": [
+        "UNKNOWN_DAYS",
+        "MONTH_DATE",
+        "MONTH_NAME",
+        "S1_NAME",
+        "S1_DAYS",
+        "S1_CAP",
+        "S2_NAME",
+        "S2_DAYS",
+        "S2_CAP",
+        "S3_NAME",
+        "S3_DAYS",
+        "S3_CAP",
+        "S4_NAME",
+        "S4_DAYS",
+        "S4_CAP",
+        "TOTAL_DAYS",
+        "TOTAL_CAP",
+        "S1_NAME_A",
+        "S2_NAME_A",
+        "S3_NAME_A"
+      ]
+    },
+    {
+      "id": "monthly_pharmacy_sales",
+      "file": "Monthly_Pharmacy_Sales.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Monthly Pharmacy Sales Report",
+      "titleAr": "تقرير المبيعات الشهرية للصيدلية",
+      "tables": [
+        "AHTRNHST",
+        "AMFINCAT",
+        "PHTRNHST",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_DETAIL"
+      ],
+      "joins": [
+        "AHTRNHST.THACTN = PHTRNHST.PTACTN",
+        "AHTRNHST.THBTNO = PHTRNHST.PTBTN",
+        "AHTRNHST.THCHIT = PHTRNHST.PTDRCD",
+        "AHTRNHST.THFCCD = FINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = FINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = PARAMS.HOSPITAL_CODE",
+        "AHTRNHST.THHSCD = PHTRNHST.PTHSCD",
+        "AHTRNHST.THIOP = FINCAT.FCIOFG",
+        "AHTRNHST.THMEDN = PHTRNHST.PTMEDN",
+        "INV_TRN_TRANSACTION_DETAIL.BRANCH_ID = PARAMS.BRANCH_ID"
+      ],
+      "filters": [
+        "W.WAREHOUSE_ID =",
+        "W.BRANCH_ID = 1",
+        "W.PHARMACY_CODE IS NOT NULL",
+        "F1.FCFCCD=",
+        "F1.FCIOFG=",
+        "F2.FCFCCD=",
+        "F2.FCIOFG='B'",
+        "A.THTYPE='C'"
+      ],
+      "groups": [],
+      "parameters": [
+        "hscd",
+        "pharmacy_code",
+        "from_date",
+        "to_date",
+        "lang"
+      ],
+      "outputFields": [
+        "PHARMACY_CODE",
+        "MONTH_LABEL",
+        "TOTAL_SALES",
+        "COST",
+        "PROFIT",
+        "DISCOUNT",
+        "NET_SALES",
+        "NET_PROFIT",
+        "SALES_CREDIT",
+        "SALES_CASH",
+        "INPATIENT_SALES",
+        "OUTPATIENT_SALES",
+        "SALES_RECORDS",
+        "ISSUE_COST",
+        "RETURN_COST",
+        "UNCLASSIFIED_SALES",
+        "UNCLASSIFIED_RECORDS",
+        "CASH_CREDIT_DIFF",
+        "PATIENT_TYPE_DIFF"
+      ]
+    },
+    {
+      "id": "outpat_appn_sts_sum_j",
+      "file": "outpat_appn_sts_sum_j.jrxml",
+      "domain": "outpatient_or",
+      "titleEn": "Appointment Status Summary",
+      "titleAr": "ملخص حالة المواعيد",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMMORPRC",
+        "BMRSCMST",
+        "BMRSCPRC",
+        "TYCLINIC",
+        "TYHSPTAL",
+        "TYPRCCOD"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD",
+        "BMAPNBOK.ABHSCD = BMRSCMST.RMHSCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR",
+        "BMAPNBOK.ABRSCD = BMRSCMST.RMRCCD",
+        "BMMORPRC.MPCHIT = BMRSCPRC.RPCHIT"
+      ],
+      "filters": [
+        "b.abfccd =",
+        "b.abcasn = 1",
+        "b.abfccd <>",
+        "b.abnmbr =",
+        "mp.mpprcd =",
+        "b.abclcd =",
+        "b.abrscd =",
+        "b.abdrn ="
+      ],
+      "groups": [
+        "DoctorGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "resource_code",
+        "hsp",
+        "dfrom",
+        "dto",
+        "doctor",
+        "rsc",
+        "cshfc",
+        "cmpfc"
+      ],
+      "outputFields": [
+        "abmedn",
+        "abcasn",
+        "abdate",
+        "abfora",
+        "pcpccd",
+        "pcpcsp",
+        "abptak",
+        "abclcd",
+        "abrscd",
+        "abnslt",
+        "clclnl",
+        "clclna",
+        "mpnmbr",
+        "mpfutp",
+        "abdrn",
+        "abfccd",
+        "dmdrnl",
+        "dmdrna",
+        "rmrcnm",
+        "rmwsid"
+      ]
+    },
+    {
+      "id": "outpat_inpat_bio_j",
+      "file": "outpat_inpat_bio_j.jrxml",
+      "domain": "inpatient",
+      "titleEn": "Patients Information",
+      "titleAr": "بيانات المرضى",
+      "tables": [
+        "AMPATBIO"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "lang",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "PBPTNL",
+        "PAADDT",
+        "PBPTNA",
+        "PBPTTL",
+        "PBPTAD",
+        "HSHSNL",
+        "HSHSNA",
+        "MIMAGE",
+        "MR",
+        "PBOLDM",
+        "PBIDN",
+        "PBMEDN",
+        "COMPK",
+        "NAMEK",
+        "RN"
+      ]
+    },
+    {
+      "id": "outpat_prc_lst_j",
+      "file": "outpat_prc_lst_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Price List",
+      "titleAr": "قائمة الأسعار",
+      "tables": [
+        "AMCHARGE",
+        "AMFACSTP",
+        "DATE_FORMAT_MASK",
+        "TYDEPART",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMCHARGE.CHDPCD = TYDEPART.DPDPCD",
+        "AMCHARGE.CHHSCD = TYDEPART.DPHSCD",
+        "AMCHARGE.CHHSCD = TYHSPTAL.HSHSCD"
+      ],
+      "filters": [
+        "amcharge.chdpcd ="
+      ],
+      "groups": [
+        "DEPT_CD"
+      ],
+      "parameters": [
+        "department_code",
+        "lang",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "CHDPCD",
+        "DPDPNL",
+        "DPDPNA",
+        "CHCHIT",
+        "CHITNL",
+        "CHITNA",
+        "CHCUPR",
+        "CHFUPR",
+        "CHACTV",
+        "FACTOR",
+        "PRICE",
+        "FACTVAL",
+        "CHFCTR",
+        "HSHSNL",
+        "HSHSNA",
+        "FORMAT_MASK_PB",
+        "COMPK",
+        "DEPTK",
+        "CHARGK",
+        "SYSDATE"
+      ]
+    },
+    {
+      "id": "outpat_ptrack_j",
+      "file": "outpat_ptrack_j.jrxml",
+      "domain": "general_hmis",
+      "titleEn": "Out-Patient Services List",
+      "titleAr": "قائمة خدمات المريض الخارجي",
+      "tables": [
+        "TYHSPTAL"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "AHTRNHST_THMEDN"
+      ],
+      "parameters": [
+        "hscd",
+        "lang",
+        "medical_no",
+        "from_date",
+        "to_date",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "AHTRNHST_THHSCD",
+        "AHTRNHST_THACTN",
+        "AHTRNHST_THMEDN",
+        "AMPATBIO_PBMEDN",
+        "AMPATBIO_PBPTNL",
+        "AMPATBIO_PBPTNA",
+        "AHTRNHST_THIOP",
+        "AHTRNHST_THCHIT",
+        "AMCHARGE_CHCHIT",
+        "AMCHARGE_CHITNA",
+        "AMCHARGE_CHITNL",
+        "AHTRNHST_THDPCD",
+        "TYDEPART_DPDPCD",
+        "TYDEPART_DPDPNA",
+        "TYDEPART_DPDPNL",
+        "AHTRNHST_THSRCD",
+        "AHTRNHST_THFCCD",
+        "AMFINCAT_FCFCCD",
+        "AMFINCAT_FCFCNL",
+        "AMFINCAT_FCFCNA"
+      ]
+    },
+    {
+      "id": "outpat_revnu_j",
+      "file": "outpat_revnu_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Patient Revenue Report",
+      "titleAr": "تقرير إيرادات المرضى",
+      "tables": [
+        "AHTRNHST",
+        "TYHSPTAL",
+        "ACR_STP_CUSTOMER",
+        "DMS_STP_BRANCH"
+      ],
+      "joins": [
+        "ACCOUNT_TYPE.THACTN = ROW_CLASS.THACTN",
+        "ACR_STP_CUSTOMER.BRANCH_CODE = CUSTOMER_MATCH.THHSCD",
+        "ACR_STP_CUSTOMER.BRANCH_ID = DMS_STP_BRANCH.BRANCH_ID"
+      ],
+      "filters": [
+        "T.THIOP=",
+        "T.THIOP='I'",
+        "T.THTYPE IN ('C','R')",
+        "T.THIOP='O'",
+        "T.THTYPE='C'",
+        "T.THCNLD IS NULL",
+        "B.BRANCH_ID=",
+        "C.BRANCH_CODE="
+      ],
+      "groups": [],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "hscd",
+        "patient_type",
+        "insurance_comp"
+      ],
+      "outputFields": [
+        "REPORT_YEAR",
+        "COMPANY_COUNT",
+        "COMPANY_REVENUE",
+        "CASH_COUNT",
+        "CASH_REVENUE",
+        "SYNDICATE_COUNT",
+        "SYNDICATE_REVENUE",
+        "TEST_COUNT",
+        "TEST_REVENUE",
+        "UNCLASSIFIED_COUNT",
+        "UNCLASSIFIED_REVENUE",
+        "TOTAL_COUNT",
+        "TOTAL_REVENUE",
+        "HSHSNL",
+        "HSHSNA"
+      ]
+    },
+    {
+      "id": "outpat_revnu_o_j",
+      "file": "outpat_revnu_o_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Outpatient Revenue",
+      "titleAr": "إيرادات المرضى الخارجيين",
+      "tables": [
+        "AHTRNHST",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATACT",
+        "AMPATBIO",
+        "DATE_FORMAT_MASK",
+        "TYDEPART",
+        "TYHSPTAL"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "fccd",
+        "dpt",
+        "biln"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "fin_cat",
+        "department_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "THHSCD",
+        "THACTN",
+        "THMEDN",
+        "THFCCD",
+        "THTTAM",
+        "THPTAM",
+        "THHSLT",
+        "THNSCD",
+        "THRMCD",
+        "THBDCD",
+        "THPTDS",
+        "THDRN",
+        "PAIOFG",
+        "PAPTST",
+        "PAADDT",
+        "PADHDT",
+        "THDATE",
+        "THBILN",
+        "THDPCD",
+        "FORMAT_MASK_PB"
+      ]
+    },
+    {
+      "id": "outpat_apnt_res_rep_j",
+      "file": "outpatient/outpat_apnt_res_rep_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Resources / Appointment Report",
+      "titleAr": "تقرير المواعيد / الموارد",
+      "tables": [
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "BYAPNSTS",
+        "DATE_FORMAT_MASK",
+        "TYCLINIC",
+        "TYDOCSPC",
+        "TYHSPTAL",
+        "TYPRCCOD",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD",
+        "BMAPNBOK.ABHSCD = TYUSRPRF.USHSCD",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR",
+        "BMAPNBOK.ABPTAK = BYAPNSTS.ASASCD",
+        "BMAPNBOK.ABSPCD = TYDOCSPC.DODOCD",
+        "BMAPNBOK.ABUSID = TYUSRPRF.USUSID"
+      ],
+      "filters": [
+        "bmapnbok.abptak =",
+        "bmapnbok.abnmbr =",
+        "BMAPNBOK.ABSPCD =",
+        "BMAPNBOK.ABUSID ="
+      ],
+      "groups": [
+        "clinic",
+        "booking_user"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "appoinment_status",
+        "fin_cat",
+        "clinic_code",
+        "user_name",
+        "lang",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "PBPTNL",
+        "PBPTNA",
+        "ABDATE",
+        "ABNMBR",
+        "ABMEDN",
+        "ASASNL",
+        "ASASNA",
+        "ABDRN",
+        "ABBGTM",
+        "ABACTN",
+        "ABRSCD",
+        "ABCLCD",
+        "ABUSID",
+        "USUSID",
+        "USEPNL",
+        "USEPNA",
+        "ABFCCD",
+        "RMRCNM",
+        "RMRCNA",
+        "PBMOBILE"
+      ]
+    },
+    {
+      "id": "outpat_apnt_stat_sum_j",
+      "file": "outpatient/outpat_apnt_stat_sum_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Appointment Status Summary",
+      "titleAr": "ملخص حالات الحجوزات",
+      "tables": [
+        "AHTRNHST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMMORPRC",
+        "BMRSCPRC",
+        "DATE_FORMAT_MASK",
+        "TYDOCSPC",
+        "TYHSPTAL"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "spc",
+        "fincat"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "specialty",
+        "lang",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABDATE",
+        "ABDRN",
+        "ABBGTM",
+        "TOT_CASH",
+        "TOT_CRDT",
+        "MALE",
+        "FEMALE",
+        "FOLLOWUP",
+        "NORMAL_ALL",
+        "AM",
+        "PBNTCD",
+        "PBSXCD",
+        "FCFCCD",
+        "FCFCNL",
+        "FCFCNA",
+        "ABFLG2",
+        "ABSPCD",
+        "DODONL",
+        "DODONA",
+        "THPTAM"
+      ]
+    },
+    {
+      "id": "outpat_app_day_j",
+      "file": "outpatient/outpat_app_day_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Appointments for Clinics Per Day",
+      "titleAr": "الحجز في العيادات لكل يوم",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMCLNPRC",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "DATE_FORMAT_MASK",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR",
+        "BMCLNPRC.CPCHIT = BMMORPRC.MPCHIT",
+        "BMCLNPRC.CPCLCD = BMMORPRC.MPCLCD",
+        "BMCLNPRC.CPHSCD = BMMORPRC.MPHSCD"
+      ],
+      "filters": [
+        "bmapnbok.abnmbr =",
+        "bmmorprc.MPCLCD =",
+        "bmmorprc.mpprcd =",
+        "bmmorprc.mpchit =",
+        "bmapnbok.abdrn =",
+        "bmapnbok.abclcd ="
+      ],
+      "groups": [
+        "abdate",
+        "resource",
+        "clinic",
+        "doctr"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "doctor",
+        "resource_code",
+        "clinic",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABCLCD",
+        "ABDRN",
+        "MPRSCD",
+        "MPPRCD",
+        "MPCHIT",
+        "ABBGTM",
+        "ABEDTM",
+        "CLCLNL",
+        "CLCLNA",
+        "DMDRNL",
+        "DMDRNA",
+        "ABDATE",
+        "ABPTAK",
+        "ABRSCD",
+        "RSCLK",
+        "BOOKD",
+        "SEEN",
+        "DI",
+        "NOSHOW",
+        "PAY"
+      ]
+    },
+    {
+      "id": "outpat_canc_bills_j",
+      "file": "outpatient/outpat_canc_bills_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Cancelled Bills / Payment Details",
+      "titleAr": "الفواتير الملغاة / تفاصيل الدفع",
+      "tables": [
+        "AHPAYDTL",
+        "TYHSPTAL"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [],
+      "parameters": [
+        "lang",
+        "hscd",
+        "user_code",
+        "from_date",
+        "to_date"
+      ],
+      "outputFields": [
+        "pdbiln",
+        "pdamnt",
+        "pdptyp",
+        "pdcrdt",
+        "pdusid",
+        "pdrcpt",
+        "pdactn",
+        "pdmedn",
+        "hshsnl",
+        "hshsna"
+      ]
+    },
+    {
+      "id": "outpat_clnc_lst_det_sts_j",
+      "file": "outpatient/outpat_clnc_lst_det_sts_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Clinic Appointments Detail",
+      "titleAr": "تفاصيل حجوزات العيادات",
+      "tables": [
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATACT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMRSCMST",
+        "DATE_FORMAT_MASK",
+        "TYCLINIC",
+        "TYHSPTAL",
+        "TYREFRAL",
+        "TYSEXCOD"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "AMFINCAT.FCFCCD = BMAPNBOK.ABFCCD",
+        "AMFINCAT.FCHSCD = BMAPNBOK.ABHSCD",
+        "AMPATACT.PAACTN = BMAPNBOK.ABACTN",
+        "AMPATACT.PAHSCD = BMAPNBOK.ABHSCD",
+        "AMPATACT.PAMEDN = BMAPNBOK.ABMEDN",
+        "AMPATBIO.PBMEDN = BMAPNBOK.ABMEDN",
+        "AMPATBIO.PBSXCD = TYSEXCOD.SXSXCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD"
+      ],
+      "filters": [
+        "bmapnbok.abmedn =",
+        "ampatbio.pbsxcd =",
+        "bmapnbok.ABACTN =",
+        "bmapnbok.abclcd =",
+        "bmapnbok.abrscd =",
+        "bmapnbok.abrfcd =",
+        "AMFINCAT.FCIOFG IN (AMPATACT.PAIOFG,'B')",
+        "bmapnbok.abdrn ="
+      ],
+      "groups": [
+        "spcdoctr"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "resource_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "ABNMBR",
+        "ABBKDT",
+        "ABUSID",
+        "ABPTAK",
+        "PBOLDM",
+        "PBMEDN",
+        "PBIDN",
+        "ABCOUN",
+        "ABDATE",
+        "ABMEDN",
+        "PBPTNL",
+        "PBPTNA",
+        "ABFLG3",
+        "CLCLNL",
+        "CLCLNA",
+        "RMRCNM",
+        "RMRCNA",
+        "PBSXCD",
+        "ABRFCD",
+        "ABBGTM"
+      ]
+    },
+    {
+      "id": "outpat_daily_apnt_j",
+      "file": "outpatient/outpat_daily_apnt_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Daily Appointments",
+      "titleAr": "الحجوزات اليومية",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMCLNPRC",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "DATE_FORMAT_MASK",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMRSCMST.RMHSCD",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR",
+        "BMAPNBOK.ABRSCD = BMRSCMST.RMRCCD",
+        "BMCLNPRC.CPCHIT = BMMORPRC.MPCHIT",
+        "BMCLNPRC.CPCLCD = BMMORPRC.MPRSCD",
+        "BMCLNPRC.CPPRCD = BMMORPRC.MPPRCD"
+      ],
+      "filters": [
+        "bmapnbok.abnmbr =",
+        "bmmorprc.mprscd =",
+        "bmmorprc.mpprcd =",
+        "bmmorprc.mpchit =",
+        "bmapnbok.abdrn =",
+        "bmapnbok.abclcd =",
+        "bmapnbok.abrscd ="
+      ],
+      "groups": [
+        "g1_abclcd",
+        "doctr",
+        "abdate"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "doctor",
+        "resource_code",
+        "hscd",
+        "lang",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABCLCD",
+        "ABDRN",
+        "MPRSCD",
+        "MPPRCD",
+        "MPCHIT",
+        "CPFLUP",
+        "ABBGTM",
+        "ABEDTM",
+        "CLCLNL",
+        "CLCLNA",
+        "DMDRNL",
+        "DMDRNA",
+        "ABDATE",
+        "HSHSNL",
+        "HSHSNA",
+        "RMRCNM",
+        "RMRCNA",
+        "ABRSCD",
+        "NEWK",
+        "NEWKY"
+      ]
+    },
+    {
+      "id": "outpat_dly_stat_clnc_j",
+      "file": "outpatient/outpat_dly_stat_clnc_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Daily Statistics per Clinic / Consultant",
+      "titleAr": "الإحصائيات اليومية حسب العيادة / الاستشاري",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMCLNPRC",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "BMAPNBOK.ABCLCD = BMCLNPRC.CPCLCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMCLNPRC.CPHSCD",
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR",
+        "BMCLNPRC.CPCHIT = BMMORPRC.MPCHIT"
+      ],
+      "filters": [
+        "cp.cpflup='N'",
+        "cp.cpflup='Y'",
+        "cp.cpflup IS NULL",
+        "b.abnmbr =",
+        "b.abclcd =",
+        "mp.mpprcd =",
+        "mp.mpchit =",
+        "cp.cpactv = 'A'"
+      ],
+      "groups": [
+        "ResourceGroup",
+        "ClinicGroup"
+      ],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "resource_code",
+        "clinic_code",
+        "doctor"
+      ],
+      "outputFields": [
+        "abhscd",
+        "hshsnl",
+        "hshsna",
+        "abclcd",
+        "abrscd",
+        "resource_desc",
+        "clinic_consultation_total_final",
+        "clinic_follow_up_total_final",
+        "clinic_visits_total_final",
+        "abdrn",
+        "abdate",
+        "clclnl",
+        "clclna",
+        "dmdrnl",
+        "dmdrna",
+        "new_visits",
+        "follow_up",
+        "total_visits"
+      ]
+    },
+    {
+      "id": "outpat_doctr_appnt_j",
+      "file": "outpatient/outpat_doctr_appnt_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Doctor Appointments",
+      "titleAr": "حجوزات الأطباء",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "BMRSCMST",
+        "BMRSCPRC",
+        "DATE_FORMAT_MASK",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "BMAPNBOK.ABHSCD = BMRSCMST.RMHSCD",
+        "BMAPNBOK.ABRSCD = BMRSCMST.RMRCCD"
+      ],
+      "filters": [
+        "bmapnbok.abrscd ="
+      ],
+      "groups": [
+        "clinic",
+        "doctr"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "doctor",
+        "resource_code",
+        "lang",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABCLCD",
+        "ABDRN",
+        "MPRSCD",
+        "MPPRCD",
+        "MPCHIT",
+        "RPFLUP",
+        "ABBGTM",
+        "ABEDTM",
+        "CLCLNL",
+        "NEWK",
+        "NEWK22",
+        "CLCLNA",
+        "DMDRNL",
+        "DMDRNA",
+        "HSHSNL",
+        "HSHSNA",
+        "ABRSCD",
+        "FORMAT_MASK_PB",
+        "COMPK",
+        "CLNCK"
+      ]
+    },
+    {
+      "id": "outpat_fut_appn_j",
+      "file": "outpatient/outpat_fut_appn_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Future Appointments",
+      "titleAr": "المواعيد المستقبلية",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMPHYSICALRES",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD"
+      ],
+      "filters": [
+        "b.abdrn=",
+        "b.abclcd="
+      ],
+      "groups": [
+        "ClinicGroup",
+        "ResourceGroup"
+      ],
+      "parameters": [
+        "lang",
+        "doctor",
+        "hscd",
+        "to_date",
+        "clinic_code",
+        "resource_code"
+      ],
+      "outputFields": [
+        "abclcd",
+        "abrscd",
+        "abdrn",
+        "abdate",
+        "clclnl",
+        "clclna",
+        "dmdrnl",
+        "dmdrna",
+        "hshsnl",
+        "hshsna",
+        "resource_description",
+        "appointment_count",
+        "resource_rank_desc"
+      ]
+    },
+    {
+      "id": "outpat_ref_appn_sts_j",
+      "file": "outpatient/outpat_ref_appn_sts_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Referral Appointment Status",
+      "titleAr": "حالة حجوزات التحويل",
+      "tables": [
+        "AMFINCAT",
+        "AMPATBIO",
+        "BMAPNBOK",
+        "BMAPNCMT",
+        "BMMORPRC",
+        "BMRSCMST",
+        "TYCLINIC",
+        "TYHSPTAL",
+        "TYPRCCOD",
+        "TYREFRAL"
+      ],
+      "joins": [
+        "AMFINCAT.FCFCCD = BMAPNBOK.ABFCCD",
+        "AMFINCAT.FCHSCD = BMAPNBOK.ABHSCD",
+        "AMPATBIO.PBMEDN = BMAPNBOK.ABMEDN",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD",
+        "BMAPNBOK.ABHSCD = BMRSCMST.RMHSCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD",
+        "BMAPNBOK.ABNMBR = BMAPNCMT.ACNMBR",
+        "BMAPNBOK.ABNMBR = BMMORPRC.MPNMBR"
+      ],
+      "filters": [
+        "c1.clclcd =",
+        "c2.clclcd =",
+        "P.PBMEDN =",
+        "RF.RFRFCD =",
+        "MP.MPNMBR =",
+        "PC.PCPCCD =",
+        "F.FCFCCD =",
+        "C.ACNMBR ="
+      ],
+      "groups": [
+        "ClinicGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "fin_cat",
+        "specialty",
+        "resource_code",
+        "appoinment_number"
+      ],
+      "outputFields": [
+        "PBPTNL",
+        "PBPTNA",
+        "PATIENT_AGE",
+        "ABDATE",
+        "ABNMBR",
+        "BMAPNBOK_ABMEDN",
+        "ABCLCD",
+        "BMAPNBOK_ABRFCD",
+        "TYREFRAL_RFRFNL",
+        "TYREFRAL_RFRFNA",
+        "BMAPNBOK_ABDRN",
+        "BMAPNBOK_ABBGTM",
+        "BMAPNBOK_ABACTN",
+        "BMAPNBOK_ABRSCD",
+        "BMAPNBOK_ABFCCD",
+        "BMRSCMST_RMRCNM",
+        "BMRSCMST_RMRCNA",
+        "AMPATBIO_PBPTTL",
+        "TYHSPTAL_HSHSNL",
+        "TYHSPTAL_HSHSNA"
+      ]
+    },
+    {
+      "id": "outpat_sum_clnc_stat_j",
+      "file": "outpatient/outpat_sum_clnc_stat_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Clinics Statistics Summary",
+      "titleAr": "ملخص إحصائيات العيادات",
+      "tables": [
+        "AMDOCMST",
+        "BMAPNBOK",
+        "BMDLYSCD",
+        "BMMORPRC",
+        "BMPHYSICALRES",
+        "BMPLNTMP",
+        "BMRSCMST",
+        "BMRSCPRC",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AGG.ABCLCD = BMDLYSCD.DSCLCD",
+        "AGG.ABCLCD = BMDLYSCD.PTCLCD",
+        "AGG.ABHSCD = BMDLYSCD.DSHSCD",
+        "AGG.ABHSCD = BMDLYSCD.PTHSCD",
+        "AGG.ABRSCD = BMDLYSCD.DSRCCD",
+        "AGG.ABRSCD = BMDLYSCD.PTRSCD",
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMMORPRC.MPHSCD"
+      ],
+      "filters": [
+        "rp.rpflup = 'Y'",
+        "b.abcasn = 2",
+        "b.abptak IN ('N','B')",
+        "b.abptak IN ('E','S','V','P')",
+        "b.abnmbr =",
+        "b.abclcd =",
+        "b.abrscd =",
+        "b.abdrn ="
+      ],
+      "groups": [
+        "DateGroup",
+        "ClinicGroup"
+      ],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "clinic_code",
+        "resource_code",
+        "site_id",
+        "hscd"
+      ],
+      "outputFields": [
+        "REPORT_DATE",
+        "ABHSCD",
+        "ABCLCD",
+        "ABRSCD",
+        "ABDRN",
+        "CLINIC_NAME",
+        "HOSPITAL_NAME_EN",
+        "HOSPITAL_NAME_AR",
+        "DOCTOR_NAME",
+        "RESOURCE_NAME",
+        "SITE_ID",
+        "SESSIONS",
+        "TOTAL_NEW",
+        "TOTAL_FUP",
+        "DBL_COUNT",
+        "TOTAL_BOOKED",
+        "DNA",
+        "TOTAL_SEEN",
+        "SLOTS_PER_DAY",
+        "DNA_BOOK_PCT"
+      ]
+    },
+    {
+      "id": "outpat_tot_chg_clnc_dtl_j",
+      "file": "outpatient/outpat_tot_chg_clnc_dtl_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Total Charges by Clinic - Details",
+      "titleAr": "إجمالي الرسوم حسب العيادة - تفصيلي",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "BMPHYSICALRES",
+        "TYCLINIC",
+        "TYDEPART",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AHTRNHST.THCHIT = AMCHARGE.CHCHIT",
+        "AHTRNHST.THCLCD = TYCLINIC.CLCLCD",
+        "AHTRNHST.THDPCD = TYDEPART.DPDPCD",
+        "AHTRNHST.THFCCD = AMFINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = AMCHARGE.CHHSCD",
+        "AHTRNHST.THHSCD = AMFINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = BMPHYSICALRES.PRHSCD",
+        "AHTRNHST.THHSCD = TYCLINIC.CLHSCD",
+        "AHTRNHST.THHSCD = TYDEPART.DPHSCD",
+        "AHTRNHST.THHSCD = TYHSPTAL.HSHSCD"
+      ],
+      "filters": [
+        "c1.clclcd =",
+        "c2.clclcd =",
+        "p.prrscd =",
+        "TYDEPART.DPDPCD =",
+        "AMPATBIO.PBMEDN =",
+        "AMCHARGE.CHCHIT =",
+        "AMFINCAT.FCFCCD =",
+        "AMFINCAT.FCIOFG = 'B'"
+      ],
+      "groups": [
+        "PatientFinGroup",
+        "ClinicGroup",
+        "DepartmentGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "medical_no",
+        "account_no",
+        "department_code",
+        "resource_code",
+        "fin_cat",
+        "patient_type"
+      ],
+      "outputFields": [
+        "AHTRNHST_THTYPE",
+        "AHTRNHST_THMEDN",
+        "AHTRNHST_THACTN",
+        "AHTRNHST_THIOP",
+        "AHTRNHST_THCHIT",
+        "AMCHARGE_CHITNL",
+        "AMCHARGE_CHITNA",
+        "AHTRNHST_THQTY",
+        "AMPATBIO_PBPTNL",
+        "AMPATBIO_PBPTNA",
+        "AHTRNHST_THCRDT",
+        "AHTRNHST_THPTAM",
+        "AHTRNHST_THTTAM",
+        "AHTRNHST_THRSCD",
+        "AHTRNHST_THCLCD",
+        "AHTRNHST_THHSAM",
+        "AHTRNHST_THHSLT",
+        "TYDEPART_DPDPNL",
+        "TYDEPART_DPDPNA",
+        "AHTRNHST_THDPCD"
+      ]
+    },
+    {
+      "id": "outpat_tot_chg_clnc_sum_j",
+      "file": "outpatient/outpat_tot_chg_clnc_sum_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Total Charges for Resource - Summary",
+      "titleAr": "إجمالي الرسوم للمورد - ملخص",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "BMPHYSICALRES",
+        "TYDEPART",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AHTRNHST.THCHIT = AMCHARGE.CHCHIT",
+        "AHTRNHST.THDPCD = TYDEPART.DPDPCD",
+        "AHTRNHST.THFCCD = AMFINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = AMCHARGE.CHHSCD",
+        "AHTRNHST.THHSCD = AMFINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = TYDEPART.DPHSCD",
+        "AHTRNHST.THHSCD = TYHSPTAL.HSHSCD",
+        "AHTRNHST.THMEDN = AMPATBIO.PBMEDN"
+      ],
+      "filters": [
+        "TYDEPART.DPDPCD =",
+        "AMPATBIO.PBMEDN =",
+        "AMCHARGE.CHCHIT =",
+        "AMFINCAT.FCFCCD =",
+        "AMFINCAT.FCIOFG = 'B'",
+        "AHTRNHST.THCNLD IS NULL",
+        "AHTRNHST.THTYPE <> 'P'"
+      ],
+      "groups": [
+        "PatientFinGroup",
+        "DepartmentGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "from_date",
+        "to_date",
+        "medical_no",
+        "account_no",
+        "department_code",
+        "resource_code",
+        "fin_cat",
+        "patient_type"
+      ],
+      "outputFields": [
+        "AHTRNHST_THTYPE",
+        "AHTRNHST_THMEDN",
+        "AHTRNHST_THACTN",
+        "AHTRNHST_THIOP",
+        "AHTRNHST_THCHIT",
+        "AMCHARGE_CHITNL",
+        "AMCHARGE_CHITNA",
+        "AHTRNHST_THQTY",
+        "AMPATBIO_PBPTNL",
+        "AMPATBIO_PBPTNA",
+        "AHTRNHST_THCRDT",
+        "AHTRNHST_THPTAM",
+        "AHTRNHST_THTTAM",
+        "AHTRNHST_THRSCD",
+        "AHTRNHST_THHSAM",
+        "AHTRNHST_THHSLT",
+        "BMPHYSICALRES_PRRSNL",
+        "BMPHYSICALRES_PRRSNA",
+        "TYDEPART_DPDPNL",
+        "TYDEPART_DPDPNA"
+      ]
+    },
+    {
+      "id": "outpat_wk_act_doc_pat_j",
+      "file": "outpatient/outpat_wk_act_doc_pat_j.jrxml",
+      "domain": "outpatient",
+      "titleEn": "Booking List Report",
+      "titleAr": "تقرير قائمة الحجوزات",
+      "tables": [
+        "AMDOCMST",
+        "AMPATBIO",
+        "BMAPNBOK",
+        "BMPHYSICALRES",
+        "TYCLINIC",
+        "TYHSPTAL"
+      ],
+      "joins": [
+        "AMDOCMST.DMDRN = BMAPNBOK.ABDRN",
+        "AMDOCMST.DMHSCD = BMAPNBOK.ABHSCD",
+        "AMPATBIO.PBMEDN = BMAPNBOK.ABMEDN",
+        "BMAPNBOK.ABCLCD = TYCLINIC.CLCLCD",
+        "BMAPNBOK.ABHSCD = BMPHYSICALRES.PRHSCD",
+        "BMAPNBOK.ABHSCD = TYCLINIC.CLHSCD",
+        "BMAPNBOK.ABHSCD = TYHSPTAL.HSHSCD",
+        "BMAPNBOK.ABRSCD = BMPHYSICALRES.PRRSCD"
+      ],
+      "filters": [
+        "p1.prrscd =",
+        "p2.prrscd =",
+        "c1.clclcd =",
+        "c2.clclcd =",
+        "p.pbmedn =",
+        "d1.dmdrn =",
+        "d2.dmdrn =",
+        "cx.clclcd ="
+      ],
+      "groups": [
+        "ResourceGroup",
+        "ClinicGroup",
+        "DoctorGroup"
+      ],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "hscd",
+        "get_clcd",
+        "CLC",
+        "clcd",
+        "clinic",
+        "resource_code",
+        "doctor",
+        "P_CLINIC",
+        "clinic_code"
+      ],
+      "outputFields": [
+        "hospital_name_en",
+        "hospital_name_ar",
+        "abactn",
+        "abmedn",
+        "abdate",
+        "abclcd",
+        "abdrn",
+        "abrscd",
+        "resource_name_en",
+        "resource_name_ar",
+        "resource_short_code",
+        "clclnl",
+        "clclna",
+        "pbptnl",
+        "pbptna",
+        "pbsxcd",
+        "abbgtm_fmt",
+        "abedtm_fmt",
+        "dmdrnl",
+        "dmdrna"
+      ]
+    },
+    {
+      "id": "fin_doc_inc_srv_j",
+      "file": "patient accounting/fin_doc_inc_srv_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Doctor Income Service Report",
+      "titleAr": "تقرير دخل الأطباء بالخدمة",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "INSURANCE_COMPANY_VIEW",
+        "TYHSPTAL",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AHTRNHST.THCHIT = AMCHARGE.CHCHIT",
+        "AHTRNHST.THDRN = AMDOCMST.DMDRN",
+        "AHTRNHST.THFCCD = AMFINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = AMCHARGE.CHHSCD",
+        "AHTRNHST.THHSCD = AMFINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = INSURANCE_COMPANY_VIEW.HOSPITAL_CODE",
+        "AHTRNHST.THHSCD = TYHSPTAL.HSHSCD",
+        "AHTRNHST.THICN = INSURANCE_COMPANY_VIEW.CODE",
+        "AHTRNHST.THIOP = AMFINCAT.FCIOFG",
+        "AHTRNHST.THMEDN = AMPATBIO.PBMEDN"
+      ],
+      "filters": [
+        "V.CODE =",
+        "V.HOSPITAL_CODE =",
+        "AHTRNHST.THCHIT =",
+        "AHTRNHST.THDRN =",
+        "AMPATBIO.PBMEDN =",
+        "AHTRNHST.THFCCD =",
+        "AMFINCAT.FCIOFG =",
+        "X.FCFCCD ="
+      ],
+      "groups": [
+        "DoctorGroup"
+      ],
+      "parameters": [
+        "hscd",
+        "doctor",
+        "fin_cat",
+        "insurance_comp",
+        "patient_type",
+        "department_code",
+        "chagre_item",
+        "from_date",
+        "to_date",
+        "lang",
+        "USER_ID"
+      ],
+      "outputFields": [
+        "DMDRNL",
+        "DMDRNA",
+        "HSHSNL",
+        "HSHSNA",
+        "THDATE",
+        "THMEDN",
+        "THACTN",
+        "THIOP",
+        "PBPTNA",
+        "PBPTNL",
+        "THCHIT",
+        "CHITNA",
+        "THSRCD",
+        "THDPCD",
+        "THQTY",
+        "THUTPR",
+        "THTTPR",
+        "THTTAM",
+        "THPTAM",
+        "THHSLT"
+      ]
+    },
+    {
+      "id": "fin_doc_inc_sts_j",
+      "file": "patient accounting/fin_doc_inc_sts_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Doctor Income Analysis Report - HMIS",
+      "titleAr": "تقرير تحليل دخل الأطباء - نظام إدارة المستشفيات",
+      "tables": [
+        "AHTRNHST",
+        "AMDOCMST",
+        "AMFINCAT",
+        "TYHSPTAL",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AHTRNHST.THDRN = AMDOCMST.DMDRN",
+        "AHTRNHST.THFCCD = AMFINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = AMDOCMST.DMHSCD",
+        "AHTRNHST.THHSCD = AMFINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = TYHSPTAL.HSHSCD",
+        "AHTRNHST.THUSIP = TYUSRPRF.USUSID"
+      ],
+      "filters": [
+        "A.THFCCD =",
+        "A.THDRN =",
+        "A.THUSIP =",
+        "F.FCIOFG IN (A.THIOP, 'B')",
+        "A.THCNLD IS NULL"
+      ],
+      "groups": [
+        "DoctorGroup"
+      ],
+      "parameters": [
+        "hscd",
+        "fin_cat",
+        "doctor",
+        "from_date",
+        "to_date",
+        "lang"
+      ],
+      "outputFields": [
+        "THPTAM",
+        "THHSLT",
+        "THTTPR",
+        "THIOP",
+        "FCFCCD",
+        "FCFCNL",
+        "FCFCNA",
+        "HSHSNL",
+        "HSHSNA",
+        "DMDRNL",
+        "DMDRNA",
+        "DMDRN",
+        "USER_NAME_ENG",
+        "USER_NAME_AR",
+        "tot_doc"
+      ]
+    },
+    {
+      "id": "fin_pat_wthout_fb_j",
+      "file": "patient accounting/fin_pat_wthout_fb_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Patients Without Final Bill",
+      "titleAr": "المرضى بدون فاتورة نهائية",
+      "tables": [
+        "AHTRNHST",
+        "AMFINCAT",
+        "AMPATACT",
+        "AMPATBIO",
+        "INSURANCE_COMPANY_VIEW",
+        "TYHSPTAL",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AHTRNHST.THACTN = AMPATACT.PAACTN",
+        "AHTRNHST.THFCCD = AMFINCAT.FCFCCD",
+        "AHTRNHST.THHSCD = AMFINCAT.FCHSCD",
+        "AHTRNHST.THHSCD = AMPATACT.PAHSCD",
+        "AHTRNHST.THHSCD = INSURANCE_COMPANY_VIEW.HOSPITAL_CODE",
+        "AHTRNHST.THICN = INSURANCE_COMPANY_VIEW.CODE",
+        "AHTRNHST.THIOP = AMPATACT.PAIOFG",
+        "AHTRNHST.THMEDN = AMPATACT.PAMEDN",
+        "AMPATACT.PAHSCD = TYHSPTAL.HSHSCD",
+        "AMPATACT.PAMEDN = AMPATBIO.PBMEDN"
+      ],
+      "filters": [
+        "v.code =",
+        "v.hospital_code =",
+        "ampatact.pamedn =",
+        "ampatact.paactn =",
+        "ampatact.paiofg =",
+        "ahtrnhst.thfccd =",
+        "ampatact.padhdt IS NOT NULL",
+        "ahtrnhst.thcnld IS NULL"
+      ],
+      "groups": [
+        "InsGroup",
+        "FinCatGroup",
+        "AccGroup"
+      ],
+      "parameters": [
+        "hscd",
+        "medical_no",
+        "from_date",
+        "to_date",
+        "patient_type",
+        "fin_cat",
+        "insurance_comp",
+        "lang",
+        "USER_ID"
+      ],
+      "outputFields": [
+        "thfccd",
+        "fcfcnl",
+        "fcfcna",
+        "thiop",
+        "pamedn",
+        "paactn",
+        "pacasn",
+        "paiofg",
+        "pbptnl",
+        "pbptna",
+        "pafnbf",
+        "paaddt",
+        "padhdt",
+        "hshsnl",
+        "hshsna",
+        "thttam",
+        "thhslt",
+        "thptds",
+        "thicn",
+        "USER_NAME_ENG"
+      ]
+    },
+    {
+      "id": "fin_rev_dep_j",
+      "file": "patient accounting/fin_rev_dep_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Patient Revenue By Department (Summary)",
+      "titleAr": "إيرادات المرضى حسب القسم (ملخص)",
+      "tables": [
+        "AMCHARGE",
+        "TYDEPART",
+        "TYHSPTAL",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AMCHARGE.CHGLCS = TYDEPART.DPDPCD",
+        "AMCHARGE.CHHSCD = TYDEPART.DPHSCD"
+      ],
+      "filters": [
+        "AHTRNHST.THCHIT =",
+        "AMCHARGE.CHGLCS =",
+        "AHTRNHST.THUSIP =",
+        "AHTRNHST.THTYPE <> 'P'",
+        "AHTRNHST.THTTAM > 0",
+        "AHTRNHST.THCNLD IS NULL"
+      ],
+      "groups": [
+        "CostCenterGroup"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "department_code",
+        "from_date",
+        "to_date"
+      ],
+      "outputFields": [
+        "CHGLCS",
+        "PCNAMA",
+        "PCNAML",
+        "THTTAM",
+        "THPTAM",
+        "THHSLT",
+        "THPTDS",
+        "HSHSNL",
+        "HSHSNA",
+        "USER_NAME_ENG",
+        "USER_NAME_AR",
+        "tot_dept"
+      ]
+    },
+    {
+      "id": "fin_tmp_srv_j",
+      "file": "patient accounting/fin_tmp_srv_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Temporary Account Services",
+      "titleAr": "خدمات الحساب المؤقت",
+      "tables": [
+        "AMCHARGE",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "INSURANCE_COMPANY_VIEW",
+        "TYHSPTAL",
+        "TYMEDSRV",
+        "TYSERCOD",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AMDOCMST.DMMSCD = TYMEDSRV.MSMSCD"
+      ],
+      "filters": [
+        "AHTRNHST.THMEDN =",
+        "AHTRNHST.THCHIT =",
+        "AHTRNHST.THFCCD =",
+        "AHTRNHST.THIOP =",
+        "AHTRNHST.THICN =",
+        "AHTRNHST.THDRN =",
+        "AMDOCMST.DMMSCD =",
+        "AHTRNHST.THSRCD ="
+      ],
+      "groups": [
+        "RegionGroup",
+        "InsuranceGroup"
+      ],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "hscd",
+        "insurance_comp",
+        "fin_cat",
+        "medical_no",
+        "account_no",
+        "patient_type"
+      ],
+      "outputFields": [
+        "THDATE",
+        "THMEDN",
+        "THACTN",
+        "THIOP",
+        "THCHIT",
+        "THSRCD",
+        "THQTY",
+        "THUTPR",
+        "THTTPR",
+        "THTTAM",
+        "THPTAM",
+        "THHSLT",
+        "THCRDS",
+        "THCSDS",
+        "THPTDS",
+        "THUSIP",
+        "THHSCD",
+        "THICN",
+        "THCNLD",
+        "THDRN"
+      ]
+    },
+    {
+      "id": "reset_depositep_j",
+      "file": "patient accounting/reset_depositep_j.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Deposit Payment — Receipt / Deposit Payment — Voucher / (Re-Print)",
+      "titleAr": "إيداع أمانة — إيصال / إيداع أمانة — أذن دفع / (إعادة طباعة)",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "TYHSPTAL",
+        "TYSEXCOD"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "drn"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "receipt_no",
+        "arg",
+        "saf",
+        "gs_update",
+        "gs_reprnt",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "THMEDN",
+        "PBPTNL",
+        "PBPTNA",
+        "SXSXNL",
+        "SXSXNA",
+        "CHITNA",
+        "CHITNL",
+        "HSHSNL",
+        "THBILN",
+        "THACTN",
+        "THFCCD",
+        "THCRDT",
+        "THUSIP",
+        "THCHVO",
+        "THCRVO",
+        "THIOP",
+        "THICN",
+        "THQTY",
+        "THCRDR",
+        "THDATE"
+      ]
+    },
+    {
+      "id": "pcy_addition_pharmacy",
+      "file": "pharmacy/PCY_ADDITION_PHARMACY.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Pharmacy Transactions",
+      "titleAr": "حركات الصيدلية",
+      "tables": [
+        "AMCHARGE",
+        "AMPATBIO",
+        "PHTRNHST",
+        "PMDRGCST",
+        "PMDRGMST",
+        "PMPMCSTK",
+        "PMSPLMST",
+        "PMTRNTYP",
+        "TYHSPTAL",
+        "TYUSRPRF",
+        "INV_STP_ITEM_MASTER",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE"
+      ],
+      "joins": [
+        "AMCHARGE.CHCHIT = PHTRNHST.PTDRCD",
+        "AMCHARGE.CHHSCD = PHTRNHST.PTHSCD",
+        "AMPATBIO.PBMEDN = PHTRNHST.PTMEDN",
+        "INV_STP_ITEM_MASTER.ITEM_ID = INV_TRN_TRANSACTION_WAREHOUSE.ITEM_ID",
+        "INV_STP_WAREHOUSE.WAREHOUSE_ID = INV_TRN_TRANSACTION_WAREHOUSE.WAREHOUSE_ID",
+        "PHTRNHST.PTBTN = PMDRGCST.DCBTN",
+        "PHTRNHST.PTBTN = PMPMCSTK.PSBTN",
+        "PHTRNHST.PTDRCD = PMDRGCST.DCDRCD",
+        "PHTRNHST.PTDRCD = PMDRGMST.DUDRCD",
+        "PHTRNHST.PTDRCD = PMPMCSTK.PSDRCD"
+      ],
+      "filters": [
+        "U.USUSID =",
+        "IM.ITEM_ID =",
+        "W2.WAREHOUSE_ID =",
+        "IW.OUTPATIENT_PRICE IS NOT NULL",
+        "IW.INPATIENT_PRICE IS NOT NULL",
+        "IM2.OUTPATIENT_PRICE IS NOT NULL",
+        "S.SPSPCD =",
+        "C.CHCHIT ="
+      ],
+      "groups": [
+        "usr",
+        "phc"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "lang",
+        "hscd",
+        "pharmacy_code",
+        "user_code",
+        "patient_type",
+        "pharmacy_trans"
+      ],
+      "outputFields": [
+        "PTTRNN",
+        "PATIENT_TYPE",
+        "HSHSNL",
+        "HSHSNA",
+        "SPSPNL",
+        "PHARMACY_CODE",
+        "PATIENT_NAME",
+        "PHPHNL",
+        "CHITNL",
+        "PTQTY",
+        "DISPENSED_DOSE",
+        "PTDRCD",
+        "PTBTN",
+        "PTSUPL",
+        "SPSPNA",
+        "PTUSIP",
+        "USER_NAME_EN",
+        "USER_NAME_AR",
+        "PTTYPE",
+        "PRICE"
+      ]
+    },
+    {
+      "id": "pcy_char_disp",
+      "file": "pharmacy/pcy_char_disp.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Total Dispense For Charge Item",
+      "titleAr": "إجمالي المصروف من صنف معين",
+      "tables": [
+        "AHTRNHST",
+        "AMNRSSTN",
+        "PHTRNHST",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "TYUSRPRF"
+      ],
+      "joins": [
+        "AHTRNHST.THCHIT = PMDRGMST.DUDRCD",
+        "AHTRNHST.THHSCD = PMDRGMST.DUHSCD",
+        "AHTRNHST.THHSCD = TYHSPTAL.HSHSCD",
+        "AHTRNHST.THNSCD = AMNRSSTN.NSNSCD"
+      ],
+      "filters": [
+        "A.THNSCD =",
+        "D.DUDRCD =",
+        "P.PTMEDN =",
+        "P.PTACTN =",
+        "P.PTDRCD =",
+        "P.PTIOFG =",
+        "P.PTUSIP =",
+        "A.THIOP = 'I'"
+      ],
+      "groups": [
+        "NURSE_STATION"
+      ],
+      "parameters": [
+        "lang",
+        "from_date",
+        "to_date",
+        "hscd",
+        "nurse_st",
+        "chagre_item"
+      ],
+      "outputFields": [
+        "DRUG_CODE",
+        "DRUG_NAME",
+        "THNSCD",
+        "PTUSIP",
+        "USER_NAME",
+        "TOTAL_QTY",
+        "NSNSNL",
+        "NSNSNA",
+        "NRS_NAME",
+        "HSHSNLK"
+      ]
+    },
+    {
+      "id": "pcy_drg_loc_j",
+      "file": "pharmacy/pcy_drg_loc_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Pharmacy Inventory Sheet",
+      "titleAr": "تقرير مخازن الصيدلية",
+      "tables": [
+        "AMCHARGE",
+        "PMDRGMST",
+        "PYDSGFRM",
+        "TYHSPTAL",
+        "DMS_STP_BRANCH",
+        "INV_STP_ITEM_MASTER",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE"
+      ],
+      "joins": [
+        "AMCHARGE.CHCHIT = PMDRGMST.DUDRCD",
+        "AMCHARGE.CHHSCD = PMDRGMST.DUHSCD",
+        "INV_STP_ITEM_MASTER.BRANCH_ID = STOCK_DATA.BRANCH_ID",
+        "INV_STP_ITEM_MASTER.ITEM_ID = STOCK_DATA.ITEM_ID",
+        "INV_STP_UNITS.UNIT_ID = STOCK_DATA.MAIN_ITEM_UNIT_ID",
+        "INV_STP_WAREHOUSE.BRANCH_ID = STOCK_DATA.BRANCH_ID",
+        "INV_STP_WAREHOUSE.WAREHOUSE_ID = STOCK_DATA.WAREHOUSE_ID",
+        "PMDRGMST.DUMNPK = PYDSGFRM.DFDFCD"
+      ],
+      "filters": [
+        "DRG.DUIVUT = 'D'",
+        "WH.BRANCH_ID =",
+        "WH.WAREHOUSE_ID =",
+        "IM.BRANCH_ID =",
+        "IM.ITEM_ID =",
+        "DRG.DUDRCD =",
+        "UN.UNIT_ID =",
+        "DRG.DUMNPK ="
+      ],
+      "groups": [
+        "pharmacy",
+        "drug"
+      ],
+      "parameters": [
+        "lang",
+        "pharmacy_code",
+        "drug_code",
+        "group_5",
+        "from_date",
+        "to_date",
+        "hscd"
+      ],
+      "outputFields": [
+        "PSPHCD",
+        "PSDRCD",
+        "PSBTN",
+        "PSEXDT",
+        "PSCUCT",
+        "DUBRNM",
+        "PHPHNL",
+        "DCCOST",
+        "HSHSNL",
+        "HSHSNA",
+        "PHPHNA",
+        "DUDUTP",
+        "PSHNQY",
+        "DUIVUT",
+        "DFDFNL",
+        "DFDFNA",
+        "PKPKNL",
+        "PKPKNA",
+        "CHITNL",
+        "CHITNA"
+      ]
+    },
+    {
+      "id": "pcy_drg_trnsf_dptk_j",
+      "file": "pharmacy/pcy_drg_trnsf_dptk_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Drug Transfer Report",
+      "titleAr": "تقرير نقل الدواء",
+      "tables": [
+        "DATE_FORMAT_MASK",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "DMS_STP_BRANCH",
+        "INV_STP_ITEM_MASTER",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_REQUEST_ORDER_HEADER",
+        "INV_TRN_TRANSACTION_HEADER",
+        "INV_TRN_TRANSACTION_WAREHOUSE",
+        "V_EMPLOYEE_INFO",
+        "V_INV_TRANSFER_ISSUED",
+        "V_INV_TRANSFER_ISSUED_DETAILS"
+      ],
+      "joins": [
+        "DMS_STP_BRANCH.BRANCH_ID = ISSUED_HEADER.BRANCH_ID",
+        "INV_STP_ITEM_MASTER.BRANCH_ID = ISSUED_HEADER.BRANCH_ID",
+        "INV_STP_ITEM_MASTER.ITEM_ID = V_INV_TRANSFER_ISSUED_DETAILS.ITEM_ID",
+        "INV_STP_WAREHOUSE.BRANCH_ID = ISSUED_HEADER.BRANCH_ID",
+        "INV_STP_WAREHOUSE.WAREHOUSE_ID = ISSUED_HEADER.ISSUE_TO_WAREHOUSE_ID",
+        "INV_TRN_REQUEST_ORDER_HEADER.REQUEST_ID = ISSUED_HEADER.REQUEST_ID",
+        "ISSUED_HEADER.BRANCH_ID = LOT_PRICE.BRANCH_ID",
+        "ISSUED_HEADER.BRANCH_ID = TRANSACTION_HEADER_TIME.BRANCH_ID",
+        "ISSUED_HEADER.BRANCH_ID = V_INV_TRANSFER_ISSUED_DETAILS.BRANCH_ID",
+        "ISSUED_HEADER.WAREHOUSE_ID = LOT_PRICE.WAREHOUSE_ID"
+      ],
+      "filters": [
+        "B.BRANCH_ID =",
+        "D.BRANCH_ID =",
+        "D.WAREHOUSE_ID =",
+        "W_TO.BRANCH_ID =",
+        "W_TO.WAREHOUSE_ID =",
+        "IM.BRANCH_ID =",
+        "IM.ITEM_ID =",
+        "LP.BRANCH_ID ="
+      ],
+      "groups": [
+        "frm",
+        "to",
+        "drg"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "drug_code",
+        "pharmacy_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "BRANCH_CODE",
+        "PTPHCD",
+        "PTDRCD",
+        "PTQTY",
+        "PTBTN",
+        "PTPHC2",
+        "PTMTTM",
+        "PHPHNL",
+        "PHPHNA",
+        "DUSZUT",
+        "DUMNPK",
+        "DUIVUT",
+        "CHITNL",
+        "CHITNA",
+        "DFDFNL",
+        "DFDFNA",
+        "SYSDATE",
+        "HSHSNL",
+        "HSHSNA",
+        "PSEXDT"
+      ]
+    },
+    {
+      "id": "pcy_dsp_drg_j",
+      "file": "pharmacy/pcy_dsp_drg_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Dispensed Drugs to Warehouse",
+      "titleAr": "صرف الأدوية إلى المستودعات",
+      "tables": [
+        "AMCHARGE",
+        "DATE_FORMAT_MASK",
+        "PHTRNHST",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "TYUSRPRF",
+        "DMS_STP_BRANCH",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE"
+      ],
+      "joins": [],
+      "filters": [
+        "DFM.ACT = 'Y'"
+      ],
+      "groups": [
+        "pthphc2"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "department_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "PTTRNN",
+        "PTTYPE",
+        "PTPHCD",
+        "PTDRCD",
+        "PTQTY",
+        "PTUNIT",
+        "PTBTN",
+        "PTPHC2",
+        "PTDPRT",
+        "PTSUPL",
+        "PTSPCD",
+        "PTDRN",
+        "PTUSIP",
+        "PTACTN",
+        "PTMTTM",
+        "HSHSNL",
+        "DUBRNM",
+        "PTTTAM",
+        "PTPTAM",
+        "PTHSAM"
+      ]
+    },
+    {
+      "id": "pcy_dubarc_j",
+      "file": "pharmacy/pcy_dubarc_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "crdflr_j",
+      "titleAr": "",
+      "tables": [
+        "AMPATBIO",
+        "OTOCURNC",
+        "OTORDERS",
+        "PMDRGMST",
+        "PYADMROT"
+      ],
+      "joins": [
+        "OTOCURNC.OCORDN = OTORDERS.ORORDN"
+      ],
+      "filters": [
+        "otocurnc.ocordn ="
+      ],
+      "groups": [
+        "mednactn",
+        "ORDERK"
+      ],
+      "parameters": [
+        "lang",
+        "medical_no",
+        "chagre_item",
+        "hscd",
+        "order_number"
+      ],
+      "outputFields": [
+        "ORORDN",
+        "ORMEDN",
+        "ORACTN",
+        "ORNSCD",
+        "ORRMCD",
+        "ORBDCD",
+        "ORDOSE",
+        "ORTDOS",
+        "ORFQCD",
+        "PBPTNL",
+        "PBPTNA",
+        "DUBRNM",
+        "DUSGN",
+        "DUSGUT",
+        "ARARNL",
+        "ARARNA",
+        "ORCHIT",
+        "ORDRTN",
+        "DUBARC",
+        "NAMEK"
+      ]
+    },
+    {
+      "id": "pcy_expry_drg_j",
+      "file": "pharmacy/pcy_expry_drg_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Expired Drug Stock Inquiry",
+      "titleAr": "الأدوية المنتهية الصلاحية",
+      "tables": [
+        "AMCHARGE",
+        "DATE_FORMAT_MASK",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "DMS_STP_BRANCH",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE"
+      ],
+      "joins": [],
+      "filters": [
+        "ITW.LOT_EXPIRATION_DATE IS NULL",
+        "DFM.ACT = 'Y'",
+        "S.QUANTITY_ON_HAND > 0",
+        "S.LOT_EXPIRATION_DATE IS NOT NULL"
+      ],
+      "groups": [
+        "wh",
+        "pcdexp",
+        "psdrcdexp"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "drug_code",
+        "pharmacy_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "WAREHOUSE_ID",
+        "LOT_CONTROL_NUMBER",
+        "LOT_EXPIRATION_DATE",
+        "QUANTITY_ON_HAND",
+        "MAIN_ITEM_UNIT_ID",
+        "ITEM_ID",
+        "DUBRNM",
+        "HSHSNL",
+        "HSHSNA",
+        "PHPHNL",
+        "PHPHNA",
+        "CHITNL",
+        "CHITNA",
+        "PKPKNL",
+        "PKPKNA",
+        "FORMAT_MASK_PB",
+        "IMAGE_J",
+        "SYSDATE",
+        "HSHSNLK",
+        "PHPHNLK"
+      ]
+    },
+    {
+      "id": "pcy_near_expr_j",
+      "file": "pharmacy/pcy_near_expr_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Expired Drug Stock Inquiry 2",
+      "titleAr": "الأدوية المنتهية الصلاحية 2",
+      "tables": [
+        "AMCHARGE",
+        "DATE_FORMAT_MASK",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "DMS_STP_BRANCH",
+        "INV_STP_ITEM_MASTER",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE"
+      ],
+      "joins": [
+        "INV_STP_ITEM_MASTER.ITEM_ID = STOCK_DATA.ITEM_ID"
+      ],
+      "filters": [
+        "S.LOT_EXPIRATION_DATE IS NULL",
+        "D.DUBRNM IS NOT NULL",
+        "DFM.ACT = 'Y'",
+        "IM.ITEM_ID =",
+        "DM.BRANCH_KEY =",
+        "DM.DRUG_CODE =",
+        "S.QUANTITY_ON_HAND > 0"
+      ],
+      "groups": [
+        "pcdexp"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "pharmacy_code",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "PSPHCD",
+        "PSBTN",
+        "PSEXDT",
+        "PSHNQY",
+        "PSCUPR",
+        "PSUNIT",
+        "PSDRCD",
+        "DUBRNM",
+        "HSHSNL",
+        "HSHSNA",
+        "PHPHNL",
+        "PHPHNA",
+        "CHITNL",
+        "CHITNA",
+        "PKPKNL",
+        "PKPKNA",
+        "IMAGE_J",
+        "FORMAT_MASK_PB",
+        "SYSDATE",
+        "HSHSNLK"
+      ]
+    },
+    {
+      "id": "pcy_ret_drug_j",
+      "file": "pharmacy/pcy_ret_drug_j.jrxml",
+      "domain": "pharmacy_inventory",
+      "titleEn": "Returned Drugs",
+      "titleAr": "الأدوية المرتجعة",
+      "tables": [
+        "AMCHARGE",
+        "AMPATBIO",
+        "DATE_FORMAT_MASK",
+        "PHTRNHST",
+        "PMDRGMST",
+        "TYHSPTAL",
+        "DMS_STP_BRANCH",
+        "INV_STP_UNITS",
+        "INV_STP_WAREHOUSE",
+        "INV_TRN_TRANSACTION_WAREHOUSE"
+      ],
+      "joins": [],
+      "filters": [
+        "S.LOT_EXPIRATION_DATE IS NULL",
+        "S.ACTUAL_COST IS NOT NULL",
+        "DFM.ACT = 'Y'",
+        "P.PTTYPE = 'R'"
+      ],
+      "groups": [
+        "medgrp"
+      ],
+      "parameters": [
+        "from_date",
+        "to_date",
+        "medical_no",
+        "lang",
+        "hscd"
+      ],
+      "outputFields": [
+        "PTPHCD",
+        "PTDRCD",
+        "PTBTN",
+        "PTMEDN",
+        "PTPHC2",
+        "PTTRNN",
+        "PTQTY",
+        "HSHSNL",
+        "HSHSNA",
+        "PHPHNL",
+        "PHPHNA",
+        "DUBRNM",
+        "PSEXDT",
+        "PTCOST",
+        "PKPKNL",
+        "PKPKNA",
+        "CHITNL",
+        "CHITNA",
+        "PBPTNL",
+        "PBPTNA"
+      ]
+    },
+    {
+      "id": "regest_j",
+      "file": "regest_j.jrxml",
+      "domain": "outpatient_or",
+      "titleEn": "Patient Booking Slip",
+      "titleAr": "إيصال حجز المريض",
+      "tables": [
+        "AMCHARGE",
+        "AMDOCMST",
+        "AMFINCAT",
+        "AMPATBIO",
+        "AMPATBIO_EXTEN",
+        "BMAPNBOK",
+        "BMMORPRC",
+        "TYHSPTAL",
+        "TYPRCCOD",
+        "TYREFRAL"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "booking_group"
+      ],
+      "parameters": [
+        "appoinment_number",
+        "hscd",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "ABNMBR",
+        "ABMEDN",
+        "ABACTN",
+        "ABFCCD",
+        "PBPTNL",
+        "PBPTNA",
+        "FCFCNL",
+        "FCFCNA",
+        "ABRSCD",
+        "ABDRN",
+        "MPPRCD",
+        "PCPCNL",
+        "CHCUPR",
+        "DMDRNL",
+        "DMDRNA",
+        "ABUSID",
+        "ABDATE",
+        "ABBGTM",
+        "ABBKDT",
+        "ABRFCD"
+      ]
+    },
+    {
+      "id": "reset_depositep_j_ge",
+      "file": "reset_depositep_j_ge.jrxml",
+      "domain": "patient_accounting",
+      "titleEn": "Deposit Payment — Receipt / Deposit Payment — Voucher / (Re-Print)",
+      "titleAr": "إيداع أمانة — إيصال / إيداع أمانة — أذن دفع / (إعادة طباعة)",
+      "tables": [
+        "AHTRNHST",
+        "AMCHARGE",
+        "AMFINCAT",
+        "AMPATBIO",
+        "TYHSPTAL",
+        "TYSEXCOD"
+      ],
+      "joins": [],
+      "filters": [],
+      "groups": [
+        "drn"
+      ],
+      "parameters": [
+        "lang",
+        "hscd",
+        "receipt_no",
+        "arg",
+        "saf",
+        "gs_update",
+        "gs_reprnt",
+        "SUBREPORT_DIR"
+      ],
+      "outputFields": [
+        "THMEDN",
+        "PBPTNL",
+        "PBPTNA",
+        "SXSXNL",
+        "SXSXNA",
+        "CHITNA",
+        "CHITNL",
+        "HSHSNL",
+        "THBILN",
+        "THACTN",
+        "THFCCD",
+        "THCRDT",
+        "THUSIP",
+        "THCHVO",
+        "THCRVO",
+        "THIOP",
+        "THICN",
+        "THQTY",
+        "THCRDR",
+        "THDATE"
+      ]
+    }
+  ]
+}

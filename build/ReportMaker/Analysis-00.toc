@@ -1,0 +1,1714 @@
+(['C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio_5.py'],
+ ['C:\\Users\\Yousef Karam\\Report-Maker'],
+ [],
+ [('C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\numpy\\_pyinstaller',
+   0),
+  ('C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\ormsgpack\\_pyinstaller',
+   0),
+  ('C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\playwright\\_impl\\__pyinstaller',
+   0),
+  ('C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks',
+   -1000),
+  ('C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\_pyinstaller_hooks_contrib',
+   -1000)],
+ {},
+ [],
+ [],
+ False,
+ {},
+ 0,
+ [],
+ [('hmis_jrxml_studio\\archetypes\\appointment_day_list.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\appointment_day_list.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\clinic_statistics_summary.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\clinic_statistics_summary.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\future_appointments.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\future_appointments.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\referral_status.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\referral_status.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\summary_by_clinic.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\summary_by_clinic.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\totals_detail.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\totals_detail.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\.keep',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\.keep',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\continuation.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\continuation.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\footer.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\footer.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\header.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\header.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\noData.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\noData.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\hmis_seed_knowledge.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\hmis_seed_knowledge.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\rag_memory.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\rag_memory.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\report_exemplars.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\report_exemplars.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\report_patterns.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\report_patterns.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\synonyms.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\synonyms.json',
+   'DATA')],
+ '3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit '
+ '(AMD64)]',
+ [('pyi_rth_inspect',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks\\pyi_rth_inspect.py',
+   'PYSOURCE'),
+  ('hmis_jrxml_studio_5',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio_5.py',
+   'PYSOURCE')],
+ [('inspect',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\inspect.py',
+   'PYMODULE'),
+  ('importlib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\__init__.py',
+   'PYMODULE'),
+  ('importlib._bootstrap_external',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\_bootstrap_external.py',
+   'PYMODULE'),
+  ('importlib.metadata',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\__init__.py',
+   'PYMODULE'),
+  ('importlib.abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\abc.py',
+   'PYMODULE'),
+  ('importlib.resources.abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\abc.py',
+   'PYMODULE'),
+  ('importlib.resources',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\__init__.py',
+   'PYMODULE'),
+  ('importlib.resources._legacy',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\_legacy.py',
+   'PYMODULE'),
+  ('importlib.resources._common',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\_common.py',
+   'PYMODULE'),
+  ('importlib.resources._adapters',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\_adapters.py',
+   'PYMODULE'),
+  ('importlib._abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\_abc.py',
+   'PYMODULE'),
+  ('importlib.metadata._itertools',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_itertools.py',
+   'PYMODULE'),
+  ('importlib.metadata._functools',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_functools.py',
+   'PYMODULE'),
+  ('importlib.metadata._collections',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_collections.py',
+   'PYMODULE'),
+  ('importlib.metadata._meta',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_meta.py',
+   'PYMODULE'),
+  ('importlib.metadata._adapters',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_adapters.py',
+   'PYMODULE'),
+  ('importlib.metadata._text',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\metadata\\_text.py',
+   'PYMODULE'),
+  ('email.message',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\message.py',
+   'PYMODULE'),
+  ('email.policy',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\policy.py',
+   'PYMODULE'),
+  ('email.contentmanager',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\contentmanager.py',
+   'PYMODULE'),
+  ('email.quoprimime',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\quoprimime.py',
+   'PYMODULE'),
+  ('string',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\string.py',
+   'PYMODULE'),
+  ('email.headerregistry',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\headerregistry.py',
+   'PYMODULE'),
+  ('email._header_value_parser',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\_header_value_parser.py',
+   'PYMODULE'),
+  ('urllib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\urllib\\__init__.py',
+   'PYMODULE'),
+  ('email.iterators',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\iterators.py',
+   'PYMODULE'),
+  ('email.generator',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\generator.py',
+   'PYMODULE'),
+  ('random',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\random.py',
+   'PYMODULE'),
+  ('statistics',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\statistics.py',
+   'PYMODULE'),
+  ('decimal',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\decimal.py',
+   'PYMODULE'),
+  ('_pydecimal',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_pydecimal.py',
+   'PYMODULE'),
+  ('contextvars',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\contextvars.py',
+   'PYMODULE'),
+  ('fractions',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\fractions.py',
+   'PYMODULE'),
+  ('numbers',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\numbers.py',
+   'PYMODULE'),
+  ('bisect',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\bisect.py',
+   'PYMODULE'),
+  ('email._encoded_words',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\_encoded_words.py',
+   'PYMODULE'),
+  ('email.charset',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\charset.py',
+   'PYMODULE'),
+  ('email.encoders',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\encoders.py',
+   'PYMODULE'),
+  ('email.base64mime',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\base64mime.py',
+   'PYMODULE'),
+  ('email._policybase',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\_policybase.py',
+   'PYMODULE'),
+  ('email.header',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\header.py',
+   'PYMODULE'),
+  ('email.errors',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\errors.py',
+   'PYMODULE'),
+  ('email.utils',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\utils.py',
+   'PYMODULE'),
+  ('email._parseaddr',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\_parseaddr.py',
+   'PYMODULE'),
+  ('calendar',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\calendar.py',
+   'PYMODULE'),
+  ('quopri',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\quopri.py',
+   'PYMODULE'),
+  ('getopt',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\getopt.py',
+   'PYMODULE'),
+  ('gettext',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\gettext.py',
+   'PYMODULE'),
+  ('struct',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\struct.py',
+   'PYMODULE'),
+  ('contextlib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\contextlib.py',
+   'PYMODULE'),
+  ('textwrap',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\textwrap.py',
+   'PYMODULE'),
+  ('email',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\__init__.py',
+   'PYMODULE'),
+  ('email.parser',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\parser.py',
+   'PYMODULE'),
+  ('email.feedparser',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\email\\feedparser.py',
+   'PYMODULE'),
+  ('importlib.readers',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\readers.py',
+   'PYMODULE'),
+  ('importlib.resources.readers',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\readers.py',
+   'PYMODULE'),
+  ('importlib.resources._itertools',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\resources\\_itertools.py',
+   'PYMODULE'),
+  ('importlib._bootstrap',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\_bootstrap.py',
+   'PYMODULE'),
+  ('token',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\token.py',
+   'PYMODULE'),
+  ('tokenize',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tokenize.py',
+   'PYMODULE'),
+  ('importlib.machinery',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\machinery.py',
+   'PYMODULE'),
+  ('dis',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\dis.py',
+   'PYMODULE'),
+  ('opcode',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\opcode.py',
+   'PYMODULE'),
+  ('ast',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\ast.py',
+   'PYMODULE'),
+  ('_py_abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_py_abc.py',
+   'PYMODULE'),
+  ('tracemalloc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tracemalloc.py',
+   'PYMODULE'),
+  ('pickle',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\pickle.py',
+   'PYMODULE'),
+  ('pprint',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\pprint.py',
+   'PYMODULE'),
+  ('dataclasses',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\dataclasses.py',
+   'PYMODULE'),
+  ('_compat_pickle',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_compat_pickle.py',
+   'PYMODULE'),
+  ('fnmatch',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\fnmatch.py',
+   'PYMODULE'),
+  ('stringprep',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\stringprep.py',
+   'PYMODULE'),
+  ('bz2',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\bz2.py',
+   'PYMODULE'),
+  ('_compression',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_compression.py',
+   'PYMODULE'),
+  ('getpass',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\getpass.py',
+   'PYMODULE'),
+  ('datetime',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\datetime.py',
+   'PYMODULE'),
+  ('_pydatetime',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_pydatetime.py',
+   'PYMODULE'),
+  ('_strptime',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_strptime.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.web_ui',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\web_ui.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\__init__.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.text',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\text.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\__init__.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.semantic',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\semantic.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.retrieve',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\retrieve.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.profile',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\profile.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.plan',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\plan.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.memory',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\memory.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.eval_quality',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\eval_quality.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.eval_history',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\eval_history.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.eval',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\eval.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.engine',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\engine.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.patterns',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\patterns.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.llm',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\llm.py',
+   'PYMODULE'),
+  ('urllib.request',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\urllib\\request.py',
+   'PYMODULE'),
+  ('nturl2path',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\nturl2path.py',
+   'PYMODULE'),
+  ('ftplib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\ftplib.py',
+   'PYMODULE'),
+  ('netrc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\netrc.py',
+   'PYMODULE'),
+  ('mimetypes',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\mimetypes.py',
+   'PYMODULE'),
+  ('http.cookiejar',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\http\\cookiejar.py',
+   'PYMODULE'),
+  ('http',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\http\\__init__.py',
+   'PYMODULE'),
+  ('urllib.response',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\urllib\\response.py',
+   'PYMODULE'),
+  ('http.client',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\http\\client.py',
+   'PYMODULE'),
+  ('urllib.error',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\urllib\\error.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.edit',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\edit.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.catalog_store',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\catalog_store.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.identifiers',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\identifiers.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.oracle_catalog',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\oracle_catalog.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.rag.index',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\index.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.fragments',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\fragments.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.authoring',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\authoring.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.archetypes',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.params_dict',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\params_dict.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.glossary',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\glossary.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.queue',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\queue.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.projects',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\projects.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.security',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\security.py',
+   'PYMODULE'),
+  ('http.cookies',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\http\\cookies.py',
+   'PYMODULE'),
+  ('secrets',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\secrets.py',
+   'PYMODULE'),
+  ('hmac',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\hmac.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.spec_rules',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\spec_rules.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.runtime_detection',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\runtime_detection.py',
+   'PYMODULE'),
+  ('glob',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\glob.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.encoding',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\encoding.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.db_diagnostics',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\db_diagnostics.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.java_helpers',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\java_helpers.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.jasper_compat',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\jasper_compat.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.config_defaults',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\config_defaults.py',
+   'PYMODULE'),
+  ('hmis_jrxml_studio.constants',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\constants.py',
+   'PYMODULE'),
+  ('typing',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\typing.py',
+   'PYMODULE'),
+  ('xml.etree.ElementTree',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\etree\\ElementTree.py',
+   'PYMODULE'),
+  ('xml.etree.cElementTree',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\etree\\cElementTree.py',
+   'PYMODULE'),
+  ('xml.etree.ElementInclude',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\etree\\ElementInclude.py',
+   'PYMODULE'),
+  ('xml.parsers.expat',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\parsers\\expat.py',
+   'PYMODULE'),
+  ('xml.parsers',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\parsers\\__init__.py',
+   'PYMODULE'),
+  ('xml',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\__init__.py',
+   'PYMODULE'),
+  ('xml.sax.expatreader',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\expatreader.py',
+   'PYMODULE'),
+  ('xml.sax.saxutils',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\saxutils.py',
+   'PYMODULE'),
+  ('xml.sax',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\__init__.py',
+   'PYMODULE'),
+  ('xml.sax.handler',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\handler.py',
+   'PYMODULE'),
+  ('xml.sax._exceptions',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\_exceptions.py',
+   'PYMODULE'),
+  ('xml.sax.xmlreader',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\sax\\xmlreader.py',
+   'PYMODULE'),
+  ('xml.etree.ElementPath',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\etree\\ElementPath.py',
+   'PYMODULE'),
+  ('xml.etree',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\xml\\etree\\__init__.py',
+   'PYMODULE'),
+  ('urllib.parse',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\urllib\\parse.py',
+   'PYMODULE'),
+  ('http.server',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\http\\server.py',
+   'PYMODULE'),
+  ('socketserver',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\socketserver.py',
+   'PYMODULE'),
+  ('selectors',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\selectors.py',
+   'PYMODULE'),
+  ('zipfile',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\zipfile\\__init__.py',
+   'PYMODULE'),
+  ('zipfile._path',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\zipfile\\_path\\__init__.py',
+   'PYMODULE'),
+  ('zipfile._path.glob',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\zipfile\\_path\\glob.py',
+   'PYMODULE'),
+  ('py_compile',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\py_compile.py',
+   'PYMODULE'),
+  ('lzma',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\lzma.py',
+   'PYMODULE'),
+  ('importlib.util',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\importlib\\util.py',
+   'PYMODULE'),
+  ('webbrowser',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\webbrowser.py',
+   'PYMODULE'),
+  ('shlex',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\shlex.py',
+   'PYMODULE'),
+  ('uuid',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\uuid.py',
+   'PYMODULE'),
+  ('platform',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\platform.py',
+   'PYMODULE'),
+  ('threading',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\threading.py',
+   'PYMODULE'),
+  ('_threading_local',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_threading_local.py',
+   'PYMODULE'),
+  ('tempfile',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tempfile.py',
+   'PYMODULE'),
+  ('subprocess',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\subprocess.py',
+   'PYMODULE'),
+  ('signal',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\signal.py',
+   'PYMODULE'),
+  ('ssl',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\ssl.py',
+   'PYMODULE'),
+  ('socket',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\socket.py',
+   'PYMODULE'),
+  ('shutil',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\shutil.py',
+   'PYMODULE'),
+  ('tarfile',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\tarfile.py',
+   'PYMODULE'),
+  ('pathlib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\pathlib.py',
+   'PYMODULE'),
+  ('logging',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\logging\\__init__.py',
+   'PYMODULE'),
+  ('json',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\json\\__init__.py',
+   'PYMODULE'),
+  ('json.encoder',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\json\\encoder.py',
+   'PYMODULE'),
+  ('json.decoder',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\json\\decoder.py',
+   'PYMODULE'),
+  ('json.scanner',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\json\\scanner.py',
+   'PYMODULE'),
+  ('ipaddress',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\ipaddress.py',
+   'PYMODULE'),
+  ('html',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\html\\__init__.py',
+   'PYMODULE'),
+  ('html.entities',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\html\\entities.py',
+   'PYMODULE'),
+  ('gzip',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\gzip.py',
+   'PYMODULE'),
+  ('hashlib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\hashlib.py',
+   'PYMODULE'),
+  ('difflib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\difflib.py',
+   'PYMODULE'),
+  ('csv',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\csv.py',
+   'PYMODULE'),
+  ('copy',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\copy.py',
+   'PYMODULE'),
+  ('base64',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\base64.py',
+   'PYMODULE'),
+  ('argparse',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\argparse.py',
+   'PYMODULE')],
+ [('python312.dll',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\python312.dll',
+   'BINARY'),
+  ('_decimal.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_decimal.pyd',
+   'EXTENSION'),
+  ('unicodedata.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\unicodedata.pyd',
+   'EXTENSION'),
+  ('_bz2.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_bz2.pyd',
+   'EXTENSION'),
+  ('_hashlib.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_hashlib.pyd',
+   'EXTENSION'),
+  ('_elementtree.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_elementtree.pyd',
+   'EXTENSION'),
+  ('pyexpat.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\pyexpat.pyd',
+   'EXTENSION'),
+  ('select.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\select.pyd',
+   'EXTENSION'),
+  ('_lzma.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_lzma.pyd',
+   'EXTENSION'),
+  ('_uuid.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_uuid.pyd',
+   'EXTENSION'),
+  ('_wmi.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_wmi.pyd',
+   'EXTENSION'),
+  ('_ssl.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_ssl.pyd',
+   'EXTENSION'),
+  ('_socket.pyd',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\_socket.pyd',
+   'EXTENSION'),
+  ('api-ms-win-crt-stdio-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-stdio-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-math-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-math-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-conio-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-conio-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-environment-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-environment-l1-1-0.dll',
+   'BINARY'),
+  ('VCRUNTIME140.dll',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\VCRUNTIME140.dll',
+   'BINARY'),
+  ('api-ms-win-crt-string-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-string-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-convert-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-convert-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-heap-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-heap-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-runtime-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-runtime-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-process-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-process-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-locale-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-locale-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-filesystem-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-filesystem-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-crt-time-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-time-l1-1-0.dll',
+   'BINARY'),
+  ('libcrypto-3.dll',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\libcrypto-3.dll',
+   'BINARY'),
+  ('api-ms-win-crt-utility-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-crt-utility-l1-1-0.dll',
+   'BINARY'),
+  ('VCRUNTIME140_1.dll',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\VCRUNTIME140_1.dll',
+   'BINARY'),
+  ('libssl-3.dll',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\DLLs\\libssl-3.dll',
+   'BINARY'),
+  ('ucrtbase.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\ucrtbase.dll',
+   'BINARY'),
+  ('api-ms-win-core-localization-l1-2-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-localization-l1-2-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-util-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-util-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-debug-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-debug-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-console-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-console-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-sysinfo-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-sysinfo-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-processenvironment-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-processenvironment-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-processthreads-l1-1-1.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-processthreads-l1-1-1.dll',
+   'BINARY'),
+  ('api-ms-win-core-heap-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-heap-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-processthreads-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-processthreads-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-synch-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-synch-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-file-l1-2-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-file-l1-2-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-interlocked-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-interlocked-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-memory-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-memory-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-file-l2-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-file-l2-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-string-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-string-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-errorhandling-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-errorhandling-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-file-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-file-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-fibers-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-fibers-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-rtlsupport-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-rtlsupport-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-libraryloader-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-libraryloader-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-handle-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-handle-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-timezone-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-timezone-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-synch-l1-2-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-synch-l1-2-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-namedpipe-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-namedpipe-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-datetime-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-datetime-l1-1-0.dll',
+   'BINARY'),
+  ('api-ms-win-core-profile-l1-1-0.dll',
+   'C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance '
+   'Toolkit\\api-ms-win-core-profile-l1-1-0.dll',
+   'BINARY')],
+ [],
+ [],
+ [('hmis_jrxml_studio\\archetypes\\appointment_day_list.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\appointment_day_list.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\clinic_statistics_summary.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\clinic_statistics_summary.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\future_appointments.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\future_appointments.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\referral_status.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\referral_status.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\summary_by_clinic.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\summary_by_clinic.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\archetypes\\totals_detail.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\archetypes\\totals_detail.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\.keep',
+   'C:\\Users\\Yousef Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\.keep',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\continuation.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\continuation.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\footer.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\footer.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\header.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\header.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\fragments\\noData.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\fragments\\noData.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\hmis_seed_knowledge.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\hmis_seed_knowledge.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\rag_memory.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\rag_memory.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\report_exemplars.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\report_exemplars.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\report_patterns.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\report_patterns.json',
+   'DATA'),
+  ('hmis_jrxml_studio\\rag\\synonyms.json',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\hmis_jrxml_studio\\rag\\synonyms.json',
+   'DATA'),
+  ('base_library.zip',
+   'C:\\Users\\Yousef '
+   'Karam\\Report-Maker\\build\\ReportMaker\\base_library.zip',
+   'DATA')],
+ [('_weakrefset',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_weakrefset.py',
+   'PYMODULE'),
+  ('operator',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\operator.py',
+   'PYMODULE'),
+  ('re._parser',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\re\\_parser.py',
+   'PYMODULE'),
+  ('re._constants',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\re\\_constants.py',
+   'PYMODULE'),
+  ('re._compiler',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\re\\_compiler.py',
+   'PYMODULE'),
+  ('re._casefix',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\re\\_casefix.py',
+   'PYMODULE'),
+  ('ntpath',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\ntpath.py',
+   'PYMODULE'),
+  ('reprlib',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\reprlib.py',
+   'PYMODULE'),
+  ('abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\abc.py',
+   'PYMODULE'),
+  ('stat',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\stat.py',
+   'PYMODULE'),
+  ('sre_parse',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\sre_parse.py',
+   'PYMODULE'),
+  ('traceback',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\traceback.py',
+   'PYMODULE'),
+  ('collections.abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\collections\\abc.py',
+   'PYMODULE'),
+  ('collections',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\collections\\__init__.py',
+   'PYMODULE'),
+  ('linecache',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\linecache.py',
+   'PYMODULE'),
+  ('weakref',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\weakref.py',
+   'PYMODULE'),
+  ('posixpath',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\posixpath.py',
+   'PYMODULE'),
+  ('_collections_abc',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\_collections_abc.py',
+   'PYMODULE'),
+  ('genericpath',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\genericpath.py',
+   'PYMODULE'),
+  ('sre_compile',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\sre_compile.py',
+   'PYMODULE'),
+  ('locale',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\locale.py',
+   'PYMODULE'),
+  ('enum',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\enum.py',
+   'PYMODULE'),
+  ('copyreg',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\copyreg.py',
+   'PYMODULE'),
+  ('functools',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\functools.py',
+   'PYMODULE'),
+  ('warnings',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\warnings.py',
+   'PYMODULE'),
+  ('keyword',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\keyword.py',
+   'PYMODULE'),
+  ('types',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\types.py',
+   'PYMODULE'),
+  ('sre_constants',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\sre_constants.py',
+   'PYMODULE'),
+  ('encodings.zlib_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\zlib_codec.py',
+   'PYMODULE'),
+  ('encodings.uu_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\uu_codec.py',
+   'PYMODULE'),
+  ('encodings.utf_8_sig',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_8_sig.py',
+   'PYMODULE'),
+  ('encodings.utf_8',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_8.py',
+   'PYMODULE'),
+  ('encodings.utf_7',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_7.py',
+   'PYMODULE'),
+  ('encodings.utf_32_le',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_32_le.py',
+   'PYMODULE'),
+  ('encodings.utf_32_be',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_32_be.py',
+   'PYMODULE'),
+  ('encodings.utf_32',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_32.py',
+   'PYMODULE'),
+  ('encodings.utf_16_le',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_16_le.py',
+   'PYMODULE'),
+  ('encodings.utf_16_be',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_16_be.py',
+   'PYMODULE'),
+  ('encodings.utf_16',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\utf_16.py',
+   'PYMODULE'),
+  ('encodings.unicode_escape',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\unicode_escape.py',
+   'PYMODULE'),
+  ('encodings.undefined',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\undefined.py',
+   'PYMODULE'),
+  ('encodings.tis_620',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\tis_620.py',
+   'PYMODULE'),
+  ('encodings.shift_jisx0213',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\shift_jisx0213.py',
+   'PYMODULE'),
+  ('encodings.shift_jis_2004',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\shift_jis_2004.py',
+   'PYMODULE'),
+  ('encodings.shift_jis',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\shift_jis.py',
+   'PYMODULE'),
+  ('encodings.rot_13',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\rot_13.py',
+   'PYMODULE'),
+  ('encodings.raw_unicode_escape',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\raw_unicode_escape.py',
+   'PYMODULE'),
+  ('encodings.quopri_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\quopri_codec.py',
+   'PYMODULE'),
+  ('encodings.punycode',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\punycode.py',
+   'PYMODULE'),
+  ('encodings.ptcp154',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\ptcp154.py',
+   'PYMODULE'),
+  ('encodings.palmos',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\palmos.py',
+   'PYMODULE'),
+  ('encodings.oem',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\oem.py',
+   'PYMODULE'),
+  ('encodings.mbcs',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mbcs.py',
+   'PYMODULE'),
+  ('encodings.mac_turkish',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_turkish.py',
+   'PYMODULE'),
+  ('encodings.mac_romanian',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_romanian.py',
+   'PYMODULE'),
+  ('encodings.mac_roman',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_roman.py',
+   'PYMODULE'),
+  ('encodings.mac_latin2',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_latin2.py',
+   'PYMODULE'),
+  ('encodings.mac_iceland',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_iceland.py',
+   'PYMODULE'),
+  ('encodings.mac_greek',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_greek.py',
+   'PYMODULE'),
+  ('encodings.mac_farsi',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_farsi.py',
+   'PYMODULE'),
+  ('encodings.mac_cyrillic',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_cyrillic.py',
+   'PYMODULE'),
+  ('encodings.mac_croatian',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_croatian.py',
+   'PYMODULE'),
+  ('encodings.mac_arabic',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\mac_arabic.py',
+   'PYMODULE'),
+  ('encodings.latin_1',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\latin_1.py',
+   'PYMODULE'),
+  ('encodings.kz1048',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\kz1048.py',
+   'PYMODULE'),
+  ('encodings.koi8_u',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\koi8_u.py',
+   'PYMODULE'),
+  ('encodings.koi8_t',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\koi8_t.py',
+   'PYMODULE'),
+  ('encodings.koi8_r',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\koi8_r.py',
+   'PYMODULE'),
+  ('encodings.johab',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\johab.py',
+   'PYMODULE'),
+  ('encodings.iso8859_9',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_9.py',
+   'PYMODULE'),
+  ('encodings.iso8859_8',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_8.py',
+   'PYMODULE'),
+  ('encodings.iso8859_7',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_7.py',
+   'PYMODULE'),
+  ('encodings.iso8859_6',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_6.py',
+   'PYMODULE'),
+  ('encodings.iso8859_5',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_5.py',
+   'PYMODULE'),
+  ('encodings.iso8859_4',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_4.py',
+   'PYMODULE'),
+  ('encodings.iso8859_3',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_3.py',
+   'PYMODULE'),
+  ('encodings.iso8859_2',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_2.py',
+   'PYMODULE'),
+  ('encodings.iso8859_16',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_16.py',
+   'PYMODULE'),
+  ('encodings.iso8859_15',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_15.py',
+   'PYMODULE'),
+  ('encodings.iso8859_14',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_14.py',
+   'PYMODULE'),
+  ('encodings.iso8859_13',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_13.py',
+   'PYMODULE'),
+  ('encodings.iso8859_11',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_11.py',
+   'PYMODULE'),
+  ('encodings.iso8859_10',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_10.py',
+   'PYMODULE'),
+  ('encodings.iso8859_1',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso8859_1.py',
+   'PYMODULE'),
+  ('encodings.iso2022_kr',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_kr.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp_ext',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp_ext.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp_3',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp_3.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp_2004',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp_2004.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp_2',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp_2.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp_1',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp_1.py',
+   'PYMODULE'),
+  ('encodings.iso2022_jp',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\iso2022_jp.py',
+   'PYMODULE'),
+  ('encodings.idna',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\idna.py',
+   'PYMODULE'),
+  ('encodings.hz',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\hz.py',
+   'PYMODULE'),
+  ('encodings.hp_roman8',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\hp_roman8.py',
+   'PYMODULE'),
+  ('encodings.hex_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\hex_codec.py',
+   'PYMODULE'),
+  ('encodings.gbk',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\gbk.py',
+   'PYMODULE'),
+  ('encodings.gb2312',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\gb2312.py',
+   'PYMODULE'),
+  ('encodings.gb18030',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\gb18030.py',
+   'PYMODULE'),
+  ('encodings.euc_kr',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\euc_kr.py',
+   'PYMODULE'),
+  ('encodings.euc_jp',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\euc_jp.py',
+   'PYMODULE'),
+  ('encodings.euc_jisx0213',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\euc_jisx0213.py',
+   'PYMODULE'),
+  ('encodings.euc_jis_2004',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\euc_jis_2004.py',
+   'PYMODULE'),
+  ('encodings.cp950',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp950.py',
+   'PYMODULE'),
+  ('encodings.cp949',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp949.py',
+   'PYMODULE'),
+  ('encodings.cp932',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp932.py',
+   'PYMODULE'),
+  ('encodings.cp875',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp875.py',
+   'PYMODULE'),
+  ('encodings.cp874',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp874.py',
+   'PYMODULE'),
+  ('encodings.cp869',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp869.py',
+   'PYMODULE'),
+  ('encodings.cp866',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp866.py',
+   'PYMODULE'),
+  ('encodings.cp865',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp865.py',
+   'PYMODULE'),
+  ('encodings.cp864',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp864.py',
+   'PYMODULE'),
+  ('encodings.cp863',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp863.py',
+   'PYMODULE'),
+  ('encodings.cp862',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp862.py',
+   'PYMODULE'),
+  ('encodings.cp861',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp861.py',
+   'PYMODULE'),
+  ('encodings.cp860',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp860.py',
+   'PYMODULE'),
+  ('encodings.cp858',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp858.py',
+   'PYMODULE'),
+  ('encodings.cp857',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp857.py',
+   'PYMODULE'),
+  ('encodings.cp856',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp856.py',
+   'PYMODULE'),
+  ('encodings.cp855',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp855.py',
+   'PYMODULE'),
+  ('encodings.cp852',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp852.py',
+   'PYMODULE'),
+  ('encodings.cp850',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp850.py',
+   'PYMODULE'),
+  ('encodings.cp775',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp775.py',
+   'PYMODULE'),
+  ('encodings.cp737',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp737.py',
+   'PYMODULE'),
+  ('encodings.cp720',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp720.py',
+   'PYMODULE'),
+  ('encodings.cp500',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp500.py',
+   'PYMODULE'),
+  ('encodings.cp437',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp437.py',
+   'PYMODULE'),
+  ('encodings.cp424',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp424.py',
+   'PYMODULE'),
+  ('encodings.cp273',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp273.py',
+   'PYMODULE'),
+  ('encodings.cp1258',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1258.py',
+   'PYMODULE'),
+  ('encodings.cp1257',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1257.py',
+   'PYMODULE'),
+  ('encodings.cp1256',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1256.py',
+   'PYMODULE'),
+  ('encodings.cp1255',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1255.py',
+   'PYMODULE'),
+  ('encodings.cp1254',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1254.py',
+   'PYMODULE'),
+  ('encodings.cp1253',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1253.py',
+   'PYMODULE'),
+  ('encodings.cp1252',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1252.py',
+   'PYMODULE'),
+  ('encodings.cp1251',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1251.py',
+   'PYMODULE'),
+  ('encodings.cp1250',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1250.py',
+   'PYMODULE'),
+  ('encodings.cp1140',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1140.py',
+   'PYMODULE'),
+  ('encodings.cp1125',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1125.py',
+   'PYMODULE'),
+  ('encodings.cp1026',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1026.py',
+   'PYMODULE'),
+  ('encodings.cp1006',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp1006.py',
+   'PYMODULE'),
+  ('encodings.cp037',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\cp037.py',
+   'PYMODULE'),
+  ('encodings.charmap',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\charmap.py',
+   'PYMODULE'),
+  ('encodings.bz2_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\bz2_codec.py',
+   'PYMODULE'),
+  ('encodings.big5hkscs',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\big5hkscs.py',
+   'PYMODULE'),
+  ('encodings.big5',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\big5.py',
+   'PYMODULE'),
+  ('encodings.base64_codec',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\base64_codec.py',
+   'PYMODULE'),
+  ('encodings.ascii',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\ascii.py',
+   'PYMODULE'),
+  ('encodings.aliases',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\aliases.py',
+   'PYMODULE'),
+  ('encodings',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\encodings\\__init__.py',
+   'PYMODULE'),
+  ('heapq',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\heapq.py',
+   'PYMODULE'),
+  ('re',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\re\\__init__.py',
+   'PYMODULE'),
+  ('os',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\os.py',
+   'PYMODULE'),
+  ('io',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\io.py',
+   'PYMODULE'),
+  ('codecs',
+   'C:\\Users\\Yousef '
+   'Karam\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\codecs.py',
+   'PYMODULE')])
