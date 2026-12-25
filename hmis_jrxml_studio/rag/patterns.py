@@ -126,22 +126,27 @@ def pattern_column_boosts(pattern, request=""):
         add(("AMDOCMST",))
     if has_any("service", "services", "خدمة", "خدمات", "الخدمات"):
         add(("AMCHARGE",))
+    if has_any("charge", "charges", "price", "credit", "deposit", "receipt", "inventory", "expiry", "expired", "stock", "تسعيرة", "قائمة", "اسعار", "ائتمان", "ايصال", "مخزون", "صلاحية"):
+        add(("AMCHARGE", "AHTRNHST"), 0.22)
     if has_any("patient", "patients", "مريض", "مرضى", "المريض", "المرضى"):
         add(("AMPATBIO", "PATIENT"), 0.2)
     if has_any("bill", "cost", "tax", "final", "فاتورة", "فواتير", "الفاتورة", "الفواتير", "نهائية", "ضريبة"):
         add(("BILL_DATA", "AHTRNHST", "AMPATACT"), 0.2)
     if has_any("admission", "discharge", "admit", "inpatient", "دخول", "خروج", "تنويم"):
-        add(("AMCASDTA", "AJDADMIT"), 0.24)
+        add(("AMCASDTA", "AJDADMIT", "AMPATACT"), 0.24)
     if has_any("nursing", "station", "ward", "تمريض", "محطة", "جناح"):
         add(("AMNRSSTN", "AJDADMIT"), 0.24)
     if has_any("drug", "drugs", "medicine", "pharmacy", "دواء", "أدوية", "الأدوية", "صيدلية", "الصيدلية"):
         add(("PMDRGMST",), 0.24)
+    if has_any("dispense", "dispensed", "return", "returned", "sales", "transaction", "transactions", "warehouse", "transfer", "صرف", "مصروفة", "مرتجع", "مرتجعة", "مبيعات", "مخزن", "مستودع"):
+        add(("PHTRNHST", "AHTRNHST"), 0.24)
     if has_any("route", "routes", "administration", "طريق", "طرق", "إعطاء"):
         add(("PYADMROT", "PMDRGMST"), 0.24)
     if has_any("appointment", "appointments", "booking", "clinic", "موعد", "مواعيد", "المواعيد", "حجز", "عيادة", "العيادة", "عيادات", "العيادات"):
         add(("BMAPNBOK",), 0.28)
+        add(("BMPHYSICALRES", "BMRSCMST"), 0.2)
     if has_any("status", "حالة", "الحالة"):
-        add(("BYAPNSTS",), 0.22)
+        add(("BYAPNSTS", "BMRSCMST"), 0.22)
     if has_any("clinic", "عيادة", "العيادة", "عيادات", "العيادات"):
         add(("TYCLINIC",), 0.2)
     if has_any("resource", "resources", "مورد", "موارد"):

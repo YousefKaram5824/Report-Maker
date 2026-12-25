@@ -1554,8 +1554,14 @@ def _default_all_data_bind_value(name: str, cls: str, query: str) -> tuple:
             or bool(re.search(r"\bBETWEEN\s+\S+\s+AND\s+\$P\{" + esc + r"\}", q, re.IGNORECASE))
         )
         if is_from and not is_to:
+            if re.search(r"\bCONNECT\s+BY\b", q, re.IGNORECASE):
+                import datetime as _dt
+                return (_dt.date.today() - _dt.timedelta(days=31)).isoformat(), False
             return "1900-01-01", False
         if is_to and not is_from:
+            if re.search(r"\bCONNECT\s+BY\b", q, re.IGNORECASE):
+                import datetime as _dt
+                return _dt.date.today().isoformat(), False
             return "2099-12-31", False
         if re.search(r"\b(?:IS\s+NULL|NVL\s*\(\s*\$P\{" + esc + r"\}|COALESCE\s*\(\s*\$P\{" + esc + r"\})", q, re.IGNORECASE):
             return "", False
@@ -1580,41 +1586,42 @@ def _default_all_data_bind_value(name: str, cls: str, query: str) -> tuple:
 
 def _inside_unaggregated_select_subquery(sql: str, pos: int) -> bool:
     """Return True if pos lies inside a parenthesized (SELECT ...) scalar subquery without an aggregate/ROWNUM."""
-    depth = 0
-    open_idx = -1
-    for i in range(pos - 1, -1, -1):
-        ch = sql[i]
-        if ch == ")":
-            depth += 1
-        elif ch == "(":
-            if depth == 0:
-                open_idx = i
-                break
-            depth -= 1
-    if open_idx < 0:
-        return False
-    head = sql[open_idx + 1:pos].lstrip()
-    if not re.match(r"SELECT\b", head, re.IGNORECASE):
-        return False
-    # Find matching closing paren to inspect full subquery text
-    depth = 1
-    close_idx = len(sql)
-    for j in range(open_idx + 1, len(sql)):
-        if sql[j] == "(":
-            depth += 1
-        elif sql[j] == ")":
-            depth -= 1
-            if depth == 0:
-                close_idx = j
-                break
-    subq = sql[open_idx + 1:close_idx]
-    if re.search(r"\b(?:MAX|MIN|COUNT|SUM|AVG)\s*\(|\bROWNUM\b", subq, re.IGNORECASE):
-        return False
-    # Only consider it a scalar subquery if preceded by SELECT / , / AS / = / ( rather than FROM / JOIN / IN / EXISTS
-    before = sql[:open_idx].rstrip()
-    if re.search(r"\b(?:FROM|JOIN|IN|EXISTS|UNION|ALL)\s*$", before, re.IGNORECASE):
-        return False
-    return True
+    cursor = pos
+    while cursor > 0:
+        depth = 0
+        open_idx = -1
+        for i in range(cursor - 1, -1, -1):
+            ch = sql[i]
+            if ch == ")":
+                depth += 1
+            elif ch == "(":
+                if depth == 0:
+                    open_idx = i
+                    break
+                depth -= 1
+        if open_idx < 0:
+            return False
+        head = sql[open_idx + 1:pos].lstrip()
+        if re.match(r"SELECT\b", head, re.IGNORECASE):
+            depth = 1
+            close_idx = len(sql)
+            for j in range(open_idx + 1, len(sql)):
+                if sql[j] == "(":
+                    depth += 1
+                elif sql[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        close_idx = j
+                        break
+            subq = sql[open_idx + 1:close_idx]
+            if re.search(r"\b(?:MAX|MIN|COUNT|SUM|AVG)\s*\(|\bROWNUM\b", subq, re.IGNORECASE):
+                return False
+            before = sql[:open_idx].rstrip()
+            if re.search(r"\b(?:FROM|JOIN|IN|EXISTS|UNION|ALL)\s*$", before, re.IGNORECASE):
+                return False
+            return True
+        cursor = open_idx
+    return False
 
 
 def _relax_unspecified_preview_sql(query: str, relax_params) -> str:
@@ -1767,9 +1774,40 @@ def _resolve_subreport_dir(work_dir: str = "") -> str:
     return ""
 
 
+def _resolve_subreport_dir_for_xml(xml_text: str, current_dir: str = "", work_dir: str = "") -> str:
+    """If xml_text references a .jasper subreport missing from current_dir, search reports subfolders for it."""
+    base_dir = current_dir or _resolve_subreport_dir(work_dir)
+    if not xml_text or "subreportExpression" not in xml_text:
+        return base_dir
+    refs = re.findall(r'([A-Za-z0-9_.\-]+\.jasper)\b', xml_text, re.IGNORECASE)
+    if not refs:
+        return base_dir
+    ref = refs[0]
+    stem = ref[:-7] + ".jrxml"
+    if base_dir:
+        bd = Path(base_dir)
+        if (bd / ref).is_file() or (bd / stem).is_file():
+            return str(bd) + os.sep
+    search_root = Path(__file__).resolve().parent / "reports new version"
+    if search_root.is_dir():
+        for target in (ref, stem):
+            for found in search_root.rglob(target):
+                if found.is_file():
+                    return str(found.parent) + os.sep
+    return base_dir
+
+
 def _patch_missing_logo_paths(xml_text: str, work_dir: str = "") -> str:
-    """If a hardcoded logo path like C:\\HMIS_ORA\\IMAGE\\QRLOGO.png is missing on disk, substitute a local copy if found."""
-    if not xml_text or "QRLOGO.png" not in xml_text:
+    """Fix unescaped Windows backslash logo paths and substitute a local copy if QRLOGO.png is missing on disk."""
+    if not xml_text:
+        return xml_text
+    # Fix unescaped single-backslash Windows paths inside Java imageExpression string literals (e.g. "C:\HMIS_ORA\IMAGE\QRLOGO.png")
+    xml_text = re.sub(
+        r'"([A-Za-z]:\\[^"\\]*(?:\\[^"\\]+)+)"',
+        lambda m: '"' + m.group(1).replace("\\", "\\\\") + '"',
+        xml_text,
+    )
+    if "QRLOGO.png" not in xml_text and "QRLOGO.PNG" not in xml_text:
         return xml_text
     default_logo = Path(r"C:\HMIS_ORA\IMAGE\QRLOGO.png")
     if default_logo.is_file():
@@ -1781,7 +1819,7 @@ def _patch_missing_logo_paths(xml_text: str, work_dir: str = "") -> str:
     ):
         if cand.is_file():
             escaped = str(cand).replace("\\", "\\\\")
-            return xml_text.replace(r"C:\\HMIS_ORA\\IMAGE\\QRLOGO.png", escaped).replace(r"C:\HMIS_ORA\IMAGE\QRLOGO.png", str(cand))
+            return re.sub(r"C:\\\\HMIS_ORA\\\\IMAGE\\\\QRLOGO\.png", lambda _: escaped, xml_text, flags=re.IGNORECASE)
     return xml_text
 
 
@@ -1865,7 +1903,7 @@ def fetch_param_lookup_options(param_names, creds: dict, jasper_home: str = "", 
     return {"ok": True, "options": options}
 
 
-def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="", target_jasper_version="auto", want_xlsx: bool = False) -> dict:
+def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_home="", target_jasper_version="auto", want_xlsx: bool = False, want_csv: bool = False) -> dict:
     runtime = dict(detect_jasper_runtime(jasper_home or JASPER_HOME_OVERRIDE))
     target_warnings = check_target_against_runtime(target_jasper_version, runtime)
     if not runtime.get("available"):
@@ -1888,10 +1926,12 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
             pdf = Path(td) / (language + ".pdf")
             html = Path(td) / (language + ".html")
             xlsx = Path(td) / (language + ".xlsx")
+            csv_out = Path(td) / (language + ".csv")
             want_html = bool(isinstance(params, dict) and params.get("html"))
             args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", compiled["classpath"], "PreviewHelper", str(jrxml), str(data_file), data_type, language, str(prop_file), str(pdf)]
             if want_html: args.append(str(html))
             if want_xlsx: args.append(str(xlsx))
+            if want_csv: args.append(str(csv_out))
             try:
                 run = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired: return {"ok": False, "error": "preview timed out", "runtime": runtime, "targetWarnings": target_warnings}
@@ -1919,6 +1959,7 @@ def preview_report(xml_text: str, sample_data, params=None, lang="both", jasper_
             item = {"pdfBase64": base64.b64encode(pdf.read_bytes()).decode("ascii"), "pageCount": meta.get("pages", 0), "missingGlyphs": meta.get("missingGlyphs", None), "warnings": meta.get("warnings", [])}
             if want_html and html.is_file(): item["htmlBase64"] = base64.b64encode(html.read_bytes()).decode("utf-8")
             if want_xlsx and xlsx.is_file(): item["xlsxBase64"] = base64.b64encode(xlsx.read_bytes()).decode("ascii")
+            if want_csv and csv_out.is_file(): item["csvBase64"] = base64.b64encode(csv_out.read_bytes()).decode("ascii")
             outputs[language] = item
     return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
 
@@ -1953,6 +1994,7 @@ def preview_report_jdbc(
     target_jasper_version="auto",
     allow_external_driver_jar=False,
     want_xlsx: bool = False,
+    want_csv: bool = False,
 ) -> dict:
     """Fill and export a JRXML directly against a read-only Oracle JDBC Connection (identical to iReport 5.6.0)."""
     if not any(str(jdbc_url or "").lower().startswith(prefix.lower()) for prefix in ALLOWED_JDBC_PREFIXES):
@@ -1991,8 +2033,13 @@ def preview_report_jdbc(
         if val != "" and k not in merged_params:
             merged_params[k] = str(val)
     sub_dir = _resolve_subreport_dir(WORK_DIR_OVERRIDE)
-    if sub_dir and "__studio_subreport_dir" not in merged_params:
-        merged_params["__studio_subreport_dir"] = sub_dir
+    requested_sub_dir = merged_params.get("SUBREPORT_DIR", "")
+    resolved_sub_dir = _resolve_subreport_dir_for_xml(xml_text, requested_sub_dir or sub_dir, WORK_DIR_OVERRIDE)
+    if resolved_sub_dir:
+        if requested_sub_dir and resolved_sub_dir != requested_sub_dir:
+            merged_params["SUBREPORT_DIR"] = resolved_sub_dir
+        if "__studio_subreport_dir" not in merged_params:
+            merged_params["__studio_subreport_dir"] = resolved_sub_dir
     started = time.time()
     outputs = {}
     compile_xml = _jrxml_for_runtime_compile(_patch_missing_logo_paths(_replace_jrxml_query_for_preview(xml_text, sql_text), WORK_DIR_OVERRIDE))
@@ -2012,9 +2059,12 @@ def preview_report_jdbc(
         for language in languages:
             pdf = Path(td) / (language + ".pdf")
             xlsx = Path(td) / (language + ".xlsx")
+            csv_out = Path(td) / (language + ".csv")
             args = [runtime["java"], "-Dfile.encoding=UTF-8", "-cp", cp, "PreviewHelper", str(jrxml), "", "jdbc", language, str(prop_file), str(pdf)]
             if want_xlsx:
                 args.append(str(xlsx))
+            if want_csv:
+                args.append(str(csv_out))
             try:
                 run = subprocess.run(args, input=jdbc_stdin, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=PREVIEW_TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired:
@@ -2058,6 +2108,8 @@ def preview_report_jdbc(
             }
             if want_xlsx and xlsx.is_file():
                 outputs[language]["xlsxBase64"] = base64.b64encode(xlsx.read_bytes()).decode("ascii")
+            if want_csv and csv_out.is_file():
+                outputs[language]["csvBase64"] = base64.b64encode(csv_out.read_bytes()).decode("ascii")
     return {"ok": True, "lang": lang, "outputs": outputs, "timings": {"totalMs": int((time.time() - started) * 1000)}, "warnings": [], "runtime": runtime, "targetWarnings": target_warnings}
 
 
@@ -5862,6 +5914,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             jasper_home = getattr(self.server, "jasper_home_override", "")
             target_ver = data.get("targetJasperVersion", "auto")
             want_xlsx = bool(data.get("includeXlsx") or str(data.get("exportFormat") or "").lower() == "xlsx")
+            want_csv = bool(data.get("includeCsv") or str(data.get("exportFormat") or "").lower() == "csv")
             data_source = str(data.get("dataSource") or "sample").strip().lower()
             if data_source not in ("sample", "database", "auto"):
                 data_source = "sample"
@@ -5904,6 +5957,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                         jasper_home=jasper_home, target_jasper_version=target_ver,
                         allow_external_driver_jar=local_peer,
                         want_xlsx=want_xlsx,
+                        want_csv=want_csv,
                     )
                     if jdbc_res.get("ok"):
                         jdbc_res["dataSourceUsed"] = "database"
@@ -5948,7 +6002,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             if len(encoded_sample) > PREVIEW_MAX_BYTES:
                 self._send_json({"ok": False, "error": "sample data exceeds 2 MB preview limit"}, 413)
                 return True
-            result = preview_report(xml_text, raw_sample, params, lang, jasper_home, target_ver, want_xlsx=want_xlsx)
+            result = preview_report(xml_text, raw_sample, params, lang, jasper_home, target_ver, want_xlsx=want_xlsx, want_csv=want_csv)
             result["dataSourceUsed"] = used_source
             result["rowCount"] = len(raw_sample) if isinstance(raw_sample, list) else 0
             if query_columns:

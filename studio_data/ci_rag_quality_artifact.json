@@ -9,19 +9,19 @@
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.3101,
+          "precision": 0.3046,
           "recall": 0.8333
         },
         "en": {
           "cases": 6,
           "failed": 6,
           "passed": 0,
-          "precision": 0.3214,
+          "precision": 0.3185,
           "recall": 0.9167
         }
       },
       "passed": 0,
-      "precision": 0.3158,
+      "precision": 0.3115,
       "recall": 0.875,
       "tableAccuracy": 1.0
     }
@@ -32,7 +32,8 @@
     "corpusFile": "rag_eval_hmis_blueprints.json",
     "corpusSha256": "68381b505305bf59252dc8959252b958221180f8db3ef0fee69c8889a0067387",
     "thresholds": {
-      "cases": 1.0
+      "recall": 0.3,
+      "tableAccuracy": 0.8
     }
   },
   "quality": {
@@ -40,12 +41,21 @@
     "gates": [
       {
         "baseline": null,
-        "metric": "cases",
-        "observed": 12.0,
+        "metric": "recall",
+        "observed": 0.875,
         "passed": true,
         "reason": "meets threshold",
         "regression": false,
-        "threshold": 1.0
+        "threshold": 0.3
+      },
+      {
+        "baseline": null,
+        "metric": "tableAccuracy",
+        "observed": 1.0,
+        "passed": true,
+        "reason": "meets threshold",
+        "regression": false,
+        "threshold": 0.8
       }
     ],
     "passed": true,

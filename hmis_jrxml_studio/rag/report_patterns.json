@@ -691,6 +691,40 @@
       "keyMetrics": [
         "CSCASN"
       ]
+    },
+    {
+      "id": "pat_biography",
+      "domain": "patient_master",
+      "titleEn": "Patients Information & Demographics",
+      "titleAr": "بيانات ومعلومات المرضى",
+      "keywords": [
+        "patient",
+        "patients",
+        "information",
+        "biography",
+        "demographics",
+        "profile",
+        "مريض",
+        "مرضى",
+        "المرضى",
+        "بيانات",
+        "معلومات"
+      ],
+      "baseTable": "AMPATBIO",
+      "tables": [
+        "AMPATBIO",
+        "TYNATION",
+        "TYSEXCOD",
+        "TYHSPTAL"
+      ],
+      "standardFilters": [
+        "AMPATBIO.PBHSCD = $P{hscd}"
+      ],
+      "keyMetrics": [
+        "PBPTNL",
+        "PBPTNA",
+        "PBMEDN"
+      ]
     }
   ]
 }

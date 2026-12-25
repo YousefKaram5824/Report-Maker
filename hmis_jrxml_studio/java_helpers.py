@@ -11,6 +11,7 @@ import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.data.*;
 import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.export.HtmlExporter;
+import net.sf.jasperreports.engine.export.JRCsvExporter;
 import net.sf.jasperreports.engine.export.ooxml.JRXlsxExporter;
 import net.sf.jasperreports.export.*;
 
@@ -132,6 +133,11 @@ public class PreviewHelper {
         xcfg.setWhitePageBackground(false);
         xlsx.setConfiguration(xcfg);
         xlsx.exportReport();
+      } else if (extraPath.toLowerCase(Locale.ROOT).endsWith(".csv")) {
+        JRCsvExporter csv = new JRCsvExporter();
+        csv.setExporterInput(new SimpleExporterInput(print));
+        csv.setExporterOutput(new SimpleWriterExporterOutput(extraPath, "UTF-8"));
+        csv.exportReport();
       } else {
         HtmlExporter html=new HtmlExporter();
         html.setExporterInput(new SimpleExporterInput(print));

@@ -850,6 +850,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
             <button onclick="openPdfPreviewTab()">Open PDF in new tab</button>
             <button onclick="downloadPdfPreview()">Download PDF</button>
             <button id="exportExcelPreviewBtn" type="button" onclick="exportExcelPreview()">Export Excel (.xlsx)</button>
+            <button id="exportCsvPreviewBtn" type="button" onclick="exportCsvPreview()">Export CSV (.csv)</button>
             <button id="pdfFullscreenBtn" type="button" onclick="togglePdfFullscreen()">Fullscreen</button>
             <span id="pdfPreviewStatus" class="muted"></span>
           </div>
@@ -1666,7 +1667,12 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       const existing = {};
       bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => { existing[inp.dataset.pdfParam] = inp.value; });
       bar.style.display = "block";
-      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;"><button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
+      const hasDates = paramsMeta.some(p => _isDateParam(p.name, p.cls));
+      const datePresetsHtml = hasDates ? `<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;"><span class="muted" style="font-size:10px;">Quick dates:</span><button type="button" style="padding:1px 6px;font-size:10px;" onclick="applyPdfDatePreset('today')">Today</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="applyPdfDatePreset('month')">This Month</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="applyPdfDatePreset('last30')">Last 30 Days</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="applyPdfDatePreset('year')">This Year</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="applyPdfDatePreset('all')">All Data</button></div>` : "";
+      const profiles = _loadPdfParamProfiles();
+      const profileOpts = `<option value="">Saved profiles (${Object.keys(profiles).length})…</option>` + Object.keys(profiles).sort().map(k => `<option value="${escHtml(k)}">${escHtml(k)}</option>`).join("");
+      const profileBarHtml = `<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;"><select id="pdfParamProfileSelect" style="width:auto;max-width:170px;padding:1px 5px;font-size:10px;" onchange="applyPdfParamProfile(this.value)">${profileOpts}</select><button type="button" style="padding:1px 6px;font-size:10px;" onclick="savePdfParamProfile()">Save Profile</button><button type="button" style="padding:1px 6px;font-size:10px;" onclick="deletePdfParamProfile()">Delete</button></div>`;
+      bar.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><strong style="font-size:11px;">Live DB query parameters <span class="muted" style="font-weight:400;">(leave blank for All data)</span></strong><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">${profileBarHtml}<button type="button" style="padding:2px 8px;font-size:11px;" onclick="clearPdfPreviewParams()">Clear (All data)</button><button type="button" class="primary" style="padding:2px 10px;font-size:11px;" onclick="generatePdfPreview()">Run PDF Preview</button></div></div>${datePresetsHtml ? `<div style="margin-top:5px;">${datePresetsHtml}</div>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">${paramsMeta.map(({ name, cls }) => {
         const val = existing[name] !== undefined ? existing[name] : "";
         if (_isDateParam(name, cls)) {
           return `<label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-size:11px;"><code>$P{${escHtml(name)}}</code><input type="date" data-pdf-param="${escHtml(name)}" value="${escHtml(val)}" onkeydown="if(event.key==='Enter')generatePdfPreview()" title="Pick a date or leave blank for All data" style="width:138px;padding:2px 5px;font-size:11px;" /></label>`;
@@ -1695,6 +1701,92 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => { inp.value = ""; });
       const st = document.getElementById("pdfPreviewStatus");
       if (st) st.textContent = "Parameters cleared (All data). Click Run PDF Preview to render.";
+    }
+
+    function _fmtIsoDate(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function applyPdfDatePreset(preset) {
+      const bar = document.getElementById("pdfPreviewParamsBar");
+      if (!bar) return;
+      const now = new Date();
+      let fromStr = "", toStr = "";
+      if (preset === "today") {
+        fromStr = toStr = _fmtIsoDate(now);
+      } else if (preset === "month") {
+        fromStr = _fmtIsoDate(new Date(now.getFullYear(), now.getMonth(), 1));
+        toStr = _fmtIsoDate(now);
+      } else if (preset === "last30") {
+        const d0 = new Date(now.getTime() - 30 * 86400000);
+        fromStr = _fmtIsoDate(d0);
+        toStr = _fmtIsoDate(now);
+      } else if (preset === "year") {
+        fromStr = `${now.getFullYear()}-01-01`;
+        toStr = _fmtIsoDate(now);
+      }
+      const dateInputs = Array.from(bar.querySelectorAll('input[type="date"][data-pdf-param]'));
+      dateInputs.forEach((inp, idx) => {
+        const n = String(inp.dataset.pdfParam || "").toLowerCase();
+        if (preset === "all") { inp.value = ""; return; }
+        if (/from|start|begin|min/.test(n)) inp.value = fromStr;
+        else if (/to|end|until|max/.test(n)) inp.value = toStr;
+        else inp.value = idx === 0 ? fromStr : toStr;
+      });
+      const st = document.getElementById("pdfPreviewStatus");
+      if (st) st.textContent = preset === "all" ? "Date range cleared (All data). Click Run PDF Preview." : `Applied date preset (${fromStr} to ${toStr}). Click Run PDF Preview.`;
+    }
+
+    function _profileStorageKey() {
+      return "hmis_param_profiles_v1::" + String((currentConfig && currentConfig.reportName) || "default");
+    }
+
+    function _loadPdfParamProfiles() {
+      try {
+        const raw = localStorage.getItem(_profileStorageKey());
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === "object") ? parsed : {};
+      } catch (_) { return {}; }
+    }
+
+    function savePdfParamProfile() {
+      const values = _collectPdfPreviewParams();
+      const name = (window.prompt("Profile name (e.g. Main Hospital — This Month):", "") || "").trim();
+      if (!name) return;
+      const profiles = _loadPdfParamProfiles();
+      profiles[name] = values;
+      try { localStorage.setItem(_profileStorageKey(), JSON.stringify(profiles)); } catch (_) {}
+      refreshPdfPreviewParams(true);
+      showToast(`Saved parameter profile "${name}"`, "success");
+    }
+
+    function applyPdfParamProfile(name) {
+      if (!name) return;
+      const profiles = _loadPdfParamProfiles();
+      const values = profiles[name];
+      if (!values || typeof values !== "object") return;
+      const bar = document.getElementById("pdfPreviewParamsBar");
+      if (!bar) return;
+      bar.querySelectorAll("input[data-pdf-param], select[data-pdf-param]").forEach(inp => {
+        const k = inp.dataset.pdfParam;
+        inp.value = values[k] !== undefined ? values[k] : "";
+      });
+      const st = document.getElementById("pdfPreviewStatus");
+      if (st) st.textContent = `Loaded profile "${name}". Click Run PDF Preview to render.`;
+    }
+
+    function deletePdfParamProfile() {
+      const sel = document.getElementById("pdfParamProfileSelect");
+      const name = sel ? sel.value : "";
+      if (!name) { showToast("Select a saved profile first", "info"); return; }
+      const profiles = _loadPdfParamProfiles();
+      delete profiles[name];
+      try { localStorage.setItem(_profileStorageKey(), JSON.stringify(profiles)); } catch (_) {}
+      refreshPdfPreviewParams(true);
+      showToast(`Deleted profile "${name}"`, "info");
     }
 
     function _collectPdfPreviewParams() {
@@ -1900,6 +1992,67 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       } catch (e) {
         if (status) status.textContent = e.message || "Excel export failed";
         showToast(e.message || "Excel export failed", "error");
+      }
+    }
+
+    async function exportCsvPreview() {
+      const status = document.getElementById("pdfPreviewStatus");
+      if (!latestJrxml) { showToast("Generate the JRXML first", "error"); return; }
+      const lang = document.getElementById("pdfOpenLang").value || "L";
+      const dsEl = document.getElementById("pdfPreviewDataSource");
+      const requestedSource = dsEl ? dsEl.value : "auto";
+      const rowLimit = Math.max(1, Math.min(500, Number(document.getElementById("pdfPreviewRows").value || 25)));
+      if (status) status.textContent = `Exporting CSV (.csv) (${lang === "A" ? "Arabic" : "English"})…`;
+      try {
+        let previewRows = [];
+        if (requestedSource === "sample") {
+          const sample = await fetch("/api/sample-data/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ xml: latestJrxml, rows: rowLimit, reportName: (currentConfig.reportName || "report") }) });
+          const sd = await sample.json();
+          if (!sample.ok || !sd.ok) throw new Error(sd.error || "Sample data generation failed");
+          previewRows = sd.rows;
+        }
+        const payload = {
+          xml: latestJrxml,
+          sampleData: previewRows,
+          dataSource: requestedSource,
+          rowLimit,
+          params: _collectPdfPreviewParams(),
+          lang,
+          includeCsv: true,
+          reportName: (currentConfig.reportName || "report"),
+        };
+        if (requestedSource !== "sample") {
+          const jdbcEl = document.getElementById("dbJdbcUrl");
+          const userEl = document.getElementById("dbUsername");
+          const passEl = document.getElementById("dbPassword");
+          const jarEl = document.getElementById("dbDriverJar");
+          const clsEl = document.getElementById("dbDriverClass");
+          if (jdbcEl && jdbcEl.value.trim()) payload.jdbcUrl = jdbcEl.value.trim();
+          if (userEl && userEl.value.trim()) payload.username = userEl.value.trim();
+          if (passEl && passEl.value) payload.password = passEl.value;
+          if (jarEl && jarEl.value.trim()) payload.driverJar = jarEl.value.trim();
+          if (clsEl && clsEl.value.trim()) payload.driverClass = clsEl.value.trim();
+        }
+        const pr = await fetch("/api/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const d = await pr.json();
+        if (!pr.ok || !d.ok) throw new Error(d.error || "CSV export failed");
+        const item = d.outputs && d.outputs[lang];
+        if (!item || !item.csvBase64) throw new Error("CSV output was not generated");
+        const rawBytes = Uint8Array.from(atob(item.csvBase64), c => c.charCodeAt(0));
+        const bom = new Uint8Array([0xEF, 0xBB, 0xBF]);
+        const url = URL.createObjectURL(new Blob([bom, rawBytes], { type: "text/csv;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${currentConfig.reportName || "report"}_${lang}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        if (status) status.textContent = `CSV exported (${d.timings ? d.timings.totalMs : 0} ms)`;
+        showToast("CSV (.csv) downloaded", "success");
+      } catch (e) {
+        if (status) status.textContent = e.message || "CSV export failed";
+        showToast(e.message || "CSV export failed", "error");
       }
     }
 
